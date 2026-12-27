@@ -1,0 +1,26 @@
+services:
+  studio-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${STUDIO_PORT:-8767}:8767"
+    environment:
+      NODE_ENV: production
+      STUDIO_HOST: 0.0.0.0
+      STUDIO_LOCAL_ORIGIN: "${STUDIO_LOCAL_ORIGIN:-http://localhost:8767}"
+      STUDIO_DB_PATH: /data/studio-local.sqlite
+      STUDIO_AI_PROVIDER: "${STUDIO_AI_PROVIDER:-}"
+      STUDIO_HTTPS_ORIGIN: "${STUDIO_HTTPS_ORIGIN:-}"
+    volumes:
+      - studio-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:8767/api/health',{headers:{Host:'localhost:8767'}}).then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  studio-data:

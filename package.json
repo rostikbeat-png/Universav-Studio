@@ -1,0 +1,14 @@
+{
+  "name": "universal-studio",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:python": "python -B build.py",
+    "build:check": "python -B build.py",
+    "test": "node --test tests/*.mjs",
+    "test:server": "node --test tests/actions-api.mjs tests/ai.mjs tests/local.mjs tests/oauth.mjs tests/openai.mjs tests/provider.mjs",
+    "start": "node server/main.mjs 8",
+    "start:docker": "node server/main.mjs 8"
+  }
+}

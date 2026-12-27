@@ -35,6 +35,7 @@ async function json(req, limit) {
 
 export function studio({file, daily = 8, clock = Date.now, env = {}, provider, timeout, soundFetch}) {
   const external = trustedOrigin(env.STUDIO_HTTPS_ORIGIN);
+  const localOrigin = env.STUDIO_LOCAL_ORIGIN;
   let auth;
   check(Number.isSafeInteger(daily) && daily >= 0 && daily <= 100000);
   if (['openai','free'].includes(env.STUDIO_AI_PROVIDER)) daily = Math.min(daily,8);
@@ -62,7 +63,11 @@ export function studio({file, daily = 8, clock = Date.now, env = {}, provider, t
   const sounds = soundLibrary({fetcher:soundFetch,clock});
   let attempts = [], hashing = 0;
   async function handle(req,res) {
-    const origin = external || `http://127.0.0.1:${req.socket.localPort}`;
+    const origin = external || localOrigin || `http://127.0.0.1:${req.socket.localPort}`;
+    if (req.method === 'GET' && req.url === '/api/health') {
+      res.setHeader('Cache-Control','no-store');
+      return {status:'ok',version:'0.18'};
+    }
     check(req.headers.host === new URL(origin).host,403);
     const method = req.method, path = req.url;
     if (method === 'GET' && (path === '/' || (!external && path === '/offline'))) {
@@ -216,7 +221,7 @@ export function studio({file, daily = 8, clock = Date.now, env = {}, provider, t
 if (import.meta.main) {
   const server = studio({file:process.env.STUDIO_DB_PATH || new URL('../studio-local.sqlite',import.meta.url),daily:Number(process.argv[2] ?? 8),env:process.env});
   server.on('error',e=>{console.error(e.code==='EADDRINUSE'?'Port 8767 is in use. Close the other local Studio server first.':e.message);process.exitCode=1;});
-  server.listen(8767,'127.0.0.1',()=>{
+  server.listen(8767,process.env.STUDIO_HOST || '127.0.0.1',()=>{
     const url='http://127.0.0.1:8767/';
     console.log('Universal Studio 0.17 · '+url+' · Ctrl+C to stop');
     if(process.platform==='win32'&&process.argv.includes('--open'))

@@ -1,0 +1,10 @@
+.git
+.git/
+node_modules
+tests
+ai-context
+docs
+legacy
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
