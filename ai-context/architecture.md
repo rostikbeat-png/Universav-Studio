@@ -1,0 +1,55 @@
+# Architecture
+
+State of version 0.18, December 2026. Titles and texts in the app still say 0.17, only `/api/health` says 0.18. If the code and this file disagree, trust the code and fix this file.
+
+## Build
+
+`build.mjs` joins CSS, `src/pack.json` (7 MB of sounds), `src/fflate.js`, `src/mix-plan.mjs` and 23 `src/*.js` files into `dist/Studio.html`. `build.py` only starts `build.mjs`. `src/project-worker.js` is not part of the shared scope: it goes into the page as text and runs in a Web Worker. The server reads `dist/Studio.html` once at start and changes three strings in it (title, `data-local`, network permission).
+
+There are no npm dependencies and no `.gitignore` yet. See phase 0 of `migration-plan.md`.
+
+## Browser code
+
+All files share one global scope. The order in `build.mjs` matters: a file can use later names only inside functions. `account.js` is last because its last line starts the app.
+
+| Files | Job |
+| --- | --- |
+| `music.js` | Project model, composing rules, `$`, `esc`, `copy` |
+| `io.js` | **All main state** (`p`, `sel`, `bar`, `tab`, `pane`, `history`), `commit`, `recall` (undo), IndexedDB, import and export of JSON and MIDI, recording |
+| `audio.js` | Web Audio: `play`, `stop`, `graph`, `bounce` (render to file) |
+| `ui.js` | HTML helpers `btn`, `ib`, `choose`, `modal`, `notify`, `fail`, keyboard |
+| `desktop.js` | `render()`, header, transport, timeline (`arrange`), side panel |
+| `editor.js`, `roll.js`, `mixing.js` | Editor panes, piano roll, mixer |
+| `desk.js`, `panels.js`, `online.js` | Sound browser, library, export dialog, online sounds |
+| `session.js`, `account.js` | Project home page; server mode: sign-in, sync, sharing (`localDesk`) |
+| `coproducer.js`, `producer.js`, `producer-actions.js`, `handoff.js` | Assistant: rules, AI plans, preview, apply |
+| `analysis.js`, `audio-tools.js`, `mastering.js`, `separate.js` | Sound analysis and processing |
+| `i18n.js`, `english.js` | `tr()` and the English dictionary. Ukrainian text is the key |
+| `icons.js`, `fflate.js`, `pack.json` | Icons, ZIP library and sounds. Do not read them, they are huge |
+
+The code runs in sloppy mode, because the `"use strict"` lines are not at the start of the joined script. Real modules are strict, so an assignment to an undeclared name starts to throw there.
+
+## Project format
+
+Version field `v: 2`. Times are in sixteenth notes: `s` start, `d` length, `n` MIDI pitch, `v` velocity 0 to 1. One bar is 16. A project has at least 6 tracks with fixed roles. Built-in sounds have ids like `v284`. User sounds start with `u` and are stored in `assets` as base64. The exact rules are in `validate()` in `server/projects.mjs`.
+
+## Storage
+
+| Mode | Where |
+| --- | --- |
+| Offline | IndexedDB `UAStudio2` (stores `music`, `audio`) and localStorage keys `us2.*`, `us.language` |
+| Server | SQLite, path in `STUDIO_DB_PATH`, otherwise `studio-local.sqlite` in the repository root. In Docker: volume `studio-data`, file `/data/studio-local.sqlite` |
+
+SQLite runs in WAL mode. New data can sit in the `-wal` file next to the database. A copy of the `.sqlite` file alone can be empty: stop the server and copy all files that start with the database name.
+
+Offline data belongs to the page address. If the file moves or the address changes, the browser shows an empty project list. Do not change the database name or keys.
+
+## Server facts that surprise people
+
+- It accepts one exact address and answers 403 to any other. Without Docker it is `http://127.0.0.1:8767`. In Docker `STUDIO_LOCAL_ORIGIN` makes it `http://localhost:8767`. Google sign-in depends on this address.
+- The port 8767 is fixed in code. `STUDIO_HOST` changes only the network interface it listens on.
+- In server mode the security policy of the page blocks the project worker. Only the offline page uses it, and nobody reads its answers yet.
+- It imports `src/mix-plan.mjs`, so it does not run without `src/`.
+- VST3 works only on Windows with files in `.vst-env`.
+- `STUDIO_HTTPS_ORIGIN` switches on public mode: secure cookies, no password registration, no free AI engines.
+- AI is off until it is configured. Every provider has its own conditions in `provider.mjs` and `free-providers.mjs`.
