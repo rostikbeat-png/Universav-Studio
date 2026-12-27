@@ -5,6 +5,24 @@ function download(name, data, type = "application/octet-stream") {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
+let projectWorker;
+try {
+  const source = typeof document !== "undefined" ? $("project-worker")?.textContent : "";
+  if (typeof Worker !== "undefined" && source) {
+    const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+    projectWorker = new Worker(url);
+    URL.revokeObjectURL(url);
+  }
+} catch (_) {}
+let projectWorkerRequest = 0;
+function scheduleProjectWorker(item) {
+  if (!projectWorker) return;
+  projectWorker.postMessage({
+    id: ++projectWorkerRequest,
+    project: item.x,
+    history: item.history,
+  });
+}
 function midi(x, stem = -1) {
   let be = (n, k) => range(k).map((i) => (n >>> ((k - i - 1) * 8)) & 255),
     vl = (n) => {
@@ -256,6 +274,7 @@ function save() {
   };
   projects = [item, ...projects.filter((o) => o.id !== p.id)];
   saveState = "Збереження…";
+  scheduleProjectWorker(item);
   const writing = put("music", item)
     .then(() => {offlineFailures.delete(item.id);if(p.id===item.id)status("Збережено");})
     .catch(() => {offlineFailures.add(item.id);if(p.id===item.id)status("Не збережено · експортуйте JSON");})

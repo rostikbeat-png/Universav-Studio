@@ -16,6 +16,7 @@ const parts = [
   `</style><body><div id="app"></div><div id="toast" role="status"></div>
 <dialog id="modal"></dialog><input type="file" id="files" hidden multiple
 accept=".wav,.mp3,.ogg,.flac,.m4a,.mp4,.webm,.mov,.zip,.mid,.midi,.json" onchange="importFiles(this).catch(fail)">`,
+  `<script type="text/plain" id="project-worker">${read('src/project-worker.js').replaceAll('</','<\\/')}</script>`,
   embed('pack','src/pack.json'),
   '<script>/*'+licenses+'*/'+read('src/fflate.js')+'</script><script>',
   read('src/mix-plan.mjs').replace(/^export /gm,''),
