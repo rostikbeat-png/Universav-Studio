@@ -7,7 +7,11 @@ description: Convert one server file from .mjs to .ts, or move pure logic out of
 
 One file per task. Behaviour must stay the same. Do not fix, rename or "improve" anything on the way. If you find a bug, write it in your answer.
 
-Node 24 runs `.ts` files directly by removing the types. There is no compile step for the server. So only types that can be erased are allowed: no `enum`, no `namespace`, no `private x` in constructor parameters.
+Node 24 runtime/direct `.ts` support is an optional development mode only until the exact Node/Docker runtime is verified. Do not assume that direct `.ts` is production-ready. Production server compile output and module strategy must be decided and tested before server rollout.
+
+Do not mix direct `.ts` runtime and compiled server output in one deployment. The active deployment document must name exactly one server TypeScript mode.
+
+Until that policy is approved, only types that can be erased are allowed: no `enum`, no `namespace`, no `private x` in constructor parameters.
 
 Setup needed once: `npm i -D typescript @types/node`, a step `npm ci` before the build in `.github/workflows/ci.yml`, and `tsconfig.json` from `.agents/skills/migrate-ui-to-react/templates/tsconfig.json`. If `web/` does not exist yet, keep it in `include`, it does no harm.
 

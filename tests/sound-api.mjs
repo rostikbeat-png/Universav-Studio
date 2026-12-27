@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import {projectRoute} from '../server/projects.mjs';
+import {projectRoute} from '../server/projects.ts';
 import {project} from './project.mjs';
 const db=new DatabaseSync(':memory:');
 db.exec(`CREATE TABLE projects(id TEXT PRIMARY KEY,owner TEXT,name TEXT,bpm REAL,bars INTEGER,tracks INTEGER,updated INTEGER,version INTEGER DEFAULT 1,bytes INTEGER,data TEXT)`);

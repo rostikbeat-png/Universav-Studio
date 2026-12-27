@@ -11,7 +11,7 @@ const words = new Set([...originalGenres,...originalParts,...originalFocus,
   теплий спокійний енергійний легкий мажор мінор вступ середина фінал низька середня висока енергія
   барабани бас акорди мелодія атмосфера перкусія синтезатор гітара піаніно струнні`].join(' ').split(/[\s-]+/));
 
-export function safeBrief(prompt,original) {
+export function safeBrief(prompt: string, original: boolean): boolean {
   const s = prompt.normalize('NFKC').toLowerCase();
   if (!original) {
     const copying = /recreat|reconstruct|reproduc|remake|copy|imitat|replicat|sound like|style of|cover of|відтвор|повтори|скопію|іміту|у стилі|в стилі|воссозда|повторить|скопиру/;

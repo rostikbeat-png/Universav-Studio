@@ -1,5 +1,7 @@
 // Node 26 equivalent of build.py. Keep the same asset order and HTML template.
-import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
+const typed = ['core/project-time', 'separate-signal'];
 const file = path => new URL(path,import.meta.url);
 const read = path => readFileSync(file(path),'utf8').replace(/\r\n?/g,'\n');
 const embed = (id,path) => `<script type="application/json" id="${id}">${read(path).replaceAll('</','<\\/')}</script>`;
@@ -20,8 +22,11 @@ accept=".wav,.mp3,.ogg,.flac,.m4a,.mp4,.webm,.mov,.zip,.mid,.midi,.json" onchang
   embed('pack','src/pack.json'),
   '<script>/*'+licenses+'*/'+read('src/fflate.js')+'</script><script>',
   read('src/mix-plan.mjs').replace(/^export /gm,''),
+  ...typed.map(name=>stripTypeScriptTypes(read(`src/${name}.ts`)).trimStart().replace(/^export /gm,'')),
   ...modules.map(name=>read(`src/${name}.js`)),
   '</script></body></html>'
 ];
 mkdirSync(file('dist'),{recursive:true});
-writeFileSync(file('dist/Studio.html'),parts.join('\n'));
+const output = file('dist/Studio.html');
+const html = Buffer.from(parts.join('\n'));
+if (!existsSync(output) || !readFileSync(output).equals(html)) writeFileSync(output, html);

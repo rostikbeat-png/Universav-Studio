@@ -21,7 +21,6 @@ function timerLabel(sec, ms = false) {
     two(sec / 60) + ":" + two(sec % 60) + (ms ? "." + two((sec % 1) * 100) : "")
   );
 }
-const projectSecs = (x) => bars(x) * 16 * unit(x);
 const tool = (i, k, txt, cls = "ghost", attrs = "") =>
   btn(icon(i, 16) + "<span>" + txt + "</span>", k, cls, attrs);
 function updateUndo() {
@@ -288,15 +287,7 @@ function toggleLoop() {
   transportUI();
 }
 function cycleRange() {
-  if(loop && loopMode==='range' && customCycle){
-    const end=Math.min(bars(p),customCycle[1]);
-    return [16*Math.min(customCycle[0]-1,end-1),16*end];
-  }
-  if (!loop || loopMode === "project") return [0, bars(p) * 16];
-  let z = secAt(p, bar);
-  return loopMode === "section"
-    ? [z.start * 16, (z.start + z.bars) * 16]
-    : [bar * 16, (bar + 1) * 16];
+  return projectCycleRange(p, bar, loop, loopMode, customCycle);
 }
 function resumeRange() {
   let [a, b] = cycleRange();

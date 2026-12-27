@@ -2,7 +2,8 @@ import {execFile} from 'node:child_process';
 import {existsSync,readdirSync,realpathSync} from 'node:fs';
 import {join,relative,isAbsolute} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {check} from './projects.mjs';
+import {check} from './projects.ts';
+import {dataRoot} from './data-root.mjs';
 
 export function listPlugins(root){
   const paths=[];
@@ -35,7 +36,7 @@ export function normalizeJob(body){
   return {kind,duration,audio};
 }
 export function vstBridge(env,external){
-  const python=fileURLToPath(new URL('../.vst-env/Scripts/python.exe',import.meta.url));
+  const python=fileURLToPath(new URL('.vst-env/Scripts/python.exe',dataRoot));
   const root='C:\\Program Files\\Common Files\\VST3';
   const enabled=process.platform==='win32'&&!external&&env.STUDIO_VST==='1'&&existsSync(python);
   const plugins=enabled?listPlugins(root):[];

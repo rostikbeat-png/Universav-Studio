@@ -3,7 +3,7 @@
 // https://github.com/stargatedaw/stargate-sample-pack (LICENSE + contributor READMEs)
 // https://api.openverse.org/v1/ (anonymous search metadata, not media hosting)
 import { createHash, randomBytes } from 'node:crypto';
-import { check } from './projects.mjs';
+import { check } from './projects.ts';
 
 const CC0 = 'https://creativecommons.org/publicdomain/zero/1.0/';
 const PAGE = 24, OV_PAGE = 20, MAX_AUDIO = 12 * 1024 * 1024, MAX_SECONDS = 30;

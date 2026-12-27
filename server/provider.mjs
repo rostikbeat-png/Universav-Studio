@@ -1,5 +1,5 @@
 import { request } from 'node:http';
-import {actionSchema} from './action-protocol.mjs';
+import {actionSchema} from './action-protocol.ts';
 import {freeProvider} from './free-providers.mjs';
 import { mixModels, qwenModels, gptModels, blueprintSchema } from '../src/mix-plan.mjs';
 

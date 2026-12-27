@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import type { Server } from 'node:http';
 import { studio } from '../main.mjs';
-import { safeBrief } from '../brief.mjs';
+import { safeBrief } from '../brief.ts';
 
 // Exercise the emitted imports, SQLite and HTML without real accounts or providers.
 const checkBrief: (prompt: string, original: boolean) => boolean = safeBrief;

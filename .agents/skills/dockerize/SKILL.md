@@ -26,11 +26,11 @@ NEVER run `docker compose down -v` or `docker volume rm`. They delete all accoun
 
 ## Step 1. Close the gaps (once)
 
-Check: if `compose.yaml` contains `"127.0.0.1:${STUDIO_PORT`, this step is done.
+Check: if `compose.yaml` contains loopback binding such as `"127.0.0.1:${STUDIO_PORT`, this step is done for the local-only default.
 
 | Gap in the first version | Result |
 | --- | --- |
-| Port is published on all network interfaces | Anyone in the same network can open the studio and create an account |
+| Port is published on all network interfaces | LAN/public exposure is an explicit opt-in; default Compose keeps loopback binding |
 | Google and AI keys are not passed to the container | Google sign-in and external AI cannot work |
 | `127.0.0.1` for Ollama means the container itself | Ollama is never found |
 | Server does not react to the stop signal | `docker compose stop` waits 10 seconds and kills it |
@@ -57,6 +57,8 @@ Keep the fixed list of hosts. Do not accept any host name from the environment.
 **1c.** Run the `verify` skill. It must be green.
 
 **1d.** Copy `templates/Dockerfile` and `templates/compose.yaml` over the old files, and `templates/env.example` to `.env.example`. Add the line `.env` to `.dockerignore` and to `.gitignore` (step 0.1 of `ai-context/migration-plan.md`).
+
+The templates in this directory are loopback-first. If LAN/public exposure is requested, the owner must explicitly change port binding and review origin/TLS/auth configuration; do not call loopback Docker “network exposed”.
 
 **1e.** The old container wrote its data as root. Give the files to the new user, once. This does not change the data:
 

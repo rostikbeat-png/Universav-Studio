@@ -9,5 +9,5 @@
     "noEmit": false,
     "noEmitOnError": true
   },
-  "include": ["server/**/*.ts", "server/**/*.mjs", "src/mix-plan.mjs"]
+  "include": ["server/**/*.ts", "server/**/*.mjs", "src/mix-plan.mjs", "tests/*.mjs"]
 }

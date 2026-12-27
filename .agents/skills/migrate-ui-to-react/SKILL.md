@@ -5,6 +5,8 @@ description: Move one panel, dialog or page of the legacy UI from HTML strings t
 
 # Move one piece of UI to React
 
+This skill describes a temporary islands bridge, not the final UI architecture. It may be used for incremental migration; removal of legacy `render()`, bridge and global names is a separate final architecture step.
+
 The old app keeps running all the time. We replace one piece at a time. Never rewrite the whole UI and never start a second app.
 
 How it works: legacy code writes a tag such as `<studio-export-dialog></studio-export-dialog>` in its HTML string. The browser creates the element, and the element mounts a React component. When legacy `render()` throws the HTML away, the component unmounts by itself.
@@ -49,7 +51,7 @@ Skip this part if the folder `web/` exists.
    - `src/io.js`, function `commit()`: in the `else` branch, right after `updateUndo();`.
 5. Run the `verify` skill. The app must look the same as before.
 
-`Dockerfile` does not change: it copies the built `dist/Studio.html`.
+In this islands phase `Dockerfile` does not change: it copies the host-built `dist/Studio.html`. Docker building the bundle itself is a separate Docker/CI decision (multi-stage or build-context artifact) and must be documented before implementation.
 
 ## Every piece: steps
 

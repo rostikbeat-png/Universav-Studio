@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { check, text } from './projects.mjs';
+import { check, text } from './projects.ts';
 import { authorization, exchangeTokens, providers } from './oidc.mjs';
 
 export function trustedOrigin(value) {

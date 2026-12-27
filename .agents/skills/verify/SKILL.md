@@ -11,9 +11,9 @@ Run from the repository root:
 node .agents/skills/verify/scripts/verify.mjs
 ```
 
-It takes about 10 seconds. It rebuilds `dist/Studio.html`, checks that `build.py` still works, runs all Node tests and opens the app in headless Chrome.
+It rebuilds `dist/Studio.html`, checks build parity, runs the verifier's selected Node checks and attempts browser smoke. It is a safety check, not a claim that every test suite in `tests/` ran. Run the full 27-suite command separately, and in CI use explicit build/unit/server/browser jobs.
 
-- `RESULT: all N checks green` means you may continue.
+- `RESULT: all N checks green` means the checks in this verifier passed; it does not mean every repository suite passed.
 - `FAIL` means your change broke something. Read the lines under `FAIL`, fix the cause, run again.
 - `skip browser smoke` means Chrome was not found. Set `CHROME_PATH` to the Chrome program and run again. If you cannot, say in your answer that the browser was not checked.
 

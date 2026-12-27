@@ -3,7 +3,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {randomUUID} from 'node:crypto';
 import {assistant} from '../server/ai.mjs';
 import { openai } from '../server/provider.mjs';
-import {validateActions,actionSnapshot} from '../server/action-protocol.mjs';
+import {validateActions,actionSnapshot} from '../server/action-protocol.ts';
 import {paidConsent} from '../src/mix-plan.mjs';
 import {project} from './project.mjs';
 import {owner} from './ai-fixture.mjs';
@@ -53,6 +53,31 @@ assert.throws(()=>validateActions(valid,locked));
 assert.throws(()=>validateActions({actions:[{op:'tempo',value:100}]},locked));
 assert.throws(()=>validateActions({actions:[{op:'mix',track:1,field:'gain',value:136}]},x));
 assert.throws(()=>validateActions({actions:[{op:'clip',action:'copy',track:1,bar:1,to:512}]},x));
+const snapshot=actionSnapshot(locked);
+assert.equal(snapshot.lockedCount,1);
+assert.deepEqual(snapshot.tracks.map(t=>t.index),[2,3,4,5,6,7]);
+assert.deepEqual(Object.keys(snapshot.tracks[0]).sort(),['events','gain','index','instrument','kind','mute','pan','solo']);
+
+const master={op:'mix',track:'master',field:'gain',value:135};
+const grid={op:'quantize',track:1,from:1,to:4,grid:0.5};
+const batch={actions:Array(12).fill(master)};
+assert.equal(validateActions(batch,x),batch);
+assert.doesNotThrow(()=>validateActions({actions:[grid,master]},x));
+for(const bad of [
+  null, {actions:[]}, {actions:[...batch.actions,master]},
+  {actions:[{...master,field:'pan',value:0}]},
+  {actions:[{...grid,extra:true}]}, {actions:[{...grid,grid:0.25}]},
+  {actions:[{op:'mix',track:1,field:'mute',value:1}]},
+]) assert.throws(()=>validateActions(bad,x),/Invalid action structure/);
+for(const range of [{from:3,to:2},{from:1,to:5}])
+  assert.throws(()=>validateActions({actions:[{...grid,...range}]},x),/Invalid bar range/);
+const audio=structuredClone(x);
+audio.tracks[0].inst='audio';
+assert.throws(()=>validateActions({actions:[grid]},audio),/Not a MIDI track/);
+const almostFull={...x,tracks:Array(79).fill(x.tracks[0])};
+const add={op:'track',inst:'synth',name:'Synth'};
+assert.doesNotThrow(()=>validateActions({actions:[add]},almostFull));
+assert.throws(()=>validateActions({actions:[add,add]},almostFull),/Track limit/);
 const disabled=assistant({db,clock:()=>now,daily:8,env:{...env,STUDIO_OPENAI_PAID:'0'},provider:null});
 await assert.rejects(disabled.route('/api/actions',{id,version:1,model,prompt:'lower first channel',request:randomUUID(),consent:paidConsent},()=>user,'session'),{status:403});
 db.close();

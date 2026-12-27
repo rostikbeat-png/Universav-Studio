@@ -1,4 +1,5 @@
 import {vstBridge} from './vst.mjs';
+import {dataRoot} from './data-root.mjs';
 import {libraryAction,accessible,dashboard,archive} from './library.mjs';
 import {librarySchema} from './library.mjs';
 import { execFile } from 'node:child_process';
@@ -6,7 +7,7 @@ import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, createHash, scrypt, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { check, text, capacity, maxBody, projectRoute, report } from './projects.mjs';
+import { check, text, capacity, maxBody, projectRoute, report } from './projects.ts';
 import { normalizeEmail, oauth, trustedOrigin } from './oauth.mjs';
 import { assistant } from './ai.mjs';
 import { soundLibrary } from './sounds.mjs';
@@ -223,7 +224,7 @@ export function studio({file, daily = 8, clock = Date.now, env = {}, provider, t
   return server;
 }
 if (import.meta.main) {
-  const server = studio({file:process.env.STUDIO_DB_PATH || new URL('../studio-local.sqlite',import.meta.url),daily:Number(process.argv[2] ?? 8),env:process.env});
+  const server = studio({file:process.env.STUDIO_DB_PATH || new URL('studio-local.sqlite',dataRoot),daily:Number(process.argv[2] ?? 8),env:process.env});
   server.on('error',e=>{console.error(e.code==='EADDRINUSE'?'Port 8767 is in use. Close the other local Studio server first.':e.message);process.exitCode=1;});
   for (const signal of ['SIGINT','SIGTERM']) process.once(signal,()=>{
     server.close();

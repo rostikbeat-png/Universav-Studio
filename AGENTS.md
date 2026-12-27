@@ -31,7 +31,7 @@ The project is being moved step by step from Windows scripts to Docker and from 
 4. Never weaken a security check or a test to make something pass.
 5. Both languages, Ukrainian and English, must work. So must old saved projects.
 6. Do only the task you were given. Write other problems you notice in your answer.
-7. Do not add a dependency that a skill does not name. Ask first.
+7. Dependencies named explicitly by the active migration skill are allowed for that named migration step; otherwise ask before adding a dependency.
 8. If the same thing fails three times, stop. Say what you tried and show the error.
 9. Commit or push only when the user asks.
 

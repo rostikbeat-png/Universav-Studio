@@ -4,7 +4,7 @@ Docker is optional. Universal Studio remains runnable directly on Windows withou
 
 ## Start
 
-Use Compose 2.24 or newer for optional env_file support. Rebuild the standalone HTML before building the image. The current image uses the existing ESM server. See [server compilation policy](SERVER-BUILD.md) for the TypeScript transition.
+Use Compose 2.24 or newer for optional env_file support. Rebuild the standalone HTML before building the image. A separate Node 24 build stage compiles the ESM server using the npm lockfile. See [server compilation policy](SERVER-BUILD.md) for the TypeScript transition.
 
 ```sh
 node build.mjs

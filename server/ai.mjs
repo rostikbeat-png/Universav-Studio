@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import {validMasterTone,validMasterMetrics,masterTargets} from '../src/mix-plan.mjs';
-import { check, text } from './projects.mjs';
+import { check, text } from './projects.ts';
 import { configuredProvider,openaiPolicy,verifiedOpenaiUser } from './provider.mjs';
 import { freePolicy,verifiedFreeUser } from './free-providers.mjs';
-import { safeBrief } from './brief.mjs';
-import { actionSnapshot, validateActions } from './action-protocol.mjs';
+import { safeBrief } from './brief.ts';
+import { actionSnapshot, validateActions } from './action-protocol.ts';
 import { mixModels, qwenModels, paidConsent, mixSnapshot, validateMix, validateBlueprint } from '../src/mix-plan.mjs';
 
 const uuid = v => typeof v === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v);

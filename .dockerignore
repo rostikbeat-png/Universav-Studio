@@ -1,8 +1,13 @@
 **
 !Dockerfile
+!package.json
+!package-lock.json
+!tsconfig.json
+!tsconfig.server.json
 !server/
 server/**
 !server/*.mjs
+!server/*.ts
 !server/render_vst.py
 !dist/
 dist/**

@@ -1,5 +1,5 @@
 import { createHash, createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
-import { check, text } from './projects.mjs';
+import { check, text } from './projects.ts';
 
 const apple = 'https://appleid.apple.com';
 const google = 'https://accounts.google.com';

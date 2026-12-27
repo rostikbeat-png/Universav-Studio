@@ -1,4 +1,4 @@
-import {check, projectRoute, capacity} from './projects.mjs';
+import {check, projectRoute, capacity} from './projects.ts';
 
 const lifetime = 30*86400000;
 export function librarySchema(db){

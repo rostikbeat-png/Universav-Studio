@@ -11,9 +11,9 @@ Do the steps in order. One step = one branch = one review. Mark a step with `[x]
 | Way of working | Replace piece by piece, the old app always works | 12,000 lines cannot be rewritten safely at once |
 | Server start | Docker Compose instead of `legacy/` scripts | Same start on every computer |
 | Offline version | Stays one HTML file, no Docker needed | Main feature for users |
-| UI | React + TypeScript, built by Vite inside `build.mjs` | Widely known, agents make fewer mistakes with it |
-| Node | 24 LTS, the same in Docker, CI and on the computer | Chosen in 0.18. It also runs `.ts` files directly |
-| Server | Plain Node, files become `.ts` one by one | Its security checks work and are tested. A framework would risk them for little gain |
+| UI | React islands + TypeScript first; final UI/state architecture is decided after islands prove safe | Migrates pieces without rewriting all legacy UI at once |
+| Node | 24 LTS in Docker, CI and development | Runtime/direct `.ts` support must be verified per command; production server compile mode is decided before server `.ts` rollout |
+| Server | Plain Node, files become `.ts` one by one, with a production build policy agreed before rollout | Its security checks work and are tested. A framework would risk them for little gain |
 | Database | SQLite stays | One user computer, small data |
 | Package manager | npm | Comes with Node |
 
@@ -24,13 +24,13 @@ The owner can change a decision. Then change this table first.
 - [ ] **0.1 `.gitignore`** with these lines: `node_modules/`, `.env`, `.env.*`, `!.env.example`, `*.sqlite*`, `.vst-env/`, `.DS_Store`, `tests/local-*/`, `tests/chrome-*/`, `tests/audio-chrome-*/`.
   Check: `git status` is clean after running tests.
 - [x] **0.2a `package.json`** exists since 0.18.
-- [ ] **0.2b `npm test`** starts the browser tests too, so it is red on Mac and Linux, and it counts helper files as passed tests. Set `test` to `node .agents/skills/verify/scripts/verify.mjs`. Add `"engines": {"node": ">=24"}` and `.nvmrc` with `24`.
+- [ ] **0.2b `npm test`** should use `node .agents/skills/verify/scripts/verify.mjs` for the repository safety check. The verifier and full suite are not synonyms: document its scope and run full browser/server suites separately in CI. Add `"engines": {"node": ">=24"}` and `.nvmrc` with `24`.
   Check: `npm test` is green.
 - [ ] **0.3 Browser tests on every system**: replace the fixed Chrome path in `tests/browser.mjs`, `tests/audio-tools.mjs`, `tests/sound-browser.mjs` with one shared helper that uses `CHROME_PATH` or the usual places (copy the list from `smoke.mjs`). In `tests/browser.mjs` replace each of the four `NAME.close();` for `app`, `qapp`, `gapp`, `fapp` with `NAME.close();NAME.closeAllConnections();`, otherwise it can hang. The 320 px sign-in page and the outdated selectors are already fixed in 0.18.
   Check: all three files print `PASS` and exit 0.
 - [ ] **0.4 Personal data (ask)**: `legacy/Start-Google-Free.ps1` contains an email, a Google project id and local paths. Its own comment says it must not be distributed. Deleting it does not remove it from Git history. The owner decides about history.
 - [x] **0.5a CI** exists since 0.18: `.github/workflows/ci.yml`.
-- [ ] **0.5b CI tests too little**: of its five test files, `project`, `coproducer-ui` and `handoff-browser` are helpers and check nothing. Sign-in, AI and quota tests do not run. Replace the `node --test ...` line with `npm test` after 0.2b.
+- [ ] **0.5b CI tests too little**: do not replace CI only with the current verifier if that hides the full suite. Add separate build, Node unit/server, full browser integration and Docker jobs; helper-only files must not be counted as standalone tests.
   Check: the CI log contains `RESULT: all`.
 - [ ] **0.6 Project worker (ask)**: `src/project-worker.js` gets a full copy of the project and its history on every offline save, but nobody reads its answer. It costs time and gives nothing yet. The owner decides: use the answer or remove the worker.
 - [ ] **0.7 Version text**: titles, start message and tests still say 0.17. Change them together, search for `0.17`.
@@ -38,7 +38,7 @@ The owner can change a decision. Then change this table first.
 ## Phase 1. Docker (skill `dockerize`)
 
 - [x] **1.1** Dockerfile, compose.yaml, health check, `docs/DOCKER.md` exist since 0.18.
-- [ ] **1.2** Close the gaps, step 1 of the skill. **Do this first: now everyone in the same network can open the studio.** Check: 1f of the skill.
+- [ ] **1.2** Close the gaps, step 1 of the skill. Default Docker exposure stays loopback; LAN/public exposure is an explicit opt-in with origin/TLS review. Check: 1f of the skill.
 - [ ] **1.3** The owner moves keys to `.env` and signs in with Google. Check: the owner confirms.
 - [ ] **1.4** Move the existing database (ask).
 - [ ] **1.5** Update the docs, then delete the replaced scripts (ask). `Start-VST3.cmd` stays while VST3 is needed.

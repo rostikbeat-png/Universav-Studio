@@ -31,9 +31,7 @@ const keys = "C C# D D# E F F# G G# A A# B".split(" "),
   pitch = (n) => keys[n % 12] + (Math.floor(n / 12) - 1),
   scale = { minor: [0, 2, 3, 5, 7, 8, 10], major: [0, 2, 4, 5, 7, 9, 11] },
   mode = (x) => (x.mode === "minor" ? tr("мінор") : tr("мажор")),
-  ton = (x) => keys[x.key] + " " + mode(x),
-  bars = (x) => x.sections.reduce((a, b) => a + b.bars, 0),
-  unit = (x) => 15 / x.bpm;
+  ton = (x) => keys[x.key] + " " + mode(x);
 const PACK = JSON.parse($("pack").textContent),
   bank = Object.fromEntries(PACK.map((e) => [e.id, e])),
   categories = uniq(PACK.map((e) => e.cat)),
@@ -277,11 +275,8 @@ function sections(s, len) {
     return t;
   });
 }
-const secAt = (x, b) =>
-    x.sections.find((s) => b >= s.start && b < s.start + s.bars) ||
-    x.sections.at(-1),
-  mid = (x, d, base = 48) =>
-    base + x.key + scale[x.mode][(d + 700) % 7] + 12 * Math.floor(d / 7);
+const mid = (x, d, base = 48) =>
+  base + x.key + scale[x.mode][(d + 700) % 7] + 12 * Math.floor(d / 7);
 function nearest(n, key, mode) {
   return range(128)
     .filter((m) => scale[mode].includes((m + 120 - key) % 12))

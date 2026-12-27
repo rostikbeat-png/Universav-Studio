@@ -1,10 +1,12 @@
 # Architecture
 
-Current implementation at `b2ad7d1` (0.18). See [dependency map, proposed contracts and migration checks](architecture-foundation.md) for the next steps. If the code and this file disagree, trust the code and fix this file.
+Current implementation of 0.18. See [dependency map, proposed contracts and migration checks](architecture-foundation.md) for the baseline and next steps. If the code and this file disagree, trust the code and fix this file.
 
 ## Build
 
-`build.mjs` joins CSS, `src/pack.json` (7 MB of sounds), `src/fflate.js`, `src/mix-plan.mjs` and 23 `src/*.js` files into `dist/Studio.html`. `build.py` only starts `build.mjs`. `src/project-worker.js` is not part of the shared scope: it goes into the page as text and runs in a Web Worker. The server reads `dist/Studio.html` once at start and changes three strings in it (title, `data-local`, network permission).
+`build.mjs` joins CSS, `src/pack.json` (7 MB of sounds), `src/fflate.js`, `src/mix-plan.mjs`, the TypeScript files listed in `typed` and the legacy scripts into `dist/Studio.html`. `build.py` only starts `build.mjs`. `src/project-worker.js` goes into the page as text and runs in a Web Worker. The server reads `dist/Studio.html` once at start and changes three strings in it (title, `data-local`, network permission).
+
+Browser TypeScript modules have no imports. The build erases types and removes top-level export prefixes before joining the scripts. Keep the public names unique. Unit tests import these modules directly without loading the editor. Use `npm run test:unit` to check them and the integrated session.
 
 Node 24 is the CI baseline. Run `npm ci` for TypeScript and Node development types. There are no npm runtime dependencies. Use `npm test` for the verifier, `npm run test:compiled` for the [compiled server check](../docs/SERVER-BUILD.md) and `npm run test:full` for the verifier plus Chrome integration and audio suites. Docker runs separately in CI.
 
@@ -14,6 +16,8 @@ All files share one global scope. The order in `build.mjs` matters: a file can u
 
 | Files | Job |
 | --- | --- |
+| `core/project-time.ts` | Section lookup, duration and loop bounds. The legacy `cycleRange()` in desktop.js supplies the current editor state. |
+| `separate-signal.ts` | Four-layer stereo separation on PCM arrays. The dialog, cancellation and WAV export remain in separate.js. |
 | `music.js` | Project model, composing rules, `$`, `esc`, `copy` |
 | `io.js` | **All main state** (`p`, `sel`, `bar`, `tab`, `pane`, `history`), `commit`, `recall` (undo), IndexedDB, import and export of JSON and MIDI, recording |
 | `audio.js` | Web Audio: `play`, `stop`, `graph`, `bounce` (render to file) |

@@ -1,3 +1,12 @@
+FROM node:24-slim AS compiler
+WORKDIR /build
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY tsconfig.json tsconfig.server.json ./
+COPY src/mix-plan.mjs src/
+COPY server server
+RUN node node_modules/typescript/bin/tsc -p tsconfig.server.json
+
 FROM node:24-slim
 
 WORKDIR /app
@@ -8,8 +17,10 @@ ENV STUDIO_LOCAL_ORIGIN=http://localhost:8767
 
 # The server reads dist/Studio.html at start and imports src/mix-plan.mjs. Both are required.
 COPY dist/Studio.html dist/
-COPY src/mix-plan.mjs src/
-COPY server server
+COPY package.json ./
+COPY --from=compiler /build/.server-build/src/mix-plan.mjs src/
+COPY --from=compiler /build/.server-build/server/ server/
+COPY server/render_vst.py server/
 
 RUN mkdir /data && chown node:node /data
 USER node
