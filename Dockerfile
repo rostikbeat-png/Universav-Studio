@@ -4,6 +4,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY tsconfig.json tsconfig.server.json ./
 COPY src/mix-plan.mjs src/
+COPY src/core/project.d.ts src/core/
 COPY server server
 RUN node node_modules/typescript/bin/tsc -p tsconfig.server.json
 

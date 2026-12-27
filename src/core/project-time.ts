@@ -1,5 +1,5 @@
-export type SectionTime = Readonly<{ start: number; bars: number }>;
-export type ProjectTime = Readonly<{ bpm: number; sections: readonly SectionTime[] }>;
+export type SectionTime = import('./project.d.ts').SectionTime;
+export type ProjectTime = import('./project.d.ts').ProjectTime;
 export type LoopMode = 'project' | 'section' | 'bar' | 'range';
 
 // Project positions are sixteenth notes. Section starts are zero-based bars.

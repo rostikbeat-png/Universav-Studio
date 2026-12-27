@@ -1,20 +1,14 @@
 // Shared server-only structured action protocol. No notes, samples, titles, or raw audio
 // are included in model context. The browser remains the final transaction validator.
-type ActionProject = {
-  bpm: number;
-  key: number;
-  mode: string;
-  sections: readonly { bars: number }[];
-  tracks: readonly {
-    kind: number;
-    inst: string;
-    notes: readonly unknown[];
-    vol: number;
-    pan: number;
-    lock?: boolean;
-    mute?: boolean;
-    solo?: boolean;
-  }[];
+import type { Project, Section, Track } from '../src/core/project.d.ts';
+
+type ActionTrack = Readonly<Pick<Track, 'kind' | 'inst' | 'vol' | 'pan' | 'lock' | 'mute' | 'solo'>> & {
+  readonly notes: Readonly<Pick<Track['notes'], 'length'>>;
+};
+
+type ActionProject = Readonly<Pick<Project, 'bpm' | 'key' | 'mode'>> & {
+  sections: readonly Pick<Section, 'bars'>[];
+  tracks: readonly ActionTrack[];
 };
 
 type Schema =

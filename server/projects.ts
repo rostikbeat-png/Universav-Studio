@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import type { ProjectFile } from '../src/core/project.d.ts';
 import {validMasterProcessing} from '../src/mix-plan.mjs';
 
 type Owner = number | string;
@@ -19,7 +20,7 @@ const effects = ['eq8','highpass','lowpass','eq','comp','drive','crush','chorus'
 const volume = (t: unknown): t is Fields & {vol: number} => record(t) && within(t.vol, 0, 1.35) && list(t.rack, 128) &&
   t.rack.every(f => record(f) && typeof f.id === 'string' && effects.includes(f.id) && within(f.v,-12,12) && typeof f.on === 'boolean' && (f.gains===undefined||list(f.gains,8)&&f.gains.length===8&&f.gains.every(g=>within(g,-12,12))));
 
-function validate(x: Fields) {
+function validate(x: Fields): Pick<ProjectFile, 'name' | 'bpm'> & { bars: number; tracks: number } {
   check(x.v === 2 && (x.memo===undefined || typeof x.memo==='string' && x.memo.length<=16000) && typeof x.name === 'string' && text(x.name, 160) && within(x.bpm, 35, 300) &&
     Number.isInteger(x.key) && within(x.key, 0, 11) && typeof x.mode === 'string' && ['major','minor'].includes(x.mode) &&
     list(x.sections, 512) && list(x.tracks, 80) && x.tracks.length >= 6 &&
@@ -35,7 +36,7 @@ function validate(x: Fields) {
     bars += s.bars;
   }
   check(within(bars, 1, 512));
-  const assets = new Set<string>();
+  const assets = new Set<ProjectFile['assets'][number]['id']>();
   for (const a of x.assets) {
     check(record(a) && typeof a.id === 'string' && /^u[a-z0-9]{5,40}$/.test(a.id) && !assets.has(a.id) &&
       within(a.bpm,0,300) && within(a.n,0,127) && typeof a.cat === 'string' &&
