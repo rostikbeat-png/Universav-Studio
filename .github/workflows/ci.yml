@@ -19,12 +19,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - run: npm ci
+      - run: npm run typecheck
       - run: node build.mjs
       - run: git diff --exit-code --quiet -- dist/Studio.html
       - run: python -B build.py
       - run: git diff --exit-code --quiet -- dist/Studio.html
       - run: node --check server/main.mjs
       - run: node --check server/ai.mjs
+      - run: npm run test:compiled
 
   tests:
     needs: build
@@ -39,6 +42,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
+      - run: npm ci
       - if: matrix.suite == 'verify'
         run: npm test
       - if: matrix.suite != 'verify'
@@ -50,8 +54,18 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
       - run: docker compose config --quiet
       - run: docker compose up --build --wait --wait-timeout 90
       - run: curl --fail --retry 3 http://localhost:8767/api/health
+      - name: Check loopback, non-root user and persistent storage
+        run: |
+          test "$(docker compose port studio-server 8767)" = "127.0.0.1:8767"
+          docker compose exec -T studio-server sh -ec 'test "$(id -u)" != 0 && echo ok > /data/ci-probe'
+          docker compose up --force-recreate --wait --wait-timeout 90
+          docker compose exec -T studio-server grep -qx ok /data/ci-probe
+      - run: node .agents/skills/verify/scripts/smoke.mjs --url http://localhost:8767/
       - if: always()
         run: docker compose down

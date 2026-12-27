@@ -1,12 +1,12 @@
 # Architecture
 
-State of version 0.18, December 2026. Titles and texts in the app still say 0.17, only `/api/health` says 0.18. If the code and this file disagree, trust the code and fix this file.
+Current implementation at `b2ad7d1` (0.18). See [dependency map, proposed contracts and migration checks](architecture-foundation.md) for the next steps. If the code and this file disagree, trust the code and fix this file.
 
 ## Build
 
 `build.mjs` joins CSS, `src/pack.json` (7 MB of sounds), `src/fflate.js`, `src/mix-plan.mjs` and 23 `src/*.js` files into `dist/Studio.html`. `build.py` only starts `build.mjs`. `src/project-worker.js` is not part of the shared scope: it goes into the page as text and runs in a Web Worker. The server reads `dist/Studio.html` once at start and changes three strings in it (title, `data-local`, network permission).
 
-There are no npm dependencies and no `.gitignore` yet. See phase 0 of `migration-plan.md`.
+Node 24 is the CI baseline. Run `npm ci` for TypeScript and Node development types. There are no npm runtime dependencies. Use `npm test` for the verifier, `npm run test:compiled` for the [compiled server check](../docs/SERVER-BUILD.md) and `npm run test:full` for the verifier plus Chrome integration and audio suites. Docker runs separately in CI.
 
 ## Browser code
 

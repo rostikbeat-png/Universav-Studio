@@ -99,6 +99,7 @@ try {
   for (mode of ['wrong','huge','redirect','length','tools'])
     await assert.rejects(chat({...data(),signal:AbortSignal.timeout(1500)}));
   available=[small];
+  assert.deepEqual(await configuredProvider({...env,STUDIO_AI_HOST:'invalid.invalid'}).installed(),[small]);
   const limited=configuredProvider(env);
   assert.deepEqual(await limited.installed(),[small]);
   await assert.rejects(limited(data()));

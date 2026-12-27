@@ -225,6 +225,10 @@ export function studio({file, daily = 8, clock = Date.now, env = {}, provider, t
 if (import.meta.main) {
   const server = studio({file:process.env.STUDIO_DB_PATH || new URL('../studio-local.sqlite',import.meta.url),daily:Number(process.argv[2] ?? 8),env:process.env});
   server.on('error',e=>{console.error(e.code==='EADDRINUSE'?'Port 8767 is in use. Close the other local Studio server first.':e.message);process.exitCode=1;});
+  for (const signal of ['SIGINT','SIGTERM']) process.once(signal,()=>{
+    server.close();
+    server.closeAllConnections();
+  });
   server.listen(8767,process.env.STUDIO_HOST || '127.0.0.1',()=>{
     const url='http://127.0.0.1:8767/';
     console.log('Universal Studio 0.18 · '+url+' · Ctrl+C to stop');

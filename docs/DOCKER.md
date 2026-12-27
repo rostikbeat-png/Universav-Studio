@@ -4,23 +4,40 @@ Docker is optional. Universal Studio remains runnable directly on Windows withou
 
 ## Start
 
+Use Compose 2.24 or newer for optional env_file support. Rebuild the standalone HTML before building the image. The current image uses the existing ESM server. See [server compilation policy](SERVER-BUILD.md) for the TypeScript transition.
+
 ```sh
-docker compose up --build
+node build.mjs
+docker compose config --quiet
+docker compose up -d --build --wait
+docker compose ps
+node .agents/skills/verify/scripts/smoke.mjs --url http://localhost:8767/
 ```
 
-Open `http://localhost:8767/`.
+Open `http://localhost:8767/`. The published port binds to IPv4 loopback. Keep the same Compose project name to reuse the existing volume. Use `docker compose down` to stop without deleting data.
 
 ## Environment
 
 - `STUDIO_PORT`: published host port (default `8767`).
-- `STUDIO_LOCAL_ORIGIN`: local HTTP origin accepted by the server (default `http://localhost:8767`).
+- `STUDIO_LOCAL_ORIGIN`: local HTTP origin accepted by the server (defaults to localhost with the published port). Update an explicit origin when changing the port.
 - `STUDIO_DB_PATH`: database path inside the container (`/data/studio-local.sqlite` in Compose).
 - `STUDIO_AI_PROVIDER`, `STUDIO_HTTPS_ORIGIN`, and provider-specific variables may be supplied by the operator.
 - Do not put secrets in `compose.yaml`, Dockerfile, git or images.
+- The optional local .env file is passed to the container. Use the template for setting names. Keep unrelated credentials out of this file.
+- For host Ollama, set `STUDIO_AI_HOST=host.docker.internal` and configure the Ollama provider and port. Other host overrides fall back to 127.0.0.1 inside the container.
 
 ## Volumes
 
 `studio-data:/data` persists the SQLite database. Back up this volume separately and never ship a canonical user database with an image.
+
+The image now runs as node. For an existing root-owned volume, stop the old service and make a backup before switching. If the volume is dedicated to Studio and needs a one-time ownership change, run the following while the service is stopped.
+
+```sh
+docker compose build
+docker compose run --rm --no-deps --user root --cap-add CHOWN --cap-add DAC_OVERRIDE studio-server chown -R node:node /data
+```
+
+Start normally and check an existing account. New volumes need no ownership migration.
 
 ## Health
 
