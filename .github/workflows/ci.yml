@@ -1,0 +1,27 @@
+name: 0.18 build and test
+
+on:
+  push:
+    branches: [0.18, main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: node build.mjs
+      - run: python -B build.py
+      - run: node --check server/main.mjs
+      - run: node --check server/ai.mjs
+      - run: node --test tests/project.mjs tests/actions-api.mjs tests/local.mjs tests/coproducer-ui.mjs tests/handoff-browser.mjs
+      - run: docker compose config
