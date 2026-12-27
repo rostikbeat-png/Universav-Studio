@@ -2,23 +2,23 @@
 
 [Запуск, нові функції та обмеження](README-UA.md)
 
-Use Start.cmd for offline mode or Start-Local.cmd for Node.js 26 and SQLite. Read README-UA.md before transferring projects. The following notes describe past releases.
+Use the scripts in `../legacy/` for offline or local launch. Read README-UA.md before transferring projects. The following notes describe past releases.
 
 # Universal Studio 0.12 - Free AI engines
 
-See FREE-AI-SETUP.md for local Ollama and optional dedicated free-tier APIs, secure key setup, consent and quotas. No secret is included. Paid GPT is still separate.
+See [FREE-AI-SETUP.md](FREE-AI-SETUP.md) for local Ollama and optional dedicated free-tier APIs, secure key setup, consent and quotas. No secret is included. Paid GPT is still separate.
 
 # Universal Studio 0.11 - GPT for multiple verified accounts
 
-See GPT-ADMIN-SETUP.md for owner-only, invited, and verified Google modes with personal and aggregate quotas. Paid GPT is disabled by default; public hosting remains separate.
+See [GPT-ADMIN-SETUP.md](GPT-ADMIN-SETUP.md) for owner-only, invited, and verified Google modes with personal and aggregate quotas. Paid GPT is disabled by default; public hosting remains separate.
 
 # Universal Studio 0.10 - CoProducer studio tools
 
-See REPORT-0.10.md for the new MIDI, audio, project, mastering controls and export functions and verified limitations. 0.9 online library documentation follows.
+See [REPORT-0.10.md](REPORT-0.10.md) for the new MIDI, audio, project, mastering controls and export functions and verified limitations. 0.9 online library documentation follows.
 
 # Universal Studio 0.9 — online library + CoProducer creation
 
-See `REPORT-0.9.md` for current features, verified remote CC0 sources, privacy/limits and test results. The following 0.8 editor documentation remains relevant. Start the website with `Start-Local.cmd`; `Start.cmd` is offline only. In the library use Online → VCSL (instrument samples), Stargate (drums/FX) or Openverse (source links only); search/preview/import only on request. Existing local sounds remain available. Create track is the default CoProducer workflow; explicit approval creates a separate project. Real GPT remains optional and disabled until configured with authorized API access; local rules are not GPT.
+See [REPORT-0.9.md](REPORT-0.9.md) for current features, verified remote CC0 sources, privacy/limits and test results. The following 0.8 editor documentation remains relevant. Legacy launch scripts are in `../legacy/`. In the library use Online → VCSL (instrument samples), Stargate (drums/FX) or Openverse (source links only); search/preview/import only on request. Existing local sounds remain available. Create track is the default CoProducer workflow; explicit approval creates a separate project. Real GPT remains optional and disabled until configured with authorized API access; local rules are not GPT.
 # Universal Studio 0.8 · локальна браузерна студія
 
 [Звіт перевірки 0.8 / Verification report](REPORT-0.8.md)
@@ -29,7 +29,7 @@ See `REPORT-0.9.md` for current features, verified remote CC0 sources, privacy/l
 
 **English quick start.** Click **EN** on the sign-in screen or studio toolbar. Open `dist/Studio.html` for offline use. The account server has separate storage. Use JSON export/import to move your projects between versions and modes. A new project contains 16 blank bars and seven empty compatibility tracks. Add notes or import your files; the sound browser is on the left, the arrangement is in the center and CoProducer is on the right. Collapse or resize the panels and use the bottom editor for MIDI, audio, FX, mixer and text. New composition requires an explicit CoProducer request and approval.
 
-**[CoProducer: режими, доступ і налаштування ШІ](AI-0.6.md)**. Локальні правила доступні одразу. Для ШІ потрібні підтвердження власника через Google та явний вибір Ollama або сумісного сервісу. Локальні Qwen пропонують мікс або план нового оригінального проєкту. OpenCode CLI вимкнено.
+**[CoProducer: режими, доступ і налаштування ШІ](../ai-context/AI-0.6.md)**. Локальні правила доступні одразу. Для ШІ потрібні підтвердження власника через Google та явний вибір Ollama або сумісного сервісу. Локальні Qwen пропонують мікс або план нового оригінального проєкту. OpenCode CLI вимкнено.
 
 **З профілями:** запустіть `Start-Local.cmd` (Node.js 26), залиште консоль відкритою й перейдіть на **http://127.0.0.1:8767/**. Зареєструйтеся, відкрийте «Проєкти» й створіть порожній проєкт або імпортуйте власний JSON. Зміни автоматично записуються у SQLite. Дочекайтеся напису «Збережено · локально». Вихід — у «Проєктах». Зупинка сервера — Ctrl+C.
 
