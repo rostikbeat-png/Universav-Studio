@@ -27,6 +27,7 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
     CREATE TABLE IF NOT EXISTS mix_requests(
       owner INTEGER, request TEXT, started INTEGER, state TEXT, PRIMARY KEY(owner,request));
     CREATE UNIQUE INDEX IF NOT EXISTS single_mix ON mix_requests(owner) WHERE state='pending';
+    CREATE INDEX IF NOT EXISTS by_mix_started ON mix_requests(started);
     CREATE TABLE IF NOT EXISTS openai_daily_dispatch(period INTEGER PRIMARY KEY, attempts INTEGER NOT NULL CHECK(attempts>=0));
     CREATE TABLE IF NOT EXISTS free_daily_dispatch(period INTEGER,provider TEXT CHECK(provider IN ('ollama','openrouter','groq','gemini')), attempts INTEGER NOT NULL CHECK(attempts>=0),PRIMARY KEY(period,provider));`);
 

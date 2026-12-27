@@ -46,11 +46,15 @@ export function studio({file, daily = 8, clock = Date.now, env = {}, provider, t
     .replace('Universal Studio 0.17 · Offline','Universal Studio 0.17 · Local'));
   const db = new DatabaseSync(file);
   db.exec(`PRAGMA foreign_keys=ON;
+    PRAGMA journal_mode=WAL;
+    PRAGMA synchronous=NORMAL;
+    PRAGMA busy_timeout=5000;
     PRAGMA temp_store=MEMORY;
-    PRAGMA busy_timeout=3000;
+    PRAGMA cache_size=-16384;
     CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,email TEXT UNIQUE,name TEXT,
       salt TEXT,hash BLOB,period INTEGER DEFAULT -1,spent INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,owner INTEGER REFERENCES users,expires INTEGER);
+    CREATE INDEX IF NOT EXISTS by_session_expiry ON sessions(expires);
     CREATE TABLE IF NOT EXISTS identities(provider TEXT NOT NULL,sub TEXT NOT NULL,
       owner INTEGER NOT NULL REFERENCES users(id),PRIMARY KEY(provider,sub));
     CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY,owner INTEGER REFERENCES users,
