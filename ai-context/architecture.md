@@ -12,7 +12,9 @@ Node 24 is the CI baseline. Run `npm ci` for TypeScript and Node development typ
 
 ## Browser code
 
-All files share one global scope. The order in `build.mjs` matters: a file can use later names only inside functions. `account.js` is last because its last line starts the app.
+Legacy scripts share one global scope. The order in `build.mjs` matters. A file can use later names only inside functions. `account.js` is last because its last line starts the app.
+
+Vite bundles `web/main.tsx` and React into a second inline script. The offline build still uses one file. Run `npm ci` before the first build. The help dialog mounts through `<studio-help-dialog>` and unmounts on close. Components read editor state through `web/bridge.ts`. The legacy implementation in `src/bridge.js` notifies subscribers after rendering or editing in place.
 
 | Files | Job |
 | --- | --- |

@@ -60,8 +60,8 @@ The owner can change a decision. Then change this table first.
 
 Small and independent pieces first.
 
-- [ ] **4.0** Setup, no visible change
-- [ ] **4.1** Help dialog: `helpPanel` in `desktop.js`
+- [x] **4.0** Setup, no visible change
+- [x] **4.1** Help dialog: `helpPanel` in `desktop.js`
 - [ ] **4.2** Export dialog: `exportsPanel` in `panels.js`
 - [ ] **4.3** Mixer: `mixing.js`
 - [ ] **4.4** Reference page: `referencePanel` in `analysis.js`

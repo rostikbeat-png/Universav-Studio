@@ -17,9 +17,10 @@ function fixture(hosted=false){
     localStorage:{getItem:()=>null,setItem:()=>{}},language:'en',labels:x=>x,tr:x=>x,locale:()=> 'en-US',
     stop:()=>{},render:()=>{},resetPick:()=>{},updateUndo:()=>{},fail:e=>{throw e},
     saves:0,cursor:0,account:'fixture-owner'});
+  c.window={addEventListener(){}};
   const run=expr=>runInContext(expr,c);
   run(`const localDesk={profile:()=>({id:account})}`);
-  for(const name of ['music.js','io.js','producer-actions.js'])run(source(name));
+  for(const name of ['music.js','io.js','bridge.js','producer-actions.js'])run(source(name));
   run(`save=()=>{saves++};p=blankProject();p.tracks[3].notes=[{s:.3,n:60,d:.5,v:.5},{s:16.4,n:65,d:.5,v:.6}];p.tracks[3].regions=[{start:0,bars:2}]`);
   const json=expr=>JSON.parse(run(`JSON.stringify(${expr})`));
   const state=()=>run('JSON.stringify(p)');

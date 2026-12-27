@@ -78,6 +78,33 @@ async function wait(condition) {
   }
   throw Error('timeout '+condition+' open='+await E('document.querySelector(".sessionOpen b")?.textContent')+' body='+await E('document.body.innerText.slice(0,350)'));
 }
+async function checkHelp() {
+  const initial = await E('language');
+  await E(`window.helpSubscriptions=0;window.originalSubscribe=studioBridge.subscribe;
+    studioBridge.subscribe=fn=>{
+      const remove=originalSubscribe(fn);helpSubscriptions++;
+      return ()=>{helpSubscriptions--;remove()};
+    };`);
+  try {
+    for (const lang of ['uk','en']) {
+      if (await E('language')!==lang) await E('toggleLanguage()');
+      for (let i=0;i<2;i++) {
+        await E("render();document.querySelector('.helpBtn').click()");
+        await wait("document.querySelectorAll('studio-help-dialog .shortcuts kbd').length===11 && helpSubscriptions===1");
+        assert.ok(await E(`$('modal').open && $('modal').querySelector('h2').textContent===tr('Робота у студії')
+          && $('modal').querySelector('.tips').innerText.includes(language==='en'?'Toggle clip mute':'Вимкнути або увімкнути кліп')
+          && $('modal').querySelector('.mutedText').innerText.includes(hosted?'SQLite':tr('Автономно · сховище браузера'))`));
+        await E("$('modal').querySelector('button').click()");
+        assert.ok(await E("!$('modal').open"));
+        await wait("helpSubscriptions===0 && !document.querySelector('studio-help-dialog')");
+      }
+    }
+  } finally {
+    await E("studioBridge.subscribe=originalSubscribe;delete window.originalSubscribe;delete window.helpSubscriptions");
+    if (await E('language')!==initial) await E('toggleLanguage()');
+  }
+  console.log('PASS React guide in both languages, reopen and unsubscribe');
+}
 async function size(width,height) {
   await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
 }
@@ -107,6 +134,7 @@ try {
     $('access').elements.password.value='${password}';$('access').requestSubmit()`;
   await E(`$('mode').click();$('access').elements.name.value='Tester';${login}`);
   await wait(`document.querySelector('#newLocal')`);
+  await checkHelp();
   await send('Page.navigate',{url:'about:blank'});
   await wait(`location.href === 'about:blank'`);
   await send('Page.navigate',{url:origin+'/#auth-ok'});
@@ -331,6 +359,7 @@ try {
   await E(`$('newLocal').click()`);
   await wait(`$('play')`);
   await checkDesk(E,send,wait,size);
+  await checkHelp();
   for (const [w,h] of [[320,640],[390,844],[740,768],[1051,780],[1280,720],[1440,950]]) {
     await size(w,h);
     const off = await E(`render(); Array.from(document.querySelectorAll('header,.transport,#app,.workspace,.desk,.readout,.transportCore,.editorTop')).filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>[el.className,el.scrollWidth-el.clientWidth])`);

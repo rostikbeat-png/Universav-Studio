@@ -1,4 +1,7 @@
 const english = {
+  "Розрізати кліп за тактом": "Cut clips on a bar",
+  "Вимкнути або увімкнути кліп": "Toggle clip mute",
+  "Версія 0.18 ·": "Version 0.18 ·",
   "На публічному сайті нові профілі створюються через підтверджені Google або Apple. Доступ до ШІ визначає адміністратор; безкоштовні рушії 0.13 працюють лише локально.": "On the public site, new profiles use verified Google or Apple. AI access is set by the administrator; 0.13 free engines run only locally.",
   "Спільні запити безкоштовних рушіїв ·": "Shared free engine requests ·",
   "Безкоштовні рушії використовують окремі ліміти постачальників і кредити студії. Стан налаштування не гарантує успішний запит. Платні моделі не підставляються.": "Free engines use provider limits and Studio credits. Being configured does not guarantee a successful request. There is no paid fallback.",

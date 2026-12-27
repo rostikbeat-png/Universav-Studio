@@ -198,6 +198,7 @@ function commit(label, fn, keep = false) {
     if (!keep) render();
     else {
       updateUndo();
+      studioBridge.notify();
       if (document.querySelector("#talk .bubble") && !message) drawProducer();
     }
   } catch (e) {
