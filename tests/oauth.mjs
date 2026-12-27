@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { request } from 'node:http';
 import { createHash, generateKeyPairSync, sign, verify } from 'node:crypto';
-import { studio } from '../server/main.mjs';
-import { trustedOrigin } from '../server/oauth.mjs';
+import { studio } from '../server/main.ts';
+import { trustedOrigin } from '../server/oauth.ts';
 import { project } from './project.mjs';
 
 const rsa = generateKeyPairSync('rsa',{modulusLength:2048});

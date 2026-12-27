@@ -4,8 +4,8 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import assert from 'node:assert/strict';
-import {studio} from '../server/main.mjs';
-import {configuredProvider} from '../server/provider.mjs';
+import {studio} from '../server/main.ts';
+import {configuredProvider} from '../server/provider.ts';
 import {validateBlueprint,qwenModels} from '../src/mix-plan.mjs';
 import {fixture,model,owner,plan,blueprint} from './ai-fixture.mjs';
 import {project} from './project.mjs';
@@ -99,6 +99,7 @@ try {
   for (mode of ['wrong','huge','redirect','length','tools'])
     await assert.rejects(chat({...data(),signal:AbortSignal.timeout(1500)}));
   available=[small];
+  assert.deepEqual(await configuredProvider({...env,STUDIO_AI_HOST:'invalid.invalid'}).installed(),[small]);
   const limited=configuredProvider(env);
   assert.deepEqual(await limited.installed(),[small]);
   await assert.rejects(limited(data()));

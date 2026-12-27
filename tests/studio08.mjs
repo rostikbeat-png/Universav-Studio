@@ -54,8 +54,9 @@ export async function checkDesk(E,send,wait,size) {
   assert.equal(await E('JSON.stringify([p,history,rev,cursor])'),beforeSplit,'view-only resize');
   for(const selector of ['.leftGrip','.grip:not(.leftGrip)']) {
     const [x,y]=await point(selector);
-    await mouse('mousePressed',x,y);await mouse('mouseMoved',x+24,y);await mouse('mouseReleased',x+24,y);
-    assert.ok(Math.abs((await point(selector))[0]-x)>15);
+    await mouse('mousePressed',x,y);await mouse('mouseMoved',x+40,y);await mouse('mouseReleased',x+40,y);
+    const [afterX,afterY]=await point(selector);
+    assert.ok(Math.abs(afterX-x)>15,JSON.stringify({selector,x,y,afterX,afterY}));
   }
   // Inline gain/pan are real model controls, survive a redraw and undo together with track edits.
   const gain=await E('p.tracks[0].vol');
@@ -129,12 +130,13 @@ export async function checkAuth(E,send,wait,size) {
   assert.ok(await E(`$('access').elements.name.value==='Студія' && $('mode').textContent.includes('Sign in') &&
     $('google').textContent==='Continue with Google'`),'registration form switch');
   await size(320,640);
-  assert.ok(await E(`$('language').getBoundingClientRect().right<=innerWidth`));
+  const languageGeometry=await E(`(()=>{const r=$('language').getBoundingClientRect(),s=document.querySelector('.gate section').getBoundingClientRect(),row=$('language').parentElement.getBoundingClientRect();return {right:r.right,width:r.width,innerWidth,left:r.left,top:r.top,bottom:r.bottom,text:$('language').textContent,section:{left:s.left,right:s.right,width:s.width},row:{left:row.left,right:row.right,width:row.width}}})()`);
+  assert.ok(languageGeometry.right<=languageGeometry.innerWidth,JSON.stringify(languageGeometry));
   await size(1440,950);
   await E('window.previousDocument=true');
   await reload(send,wait);
   await wait(`$('googleHint')?.textContent.includes('redirect URL')`);
-  assert.equal(await E('document.title'),'Universal Studio 0.17 · Local');
+  assert.equal(await E('document.title'),'Universal Studio 0.18 · Local');
   assert.equal(await E(`document.querySelector('.gate h1').textContent`),'Sign in to Studio');
 }
 
@@ -166,7 +168,7 @@ export async function checkOffline(E,send,wait,size) {
   await wait(`$('newLocal') && !$('play') && document.querySelector('.sessionOpen')`);
   await E(`document.querySelector('.sessionOpen').click()`);
   await wait(`$('play') && $('save').textContent==='Saved'`);
-  assert.equal(await E('document.title'),'Universal Studio 0.17 · Offline');
+  assert.equal(await E('document.title'),'Universal Studio 0.18 · Offline');
   await E(`commit("Test",()=>{p.name='User title';p.tracks[0].name='Студія <img>';p.lyrics[0]='Зберегти'});
     coProducer.setTask(true);$('mixPrompt').value='Приспів <img>';$('mixPrompt').dispatchEvent(new Event('input'));$('language').click();$('language').click()`);
   assert.ok(await E(`document.querySelector('.projectTitle').textContent==='User title' &&

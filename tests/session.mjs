@@ -38,6 +38,51 @@ assert.equal(run("midiRegions(current()).length"),2);
 const x=await run('fromJSON(JSON.parse(projectFile(p)))');
 assert.equal(x.memo,'моя нотатка');assert.equal(x.tracks[3].rack[0].gains[2],3);assert.equal(x.sections[0].title,'Verse');
 console.log('PASS integrated build, bilingual UI, handlers, cards, loop, clip mute, MIDI, undo, cut, EQ and project JSON');
+// Exercise the import boundary in the built app without opening a real database.
+const importFixture = change => run(`(async () => {
+  const data = JSON.parse(projectFile(blankProject(16)));
+  ${change}
+  return fromJSON(data);
+})()`);
+const legacy = await importFixture(`
+  delete data.v;
+  data.sections = [{name:'intro', bars:16}];
+  data.tracks = data.tracks.slice(0, 6);
+  data.tracks[1].drive = 0.4;
+`);
+assert.equal(legacy.v, 2);
+assert.equal(legacy.tracks.length, 7);
+assert.equal(legacy.tracks[5].inst, 'drum');
+assert.equal(legacy.tracks[6].inst, 'audio');
+assert.equal(legacy.tracks[1].rack.find(f => f.id === 'drive').v, 0.4);
+const mapped = run(`(() => {
+  const data = JSON.parse(projectFile(blankProject(16)));
+  const target = Object.keys(bank)[0];
+  const t = data.tracks[3];
+  t.sample = t.map[60] = 'uOld';
+  t.takes = [{n:60,s:0,d:1,v:1,src:'uOld',shift:50,fadeIn:99}];
+  const prepared = prepareProjectImport(data, {
+    scale, sectionNames, styleNames, schemeNames, progress, grooves, projectBase, uid, num, tr,
+  });
+  const result = finishProjectImport(prepared, {uOld:target}, {
+    bank, num, tr, fx, fxnames, instruments, waveforms, soundProfiles,
+    idsOf, track, kit, validMasterProcessing,
+  });
+  return { target, track:result.tracks[3] };
+})()`);
+assert.ok(mapped.target);
+assert.equal(mapped.track.sample, mapped.target);
+assert.equal(mapped.track.map[60], mapped.target);
+assert.equal(mapped.track.takes[0].src, mapped.target);
+assert.equal(mapped.track.takes[0].shift, 24);
+assert.equal(mapped.track.takes[0].fadeIn, 30);
+for (const [change, message] of [
+  ['data.bpm = 301', 'Невірний проєкт'],
+  ['data.tracks[0].map[128] = "uBad"', 'Мапа MIDI'],
+  ['data.tracks[0].notes = [{n:60,s:256,d:1,v:1}]', 'Некоректна нота'],
+  ['data.tracks[0].takes = [{n:60,s:0,d:1,v:1,src:"uMissing"}]', 'Немає семпла'],
+]) await assert.rejects(importFixture(change), {message:run('tr(' + JSON.stringify(message) + ')')});
+console.log('PASS legacy tracks, sample remapping, clip limits and invalid JSON project fields');
 const separate=run('separateSignal');
 const L=new Float32Array(48713),R=new Float32Array(L.length);
 for(let i=0;i<L.length;i++){
@@ -66,9 +111,25 @@ if(process.argv[2]){
   assert.equal(loaded.sections[0].bars,24);
   assert.equal(loaded.tracks[3].notes[0].s,24);
   assert.equal(loaded.tracks[3].notes[0].n,64);
-  console.log('PASS 0.16 synthetic project roundtrip into 0.17');
+  console.log('PASS Previous build synthetic project roundtrip into 0.18');
 }
-const {normalizeJob}=await import('../server/vst.mjs');
+// A short MIDI import has six bars. The second scheme change requests seven parts.
+run(`drawProducer=()=>{};
+  p=blankProject();
+  p.tracks[3].notes=[{n:60,s:0,d:1,v:.5}];
+  p=midiProject(midi(p),'Short MIDI');`);
+assert.equal(run('bars(p)'),6);
+for (const scheme of [2,3]) {
+  await run("dimension('scheme');approve()");
+  assert.equal(run('p.scheme'),scheme);
+  assert.equal(run('bars(p)'),6);
+  assert.ok(run('p.sections.every(z=>z.bars>0)'));
+  const reopened=await run('fromJSON(JSON.parse(projectFile(p)))');
+  assert.deepEqual(reopened.sections,run('p.sections'));
+  assert.deepEqual(reopened.tracks[3].notes,run('p.tracks[3].notes'));
+}
+console.log('PASS short MIDI import, two approved scheme changes and JSON reopen');
+const {normalizeJob}=await import('../server/vst.ts');
 const job={kind:'instrument',notes:[[69,0,1,.65]],duration:2};
 assert.deepEqual(normalizeJob(job),job);
 assert.throws(()=>normalizeJob({...job,duration:145}));

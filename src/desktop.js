@@ -21,7 +21,6 @@ function timerLabel(sec, ms = false) {
     two(sec / 60) + ":" + two(sec % 60) + (ms ? "." + two((sec % 1) * 100) : "")
   );
 }
-const projectSecs = (x) => bars(x) * 16 * unit(x);
 const tool = (i, k, txt, cls = "ghost", attrs = "") =>
   btn(icon(i, 16) + "<span>" + txt + "</span>", k, cls, attrs);
 function updateUndo() {
@@ -45,29 +44,7 @@ function acceptName() {
   commit(tr("Назва проєкту"), () => (p.name = title));
 }
 function helpPanel() {
-  modal(
-    tr("Робота у студії"),
-    `<div class="v tips">
- <b>${tr("Таймлайн")}</b><p>${tr("Виберіть кліп або номер такту. Мишею можна пересунути цілу секцію партії по доріжці. З Ctrl створюється копія. Щоб зациклити секцію, виберіть «Секція» на панелі аранжування. Потягніть розділювач між доріжками й редактором, щоб змінити їх висоту.")}</p>
- <b>${tr("Піано-рол")}</b><p>${tr("Клацніть порожнє місце для нової ноти. Перетягуйте ноту або її правий край. Shift дозволяє вибрати кілька нот. Тягніть стовпчик унизу для зміни сили. На телефоні торкніться ноти й натисніть її назву біля олівця для точного редагування.")}</p>
- <b>${tr("Доріжки")}</b><p>${tr("M вимикає доріжку, S залишає її соло. Замок забороняє редагування. Подвійний клік по назві відкриває параметри доріжки. На сенсорному екрані натисніть три крапки вгорі редактора.")}</p>
- <div class="shortcuts">${[
-   [tr("Пробіл"), tr("Грати / пауза")],
-   ["L", tr("Цикл")],
-   ["C", txt("Розрізати кліп за тактом","Cut clips on a bar")],
-   ["Shift M", txt("Вимкнути або увімкнути кліп","Toggle clip mute")],
-   ["M", tr("Метроном")],
-   ["Ctrl Z / Ctrl Shift Z", tr("Скасувати / повторити")],
-   ["Ctrl S", tr("Зберегти JSON на диск")],
-   ["Delete", tr("Видалити вибрані ноти")],
-   ["Ctrl D", tr("Подвоїти ноти")],
-   ["← → ↑ ↓", tr("Час та висота вибраних нот")],
-   ["Esc", tr("Вийти з великої панелі")],
- ]
-   .map(([key, l]) => "<span>" + l + "</span><kbd>" + key + "</kbd>")
-   .join("")}</div>
- <p class="mutedText">${txt("Версія 0.17 ·","Version 0.17 ·")} ${hosted ? tr("Локальний сервер · SQLite") : tr("Автономно · сховище браузера")}${tr(". Для перенесення на інший пристрій експортуйте JSON.")}</p></div>`,
-  );
+  modal(tr("Робота у студії"), "<studio-help-dialog></studio-help-dialog>");
 }
 function masthead() {
   const tabs = {
@@ -113,6 +90,7 @@ function render() {
     tab="projects";
     $("app").innerHTML=homeMasthead()+'<main class="homePage page" id="main"></main>';
     projectPanel();
+    studioBridge.notify();
     return;
   }
   const browserScroll=$("sounds")?.scrollTop||0;
@@ -173,6 +151,7 @@ function render() {
   transportUI();
   let active = document.querySelector("nav .active");
   if (active) active.scrollIntoView({ block: "nearest", inline: "nearest" });
+  studioBridge.notify();
 }
 function layoutPanels() {
   let m = $("main");
@@ -288,15 +267,7 @@ function toggleLoop() {
   transportUI();
 }
 function cycleRange() {
-  if(loop && loopMode==='range' && customCycle){
-    const end=Math.min(bars(p),customCycle[1]);
-    return [16*Math.min(customCycle[0]-1,end-1),16*end];
-  }
-  if (!loop || loopMode === "project") return [0, bars(p) * 16];
-  let z = secAt(p, bar);
-  return loopMode === "section"
-    ? [z.start * 16, (z.start + z.bars) * 16]
-    : [bar * 16, (bar + 1) * 16];
+  return projectCycleRange(p, bar, loop, loopMode, customCycle);
 }
 function resumeRange() {
   let [a, b] = cycleRange();

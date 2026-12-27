@@ -2,20 +2,25 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 import {webcrypto} from 'node:crypto';
+import * as comparison from '../src/core/project-similarity.ts';
+import * as composition from '../src/core/composition.ts';
+import * as musicTheory from '../src/core/music-theory.ts';
+import {bars,unit,secAt} from '../src/core/project-time.ts';
 
 // Test public commands against the actual music model, real commit/undo and
 // project serializer. No audio playback, external calls or user database.
 const source=name=>readFileSync(new URL('../src/'+name,import.meta.url),'utf8');
 const pack=source('pack.json');
 function fixture(hosted=false){
-  const c=createContext({console,structuredClone,crypto:webcrypto,
+  const c=createContext({...comparison,...composition,...musicTheory,console,structuredClone,crypto:webcrypto,bars,unit,secAt,
     document:{documentElement:{hasAttribute:()=>hosted},getElementById:id=>id==='pack'?{textContent:pack}:null,querySelector:()=>null},
     localStorage:{getItem:()=>null,setItem:()=>{}},language:'en',labels:x=>x,tr:x=>x,locale:()=> 'en-US',
     stop:()=>{},render:()=>{},resetPick:()=>{},updateUndo:()=>{},fail:e=>{throw e},
     saves:0,cursor:0,account:'fixture-owner'});
+  c.window={addEventListener(){}};
   const run=expr=>runInContext(expr,c);
   run(`const localDesk={profile:()=>({id:account})}`);
-  for(const name of ['music.js','io.js','producer-actions.js'])run(source(name));
+  for(const name of ['music.js','io.js','bridge.js','producer-actions.js'])run(source(name));
   run(`save=()=>{saves++};p=blankProject();p.tracks[3].notes=[{s:.3,n:60,d:.5,v:.5},{s:16.4,n:65,d:.5,v:.6}];p.tracks[3].regions=[{start:0,bars:2}]`);
   const json=expr=>JSON.parse(run(`JSON.stringify(${expr})`));
   const state=()=>run('JSON.stringify(p)');

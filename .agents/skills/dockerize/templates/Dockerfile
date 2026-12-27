@@ -1,0 +1,21 @@
+FROM node:24-slim
+
+WORKDIR /app
+ENV NODE_ENV=production
+ENV STUDIO_HOST=0.0.0.0
+ENV STUDIO_LOCAL_ORIGIN=http://localhost:8767
+
+# The server reads dist/Studio.html at start and imports src/mix-plan.mjs. Both are required.
+COPY dist/Studio.html dist/
+COPY src/mix-plan.mjs src/
+COPY server server
+
+RUN mkdir /data && chown node:node /data
+USER node
+
+EXPOSE 8767
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+  CMD node -e "fetch('http://localhost:8767/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+
+CMD ["node","server/main.mjs","8"]

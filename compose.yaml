@@ -1,0 +1,32 @@
+services:
+  studio-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      # 127.0.0.1 keeps the studio on this computer only. Without it the whole network can open it.
+      - "127.0.0.1:${STUDIO_PORT:-8767}:8767"
+    # Keys and AI settings. The file is optional, see .env.example.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      STUDIO_HOST: 0.0.0.0
+      STUDIO_LOCAL_ORIGIN: "${STUDIO_LOCAL_ORIGIN:-http://localhost:${STUDIO_PORT:-8767}}"
+      STUDIO_AI_PROVIDER: "${STUDIO_AI_PROVIDER:-}"
+      STUDIO_HTTPS_ORIGIN: "${STUDIO_HTTPS_ORIGIN:-}"
+      STUDIO_DB_PATH: /data/studio-local.sqlite
+    extra_hosts:
+      # Lets the container reach Ollama on the host.
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - studio-data:/data
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  studio-data:

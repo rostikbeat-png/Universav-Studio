@@ -1,3 +1,4 @@
+import { CHROME_PATH as chromeExe } from './chrome.mjs';
 import { spawn } from 'node:child_process';
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { once } from 'node:events';
@@ -5,8 +6,8 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { studio } from '../server/main.mjs';
-import { openai,freeEngine } from '../server/provider.mjs';
+import { studio } from '../server/main.ts';
+import { openai,freeEngine } from '../server/provider.ts';
 import {fixture,model,owner,plan,blueprint} from './ai-fixture.mjs';
 import {checkAuth,checkEditor,checkOffline,checkDesk,checkHostedDesk} from './studio08.mjs';
 import {checkCreation} from './creation-workflow.mjs';
@@ -28,7 +29,7 @@ app.listen(0,'127.0.0.1');
 await once(app,'listening');
 const origin = `http://127.0.0.1:${app.address().port}`;
 const testOrigins = new Set([origin]);
-const chrome = spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',[
+const chrome = spawn(chromeExe,[
   '--headless=new','--remote-debugging-pipe','--no-first-run','--disable-sync',
   '--disable-background-networking','--disable-component-update','--disable-default-apps',
   '--disable-extensions','--disable-breakpad','--disable-crash-reporter','--no-proxy-server',
@@ -75,7 +76,34 @@ async function wait(condition) {
     if (await E(`Boolean(${condition})`).catch(()=>false)) return;
     await new Promise(ok=>setTimeout(ok,60));
   }
-  throw Error('timeout '+condition+' '+await E('document.body.innerText.slice(0,350)'));
+  throw Error('timeout '+condition+' open='+await E('document.querySelector(".sessionOpen b")?.textContent')+' body='+await E('document.body.innerText.slice(0,350)'));
+}
+async function checkHelp() {
+  const initial = await E('language');
+  await E(`window.helpSubscriptions=0;window.originalSubscribe=studioBridge.subscribe;
+    studioBridge.subscribe=fn=>{
+      const remove=originalSubscribe(fn);helpSubscriptions++;
+      return ()=>{helpSubscriptions--;remove()};
+    };`);
+  try {
+    for (const lang of ['uk','en']) {
+      if (await E('language')!==lang) await E('toggleLanguage()');
+      for (let i=0;i<2;i++) {
+        await E("render();document.querySelector('.helpBtn').click()");
+        await wait("document.querySelectorAll('studio-help-dialog .shortcuts kbd').length===11 && helpSubscriptions===1");
+        assert.ok(await E(`$('modal').open && $('modal').querySelector('h2').textContent===tr('Робота у студії')
+          && $('modal').querySelector('.tips').innerText.includes(language==='en'?'Toggle clip mute':'Вимкнути або увімкнути кліп')
+          && $('modal').querySelector('.mutedText').innerText.includes(hosted?'SQLite':tr('Автономно · сховище браузера'))`));
+        await E("$('modal').querySelector('button').click()");
+        assert.ok(await E("!$('modal').open"));
+        await wait("helpSubscriptions===0 && !document.querySelector('studio-help-dialog')");
+      }
+    }
+  } finally {
+    await E("studioBridge.subscribe=originalSubscribe;delete window.originalSubscribe;delete window.helpSubscriptions");
+    if (await E('language')!==initial) await E('toggleLanguage()');
+  }
+  console.log('PASS React guide in both languages, reopen and unsubscribe');
 }
 async function size(width,height) {
   await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
@@ -106,6 +134,7 @@ try {
     $('access').elements.password.value='${password}';$('access').requestSubmit()`;
   await E(`$('mode').click();$('access').elements.name.value='Tester';${login}`);
   await wait(`document.querySelector('#newLocal')`);
+  await checkHelp();
   await send('Page.navigate',{url:'about:blank'});
   await wait(`location.href === 'about:blank'`);
   await send('Page.navigate',{url:origin+'/#auth-ok'});
@@ -133,7 +162,7 @@ try {
   assert.match(await E(`$('modal').innerText`),/1 з 8/);
   await E(`$('modal').close();navTo('projects')`);
   assert.equal(await E(`document.querySelectorAll('.sessionRow').length`),1);
-  await E(`window.prompt=()=> 'Impulse session';document.querySelector('.sessionRow button:nth-last-child(2)').click()`);
+  await E(`window.prompt=()=> 'Impulse session';document.querySelector('.sessionRow .cardControls button:nth-last-child(2)').click()`);
   await wait(`document.querySelector('.sessionOpen b').textContent==='Impulse session'`);
   await size(390,844);
   assert.ok(await E(`document.querySelector('.hub').scrollWidth<=document.querySelector('.hub').clientWidth+1`));
@@ -261,7 +290,7 @@ try {
     assert.equal(await E("localDesk.api('projects').then(rows=>rows.length)"),2);
     console.log('PASS Chrome installed Qwen selector, blueprint preview, auto-open and no duplicate on edit, old intact');
     await checkHandoff(E,wait,true);
-  } finally { qapp.close(); await once(qapp,'close'); }
+  } finally { qapp.close(); qapp.closeAllConnections(); await once(qapp,'close'); }
   const gfile=resolve(dir,'gpt.sqlite');
   const env={STUDIO_AI_OWNER_EMAIL:owner,STUDIO_AI_PROVIDER:'openai',STUDIO_OPENAI_PAID:'1',
     STUDIO_OPENAI_API_KEY:'fake-only',STUDIO_OPENAI_MODELS:'gpt-6.2-sol',
@@ -302,7 +331,7 @@ try {
     assert.equal(await E('localDesk.profile().ai.sharedRemaining'),2);
     assert.equal(await E('localDesk.profile().quota.remaining'),6);
     console.log('PASS verified non-owner Google account GPT models, personal quota and shared cap UI');
-  } finally { gapp.close(); await once(gapp,'close'); }
+  } finally { gapp.close(); gapp.closeAllConnections(); await once(gapp,'close'); }
   const ffile=resolve(dir,'free.sqlite');
   const fenv={STUDIO_AI_PROVIDER:'free',STUDIO_FREE_ACCESS:'verified-google',STUDIO_FREE_GLOBAL_DAILY_LIMIT:'10',
     STUDIO_AI_PORT:'11555',STUDIO_OPENROUTER_API_KEY:'synthetic-only'};
@@ -324,12 +353,13 @@ try {
     await E("$('newLocal').click();localDesk.flush()");
     await checkFreeEngineUI(E,wait);
     assert.equal(freeCalls,3);
-  }finally{fapp.close();await once(fapp,'close');}
+  }finally{fapp.close(); fapp.closeAllConnections();await once(fapp,'close');}
   await send('Page.navigate',{url:pathToFileURL(resolve('dist/Studio.html')).href});
   await wait(`location.protocol==='file:' && $('newLocal') && !$('play')`);
   await E(`$('newLocal').click()`);
   await wait(`$('play')`);
   await checkDesk(E,send,wait,size);
+  await checkHelp();
   for (const [w,h] of [[320,640],[390,844],[740,768],[1051,780],[1280,720],[1440,950]]) {
     await size(w,h);
     const off = await E(`render(); Array.from(document.querySelectorAll('header,.transport,#app,.workspace,.desk,.readout,.transportCore,.editorTop')).filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>[el.className,el.scrollWidth-el.clientWidth])`);
@@ -383,7 +413,7 @@ try {
     await closed;
     clearTimeout(kill);
   }
-  app.close();
+  app.close(); app.closeAllConnections();
   await once(app,'close');
   rmSync(dir,{recursive:true,force:true,maxRetries:10,retryDelay:200});
 }

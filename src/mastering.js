@@ -1,33 +1,10 @@
 // Full-mix local mastering. No audio or names are sent to any model.
 const mastering=(()=>{
  const T=(uk,en)=>language==='en'?en:uk, cap=(n,a,b)=>Math.max(a,Math.min(b,n)),
-   db=v=>20*Math.log10(Math.max(v,1e-12)), round=x=>Math.round(x*100)/100;
+   round=roundMasterValue;
  let pending=null,busy=false,ticket=0,source=null,chosen='stream',engine='rules';
  const noSignal=()=>Error(T('Немає чутного сигналу для мастерингу.','No audible signal to master.'));
- function metrics(b){
-   const basic=analyzeMix(b), sr=b.sampleRate, n=b.length;
-   let powers=[0,0,0],sum=0,period=0,blocks=[],block=Math.round(sr*.4);
-   const a=1-Math.exp(-2*Math.PI*180/sr),z=1-Math.exp(-2*Math.PI*3500/sr);
-   for(let c=0;c<b.numberOfChannels;c++){
-     let lo=0,hi=0,energy=0;const data=b.getChannelData(c);
-     for(let i=0;i<n;i++){
-       let v=data[i];if(!Number.isFinite(v))throw Error('Non-finite signal');
-       lo+=a*(v-lo);hi+=z*(v-hi);
-       powers[0]+=lo*lo;powers[1]+=(hi-lo)**2;powers[2]+=(v-hi)**2;sum+=v*v;energy+=v*v;
-       if((i+1)%block===0){if(c===0)blocks.push(energy/block);else blocks[(i+1)/block-1]+=energy/block;energy=0;}
-     }
-   }
-   const total=powers.reduce((x,y)=>x+y,0),levels=blocks.map(x=>db(Math.sqrt(x/2))).filter(x=>x>-65).sort((a,b)=>a-b);
-   if(!Number.isFinite(basic.lufs)||basic.lufs< -65||!total)throw noSignal();
-   return {lufs:round(basic.lufs),peak:round(basic.peak),crest:round(Math.max(0,basic.peak-db(Math.sqrt(sum/(n*b.numberOfChannels))))),
-    low:round(powers[0]/total*100),mid:round(powers[1]/total*100),high:round(powers[2]/total*100),
-    dynamic:round(levels.length?Math.max(0,levels[Math.floor((levels.length-1)*.9)]-levels[Math.floor((levels.length-1)*.1)]):0)};
- }
- function rule(m,target){
-   // Broad conservative correction only for pronounced imbalance; preserve intentional style.
-   return {low:m.low>78?-1:m.low<5?.5:0,mid:m.mid>85?-.6:0,high:m.high>60?-1:m.high<4?.5:0,
-    ratio:m.crest>16&&target!=='dynamic'?1.5:1,threshold:-18};
- }
+ const metrics=b=>masteringMetrics(b,noSignal), rule=masteringRule;
  function valid(s){return s&&p.id===s.id&&rev===s.rev&&JSON.stringify(p)===s.signature&&rec?.state!=='recording'&&editorSession&&tab==='studio';}
  function guard(s,i){if(i!==ticket||!valid(s))throw Error(T('Проєкт змінився. Повтори аналіз.','Project changed. Run analysis again.'));}
  function stopAudition(){if(source){try{source.stop();}catch{}source=null;}}

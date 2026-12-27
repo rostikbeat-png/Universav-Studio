@@ -1,10 +1,11 @@
+import { CHROME_PATH as chromeExe } from './chrome.mjs';
 import {spawn} from 'node:child_process';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import assert from 'node:assert/strict';
 const dir=mkdtempSync(resolve('tests/sound-chrome-'));
-const chrome=spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',['--headless=new','--remote-debugging-pipe','--no-first-run','--disable-sync','--disable-background-networking','--disable-component-update','--disable-default-apps','--disable-extensions','--mute-audio','--no-proxy-server','--host-resolver-rules=MAP * ~NOTFOUND','--autoplay-policy=no-user-gesture-required','--user-data-dir='+resolve(dir,'profile'),'about:blank'],{stdio:['ignore','ignore','pipe','pipe','pipe'],env:{...process.env,TMP:dir,TEMP:dir}});
+const chrome=spawn(chromeExe,['--headless=new','--remote-debugging-pipe','--no-first-run','--disable-sync','--disable-background-networking','--disable-component-update','--disable-default-apps','--disable-extensions','--mute-audio','--no-proxy-server','--host-resolver-rules=MAP * ~NOTFOUND','--autoplay-policy=no-user-gesture-required','--user-data-dir='+resolve(dir,'profile'),'about:blank'],{stdio:['ignore','ignore','pipe','pipe','pipe'],env:{...process.env,TMP:dir,TEMP:dir}});
 let seq=0,stream='',sessionId;const pending=new Map();chrome.stderr.resume();chrome.stdio[4].setEncoding('utf8').on('data',chunk=>{stream+=chunk;const parts=stream.split('\0');stream=parts.pop();for(const part of parts){const m=JSON.parse(part);if(m.id)pending.get(m.id)?.(m);}});
 function send(method,params={}){return new Promise((ok,no)=>{const id=++seq,timer=setTimeout(()=>no(Error('timeout '+method)),30000);pending.set(id,m=>{clearTimeout(timer);pending.delete(id);m.error?no(Error(m.error.message)):ok(m.result)});chrome.stdio[3].write(JSON.stringify({id,method,params,sessionId})+'\0')})}
 async function E(expression){const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}

@@ -2,6 +2,8 @@
 
 Цей документ описує цільовий напрям розвитку поточного проєкту. Він не є обов'язковим планом повного перепису.
 
+> Якщо цей документ розходиться з [migration-plan.md](migration-plan.md), діє план. У ньому вже вибрано React + TypeScript, npm, Node 24 та Docker для серверного режиму. Офлайн-версія й далі працює без Docker.
+
 ## Поточний стек
 
 - Frontend: Vanilla JavaScript/CSS в `src/`, bundle у `dist/Studio.html`.

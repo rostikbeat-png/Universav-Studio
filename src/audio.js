@@ -698,67 +698,6 @@ function previewPart(x, start, end) {
     fail(e);
   });
 }
-function audioWav(buf, bits = 16) {
-  if (![16,24,32].includes(bits)) throw Error("Unsupported WAV bit depth");
-  const width=bits/8, n=buf.length, format=bits===32?3:1;
-  if(n*width*2>0x7ffffff0)throw Error("WAV length limit");
-  const head=format===3?58:44, b=new ArrayBuffer(head+n*width*2),v=new DataView(b);
-  const put=(offset,s)=>[...s].forEach((a,i)=>v.setUint8(offset+i,a.charCodeAt(0)));
-  put(0,"RIFF");put(8,"WAVEfmt ");put(head-8,"data");
-  if(format===3){v.setUint16(36,0,true);put(38,"fact");v.setUint32(42,4,true);v.setUint32(46,n,true);}
-  for(const [k,d] of [[4,b.byteLength-8],[16,format===3?18:16],[24,buf.sampleRate],[28,width*2*buf.sampleRate],[head-4,n*width*2]]) v.setUint32(k,d,true);
-  for(const [k,d] of [[20,format],[22,2],[32,width*2],[34,bits]]) v.setUint16(k,d,true);
-  for(let j=0;j<2;j++){
-    const a=buf.getChannelData(buf.numberOfChannels===1?0:j);
-    for(let i=0;i<n;i++){
-      const offset=head+(i*2+j)*width, sample=Number.isFinite(a[i])?a[i]:0;
-      if(bits===32)v.setFloat32(offset,sample,true);
-      else if(bits===16)v.setInt16(offset,Math.round(clamp(sample,-1,1)*32767),true);
-      else{
-        const s=Math.round(clamp(sample,-1,1)*8388607);
-        v.setUint8(offset,s&255);v.setUint8(offset+1,(s>>8)&255);v.setUint8(offset+2,(s>>16)&255);
-      }
-    }
-  }
-  return b;
-}
-// K weighting for 48 kHz, stereo block energies, absolute and relative gates
-function analyzeMix(buf) {
-  let peak = 0,
-    clip = 0,
-    h = 4800,
-    E = new Float64Array(Math.ceil(buf.length / h));
-  for (let j = 0; j < 2; j++) {
-    let a = buf.getChannelData(j),
-      v = 0,
-      w = 0,
-      u = 0,
-      z = 0;
-    for (let i = 0; i < a.length; i++) {
-      let n = a[i];
-      peak = Math.max(peak, Math.abs(n));
-      if (Math.abs(n) >= 1) clip++;
-      let y = 1.53512485958697 * n + v;
-      v = -2.69169618940638 * n + 1.69065929318241 * y + w;
-      w = 1.19839281085285 * n - 0.73248077421585 * y;
-      let t = y + u;
-      u = -2 * y + 1.99004745483398 * t + z;
-      z = y - 0.99007225036621 * t;
-      E[Math.floor(i / h)] += t * t;
-    }
-  }
-  let blocks = [];
-  for (let i = 3; i < Math.floor(buf.length / h); i++)
-    blocks.push((E[i] + E[i - 1] + E[i - 2] + E[i - 3]) / (4 * h));
-  let db = (n) => -0.691 + 10 * Math.log10(n);
-  blocks = blocks.filter((a) => db(a) > -70);
-  let gate = avg(blocks) / 10;
-  return {
-    peak: 20 * Math.log10(peak),
-    clip,
-    lufs: blocks.length ? db(avg(blocks.filter((a) => a >= gate))) : -Infinity,
-  };
-}
 async function bounce(x, stem = -1, raw = false) {
   await warm(x);
   let c = new OfflineAudioContext(

@@ -1,3 +1,4 @@
+import { CHROME_PATH as chromeExe } from './chrome.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, existsSync } from 'node:fs';
@@ -17,13 +18,17 @@ export async function checkAudioTools(E,send,wait,size) {
     const report=await E("audioTools.analyze({scope:'clip'})");
     assert.ok(report.duration>4.49&&report.duration<4.51);
     assert.ok(report.audio.peak>.38&&report.audio.peak<.41 && report.audio.rms>.16&&report.audio.rms<.20);
-    assert.equal(report.audio.clippedSamples,0); assert.equal(report.audio.sampleRate,48000);
+    assert.equal(report.audio.clippedSamples,0);
+    // Chrome resamples imported WAVs to the playback context during decoding.
+    const rate=await E('context().sampleRate');
+    assert.equal(report.audio.sampleRate,rate);
     assert.ok(report.audio.tempo&&Math.abs(report.audio.tempo.bpm-120)<2,JSON.stringify(report.audio.tempo));
     assert.equal(report.audio.pitch?.midi,69); assert.ok(report.audio.pitch.confidence>.85);
     assert.equal(report.audio.key,null); assert.ok(report.audio.timbre.mid>90);
     assert.deepEqual(await E('JSON.stringify({p,history,rev})'),before,'Read-only audio analysis');
     // Real offline render with an imported clip plus one elementary existing MIDI test note.
     await E("commit('MIDI fixture',()=>{p.tracks[3].notes=[{n:69,s:0,d:4,v:.3},{n:69,s:3,d:4,v:.2}]})");
+    assert.equal(await E('(async()=>new DataView(audioWav(await bounce(p))).getUint32(24,true))()'),48000,'WAV export rate');
     const rendered=await E("audioTools.analyze({scope:'section'})");
     assert.equal(rendered.midi.count,2); assert.equal(rendered.midi.overlaps,1); assert.equal(rendered.audio.channels,2);
     assert.ok(rendered.audio.peak>0&&rendered.duration===8);
@@ -89,9 +94,9 @@ export async function checkAudioTools(E,send,wait,size) {
     assert.equal(silence.audio.peak,0);assert.equal(silence.audio.peakDb,null);assert.equal(silence.audio.rmsDb,null);
     assert.equal(silence.audio.tempo,null);assert.equal(silence.audio.key,null);assert.equal(silence.audio.pitch,null);
     await assertReject("audioTools.preview({operation:'pitch-to-midi'})");
-    await E("(async()=>{const b=new AudioBuffer({length:48000,sampleRate:48000,numberOfChannels:1});b.getChannelData(0).fill(1);const f=await addAsset('Full scale test.wav',new Uint8Array(audioWav(b)));await place(f.id,0,false,{},current())})()");
+    await E("(async()=>{const b=new AudioBuffer({length:context().sampleRate,sampleRate:context().sampleRate,numberOfChannels:1});b.getChannelData(0).fill(1);const f=await addAsset('Full scale test.wav',new Uint8Array(audioWav(b)));await place(f.id,0,false,{},current())})()");
     const full=await E("audioTools.analyze({scope:'clip'})");
-    assert.ok(full.audio.peak>.9999&&full.audio.clippedSamples>90000&&full.audio.clipPercent>99);
+    assert.ok(full.audio.peak>.9999&&full.audio.clippedSamples===2*rate&&full.audio.clipPercent>99);
     console.log('PASS actual Chrome audio scopes, PCM peak/RMS/full-scale, 120 BPM pulses, pitch 69, MIDI overlap, approval/undo, stale/lock/cancel, stereo reconstruction, silence');
   } finally {
     await E("(()=>{const s=JSON.parse("+JSON.stringify(prior)+");switchTo(s.p,s.history);sel=s.sel;bar=s.bar;pane=s.pane;focused=s.focused;clipIndex=s.clipIndex;render();delete window.audioToolsFixture;delete window.ap;delete window.ms;delete window.stereoAsset})()");
@@ -101,8 +106,11 @@ export async function checkAudioTools(E,send,wait,size) {
 // Standalone actual user-entry (generated offline HTML) test. Browser profile is
 // disposable; no original project or accounts are opened.
 if(import.meta.main) {
+  for(const rate of [44100,48000]) await runChrome(rate);
+}
+
+async function runChrome(rate) {
   const dir=mkdtempSync(resolve('tests/audio-chrome-'));
-  const chromeExe='C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
   assert.ok(existsSync(chromeExe),'Chrome installed');
   const chrome=spawn(chromeExe,['--headless=new','--remote-debugging-pipe','--no-first-run','--disable-sync',
     '--disable-background-networking','--disable-component-update','--disable-default-apps','--disable-extensions',
@@ -141,7 +149,10 @@ if(import.meta.main) {
     sessionId=(await send('Target.attachToTarget',{targetId,flatten:true})).sessionId;
     await send('Runtime.enable');await send('Network.enable');await size(1440,950);
     await send('Page.navigate',{url:pathToFileURL(resolve('dist/Studio.html')).href});
+    await wait("$('newLocal')");
+    await E("$('newLocal').click()");
     await wait("typeof audioTools!=='undefined'&&typeof p!=='undefined'&&p?.tracks?.length>=6&&$('arr')");
+    assert.equal(await E('(ac=new AudioContext({sampleRate:'+rate+'})).sampleRate'),rate);
     await checkAudioTools(E,send,wait,size);assert.deepEqual(errors,[]);
   } finally {
     chrome.kill();await once(chrome,'exit').catch(()=>{});

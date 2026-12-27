@@ -1,0 +1,249 @@
+import {vstBridge} from './vst.ts';
+import {dataRoot} from './data-root.mjs';
+import {libraryAction,accessible,dashboard,archive} from './library.ts';
+import {librarySchema} from './library.ts';
+import { execFile } from 'node:child_process';
+import { createServer } from 'node:http';
+import { DatabaseSync } from 'node:sqlite';
+import { randomBytes, createHash, scrypt, timingSafeEqual } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { check, text, capacity, maxBody, projectRoute, report } from './projects.ts';
+import { normalizeEmail, oauth, trustedOrigin } from './oauth.ts';
+import { assistant } from './ai.ts';
+import { soundLibrary } from './sounds.ts';
+
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { AssistantOptions } from './ai.ts';
+
+type StudioOptions = Partial<Omit<AssistantOptions,'db'>> & {
+  file: string | URL; soundFetch?: typeof fetch;
+};
+type Session = {id:number; name:string; email:string; period:number; spent:number; google:string|null};
+type Account = {id:number; salt:string|null; hash:Uint8Array|null};
+
+const digest = (token: string) => createHash('sha256').update(token).digest('hex');
+const derive = (password: string,salt: string) => new Promise<Buffer>((resolve,reject) =>
+  scrypt(password,salt,64,{N:131072,r:8,p:1,maxmem:160*1024*1024},
+    (err,key) => err ? reject(err) : resolve(key)));
+const day = 86400000;
+async function json(req: IncomingMessage, limit: number) {
+  check(/^application\/json(?:;\s*charset=utf-8)?$/i.test(req.headers['content-type'] ?? ''),415);
+  check(!req.headers['content-length'] || +req.headers['content-length'] <= limit,413);
+  let length = 0;
+  const chunks = [];
+  for await (const chunk of req) {
+    length += chunk.length;
+    check(length <= limit,413);
+    chunks.push(chunk);
+  }
+  let data: unknown;
+  try { data = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks))); }
+  catch { check(false); }
+  check(data && typeof data === 'object' && !Array.isArray(data));
+  return data as Record<string,unknown>;
+}
+
+export function studio({file, daily = 8, clock = Date.now, env = {}, provider, timeout, soundFetch}: StudioOptions) {
+  const external = trustedOrigin(env.STUDIO_HTTPS_ORIGIN);
+  const localOrigin = env.STUDIO_LOCAL_ORIGIN;
+  let auth: ReturnType<typeof oauth> | undefined;
+  check(Number.isSafeInteger(daily) && daily >= 0 && daily <= 100000);
+  if (['openai','free'].includes(env.STUDIO_AI_PROVIDER ?? '')) daily = Math.min(daily,8);
+  const standalone=readFileSync(new URL('../dist/Studio.html',import.meta.url),'utf8');
+  const html = Buffer.from(standalone
+    .replace('<html lang="uk">','<html lang="uk" data-local="true">')
+    .replace("connect-src 'none'", "connect-src 'self'")
+    .replace('Universal Studio 0.18 · Offline','Universal Studio 0.18 · Local'));
+  const db = new DatabaseSync(file);
+  db.exec(`PRAGMA foreign_keys=ON;
+    PRAGMA journal_mode=WAL;
+    PRAGMA synchronous=NORMAL;
+    PRAGMA busy_timeout=5000;
+    PRAGMA temp_store=MEMORY;
+    PRAGMA cache_size=-16384;
+    CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,email TEXT UNIQUE,name TEXT,
+      salt TEXT,hash BLOB,period INTEGER DEFAULT -1,spent INTEGER DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,owner INTEGER REFERENCES users,expires INTEGER);
+    CREATE INDEX IF NOT EXISTS by_session_expiry ON sessions(expires);
+    CREATE TABLE IF NOT EXISTS identities(provider TEXT NOT NULL,sub TEXT NOT NULL,
+      owner INTEGER NOT NULL REFERENCES users(id),PRIMARY KEY(provider,sub));
+    CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY,owner INTEGER REFERENCES users,
+      name TEXT,bpm REAL,bars INTEGER,tracks INTEGER,updated INTEGER,version INTEGER DEFAULT 1,
+      bytes INTEGER,data TEXT);
+    CREATE INDEX IF NOT EXISTS by_owner ON projects(owner,updated);`);
+  librarySchema(db);
+  const vst=vstBridge(env,!!external);
+  const ai = assistant({db,clock,daily,env,provider,timeout});
+  const sounds = soundLibrary({fetcher:soundFetch,clock});
+  let attempts: number[] = [], hashing = 0;
+  async function handle(req: IncomingMessage,res: ServerResponse) {
+    const origin = external || localOrigin || `http://127.0.0.1:${req.socket.localPort}`;
+    if (req.method === 'GET' && req.url === '/api/health') {
+      res.setHeader('Cache-Control','no-store');
+      return {status:'ok',version:'0.18'};
+    }
+    check(req.headers.host === new URL(origin).host,403);
+    const method = req.method ?? '', path = req.url ?? '';
+    if (method === 'GET' && (path === '/' || (!external && path === '/offline'))) {
+      res.setHeader('Content-Type','text/html; charset=utf-8');
+      res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; media-src blob:; img-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+      return res.end(path==='/offline'?standalone:html);
+    }
+    check(path.startsWith('/api/'),404);
+    const secure = !!external;
+    const applePost = secure && method === 'POST' && path === '/api/auth/apple/callback';
+    if (method !== 'GET' && !applePost) check(req.headers.origin === origin,403);
+    const cookieName = secure ? '__Host-us05' : 'us05';
+    const cookie = (value: string,age: number) => res.appendHeader('Set-Cookie',
+      `${cookieName}=${value}; Path=${secure?'/':'/api'}; HttpOnly; SameSite=Strict; Max-Age=${age}${secure?'; Secure':''}`);
+    // Reject duplicate cookies before parsing the value (including malformed first
+    // values). Public HTTPS never accepts the old unprefixed session cookie.
+    const matching = (req.headers.cookie||'').split(';').map(c=>c.trim()).filter(c=>
+      c.includes('=') && c.slice(0,c.indexOf('=')).trim()===cookieName);
+    check(matching.length<=1,403,'Некоректний сеанс. Увійдіть знову.');
+    const raw = matching[0]||'', value=raw.slice(cookieName.length+1);
+    const token = raw.startsWith(cookieName+'=') && /^[a-f0-9]{64}$/.test(value) ? value : undefined;
+    const hash = digest(token || '');
+    function signIn(owner: number|bigint,googleEmail?: string|null) {
+      const fresh = randomBytes(32).toString('hex');
+      db.prepare('DELETE FROM sessions WHERE expires<=? OR hash=?').run(clock(),hash);
+      db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(fresh),owner,clock()+day);
+      if (googleEmail) db.prepare('INSERT INTO google_sessions VALUES(?,?)').run(digest(fresh),googleEmail);
+      cookie(fresh,86400);
+    }
+    if (path.startsWith('/api/auth/')) {
+      if (/^\/api\/auth\/(google|apple)\/start$/.test(path) && method === 'POST') await json(req,4096);
+      auth ??= oauth(db,env,origin,clock);
+      return auth(req,res,signIn);
+    }
+    if (method === 'POST' && ['/api/login','/api/register'].includes(path)) {
+      check(!secure || path!=='/api/register',403,'Публічна реєстрація доступна лише через підтверджений Google або Apple.');
+      attempts = attempts.filter(time => time > clock()-60000);
+      check(attempts.length < 20 && hashing < 2,429,'Спробуйте за хвилину');
+      attempts.push(clock());
+      const {email:raw,password,name} = await json(req,4096);
+      const email = normalizeEmail(raw);
+      const register = path.endsWith('register');
+      check(typeof password === 'string' && password.length >= 12 && password.length <= 128 &&
+        (!register || (typeof name === 'string' && text(name,60))));
+      const user = db.prepare('SELECT id,salt,hash FROM users WHERE email=?').get(email) as Account | undefined;
+      const salt = register || !user?.salt ? randomBytes(16).toString('hex') : user.salt;
+      let key;
+      // Several request bodies can finish concurrently after the initial rate check.
+      check(hashing < 2,429,'Спробуйте за хвилину');
+      hashing++;
+      try { key = await derive(password,salt); } finally { hashing--; }
+      let owner: number | bigint | undefined = user?.id;
+      if (register) {
+        const result = db.prepare('INSERT OR IGNORE INTO users(email,name,salt,hash) VALUES(?,?,?,?)')
+          .run(email,(name as string).trim(),salt,key);
+        check(result.changes,409,'Цю пошту вже зареєстровано');
+        owner = result.lastInsertRowid;
+      } else check(user?.hash && timingSafeEqual(user.hash,key),401,'Невірна пошта або пароль');
+      signIn(owner!);
+      return {};
+    }
+    const match = /^\/api\/projects(?:\/([0-9a-f-]{36}))?$/.exec(path);
+    const session = () => db.prepare(`SELECT id,name,users.email,period,spent,g.email AS google FROM users JOIN sessions
+      ON users.id=sessions.owner LEFT JOIN google_sessions g ON g.hash=sessions.hash
+      WHERE sessions.hash=? AND expires>?`).get(hash,clock()) as Session | undefined;
+    check(session(),401,'Увійдіть знову');
+    const body = method === 'GET' ? null : await json(req,(match && ['PUT','POST'].includes(method) || path==='/api/vst' && vst.list().length) ? maxBody : 4096);
+    const user = session();
+    check(user,401);
+    const {id,name,email} = user;
+    check(!req.headers['x-studio-user'] || req.headers['x-studio-user'] === String(id),403,'Обліковий запис змінився');
+    const period = Math.floor(clock()/day);
+    function quota(spent: number) {
+      return { daily, remaining: Math.max(0,daily-spent), reset:(period+1)*day, cost:1 };
+    }
+    if (path === '/api/me' && method === 'GET') {
+      const current = ai.recover(id,clock()) ? session()! : user;
+      return {id,name,email,capacity,...(vst.list().length?{vst:vst.list()}:{}),quota:quota(current.period === period ? current.spent : 0),ai:await ai.status(current)};
+    }
+    if(method==='POST' && path==='/api/vst'){
+      const output=await vst.render(body);
+      check(session()?.id===id,401);
+      return output;
+    }
+    if (method === 'POST' && ['/api/mix','/api/mix/approve','/api/blueprint','/api/blueprint/approve','/api/actions','/api/actions/approve','/api/mastering'].includes(path))
+      return ai.route(path,body,session,hash);
+    if (path === '/api/logout' && method === 'POST') {
+      db.prepare('DELETE FROM sessions WHERE hash=?').run(hash);
+      cookie('',0);
+      return {};
+    }
+    if (method === 'POST' && path === '/api/sounds/search') {
+      const result = await sounds.search(id,body);
+      check(session()?.id===id,401);
+      return result;
+    }
+    if (method === 'POST' && path === '/api/sounds/audio') {
+      const bytes = await sounds.audio(id,body);
+      check(session()?.id===id,401);
+      res.setHeader('Content-Type','audio/wav');
+      res.setHeader('Content-Length',String(bytes.length));
+      res.setHeader('Content-Disposition','inline; filename="sample.wav"');
+      return res.end(bytes);
+    }
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      let result: unknown;
+      if(path.startsWith('/api/library/')&&method==='POST'){
+        result=libraryAction(db,id,path.slice('/api/library/'.length),body,clock());
+      } else if(match){
+        const key=match[1];
+        if(!key && method==='GET')result=dashboard(db,id,clock());
+        else{
+          const owner=key?accessible(db,id,key).owner:id;
+          check(id===owner || ['GET','PUT'].includes(method),403);
+          if(key && method==='DELETE')archive(db,id,key,clock());
+          result=projectRoute(db,owner,key,method,body,clock());
+          if(key && owner!==id)(result as {shared?:boolean}).shared=true;
+        }
+      }
+      else if (path === '/api/analysis' && method === 'POST') {
+        check(body && typeof body.id === 'string');
+        const debit = db.prepare(`UPDATE users SET spent=CASE WHEN period=? THEN spent+1 ELSE 1 END,
+          period=? WHERE id=? AND ? > CASE WHEN period=? THEN spent ELSE 0 END RETURNING spent`)
+          .get(period,period,id,daily,period);
+        check(debit,429,'Кредити на сьогодні вичерпано');
+        // An invalid owner, version or report rolls the debit back with the transaction.
+        const summary = report(db,id,body.id,body.version);
+        result = {summary,quota:quota(debit.spent as number)};
+      } else check(false,404);
+      db.exec('COMMIT');
+      return result;
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+  }
+  const server = createServer({requestTimeout:30000},async (req,res) => {
+    res.setHeader('Cache-Control','no-store');
+    res.setHeader('X-Content-Type-Options','nosniff');
+    res.setHeader('Referrer-Policy','no-referrer');
+    res.setHeader('Content-Type','application/json; charset=utf-8');
+    try {
+      const data = await handle(req,res);
+      if (!res.writableEnded) res.end(JSON.stringify(data));
+    } catch (error) {
+      const e = error as Error & {status?:number};
+      res.statusCode = e.status || 500;
+      res.end(JSON.stringify({error:e.status ? e.message : 'Помилка локального сервера'}));
+    }
+  });
+  server.once('close',()=>db.close());
+  return server;
+}
+if (import.meta.main) {
+  const server = studio({file:process.env.STUDIO_DB_PATH || new URL('studio-local.sqlite',dataRoot),daily:Number(process.argv[2] ?? 8),env:process.env});
+  server.on('error',(e: NodeJS.ErrnoException)=>{console.error(e.code==='EADDRINUSE'?'Port 8767 is in use. Close the other local Studio server first.':e.message);process.exitCode=1;});
+  for (const signal of ['SIGINT','SIGTERM']) process.once(signal,()=>{
+    server.close();
+    server.closeAllConnections();
+  });
+  server.listen(8767,process.env.STUDIO_HOST || '127.0.0.1',()=>{
+    const url='http://127.0.0.1:8767/';
+    console.log('Universal Studio 0.18 · '+url+' · Ctrl+C to stop');
+    if(process.platform==='win32'&&process.argv.includes('--open'))
+      execFile('rundll32.exe',['url.dll,FileProtocolHandler',url],{windowsHide:true},err=>{if(err)console.log('Open '+url);});
+  });
+}

@@ -1,0 +1,35 @@
+{
+  "name": "universal-studio",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build:server": "tsc -p tsconfig.server.json && node scripts/stage-server.mjs",
+    "test:compiled": "npm run build:server && node .server-build/server/checks/runtime.js",
+    "build:python": "python -B build.py",
+    "build:check": "python -B build.py",
+    "test": "node .agents/skills/verify/scripts/verify.mjs",
+    "test:unit": "node --test tests/producer-actions.mjs tests/project-time.mjs tests/midi.mjs tests/project-json.mjs tests/music-theory.mjs tests/composition.mjs tests/project-similarity.mjs tests/separate-signal.mjs tests/session.mjs tests/wav-depth.mjs tests/signal-analysis.mjs",
+    "test:server": "npm run build:server && cd .server-build && node --no-experimental-strip-types --test tests/brief.mjs tests/actions-api.mjs tests/ai.mjs tests/free-providers.mjs tests/local.mjs tests/mastering-api.mjs tests/multiuser-ai.mjs tests/oauth.mjs tests/ollama.mjs tests/online-library.mjs tests/openai.mjs tests/provider.mjs tests/sound-api.mjs",
+    "test:browser": "node tests/browser.mjs",
+    "test:audio": "node --test --test-concurrency=1 tests/audio-tools.mjs tests/sound-browser.mjs",
+    "test:full": "npm test && npm run test:browser && npm run test:audio",
+    "prestart": "npm run build:server",
+    "start": "node .server-build/server/main.js 8",
+    "start:docker": "node server/main.js 8"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.6"
+  }
+}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { studio } from '../server/main.mjs';
+import { studio } from '../server/main.ts';
 
 const VCSL='c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e', SG='dbfd6ec52d4ed53b60bdbea5fc6adf295127c027';
 const piano='Chordophones/Zithers/Grand Piano, Kawai/Sustains/GPiano_sus_C4_v2_rr1_Player.wav';
