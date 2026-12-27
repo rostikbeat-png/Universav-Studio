@@ -1,12 +1,11 @@
-import { createHash, createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
+import { createHash, createPublicKey, verify } from 'node:crypto';
 import type { KeyObject } from 'node:crypto';
 import { check, text as validText } from './projects.ts';
 
 export type ProviderName = keyof typeof endpoints;
 type Client = { id: string; redirect: string };
 type GoogleClient = Client & { secret: string };
-type AppleClient = Client & { key: KeyObject; kid: string; team: string };
-type Clients = { google?: GoogleClient; apple?: AppleClient };
+type Clients = { google?: GoogleClient };
 type Challenge = { nonce: string; verifier: string };
 type KeyCache = { keys: Map<string,KeyObject>; retry: number; expires: number; pending?: Promise<void> | null };
 const text = (value: unknown, limit: number): value is string => !!validText(value,limit);
@@ -15,13 +14,10 @@ function fields(value: unknown): Record<string,unknown> {
   return value as Record<string,unknown>;
 }
 
-const apple = 'https://appleid.apple.com';
 const google = 'https://accounts.google.com';
 const endpoints = {
   google: {authorize:google+'/o/oauth2/v2/auth', token:'https://oauth2.googleapis.com/token',
     keys:'https://www.googleapis.com/oauth2/v3/certs', issuers:[google,'accounts.google.com']},
-  apple: {authorize:apple+'/auth/authorize', token:apple+'/auth/token',
-    keys:apple+'/auth/keys', issuers:[apple]}
 };
 
 export function providers(env: NodeJS.ProcessEnv, origin: string) {
@@ -30,32 +26,14 @@ export function providers(env: NodeJS.ProcessEnv, origin: string) {
   if (text(env.GOOGLE_CLIENT_ID,512) && text(env.GOOGLE_CLIENT_SECRET,1024) &&
       env.GOOGLE_CALLBACK === redirect('google'))
     result.google = {id:env.GOOGLE_CLIENT_ID, secret:env.GOOGLE_CLIENT_SECRET, redirect:env.GOOGLE_CALLBACK};
-  if (origin.startsWith('https:') && env.APPLE_CALLBACK === redirect('apple') &&
-      text(env.APPLE_SERVICES_ID,255) && [env.APPLE_TEAM_ID,env.APPLE_KEY_ID].every(
-        v => typeof v === 'string' && /^[A-Z0-9]{10}$/.test(v))) {
-    try {
-      const key = createPrivateKey(env.APPLE_PRIVATE_KEY!.replaceAll('\\n','\n'));
-      if (key.asymmetricKeyType === 'ec' && key.asymmetricKeyDetails?.namedCurve === 'prime256v1')
-        result.apple = {id:env.APPLE_SERVICES_ID, team:env.APPLE_TEAM_ID!, kid:env.APPLE_KEY_ID!,
-          key, redirect:env.APPLE_CALLBACK};
-    } catch { /* Invalid optional credentials leave password access available. */ }
-  }
   return result;
 }
 
 export function authorization(name: ProviderName, client: Client, {state,nonce,verifier}: Challenge & {state:string}) {
   const params = new URLSearchParams({client_id:client.id, redirect_uri:client.redirect,
-    response_type:'code', state, nonce, ...(name === 'google' ?
-      {scope:'openid email profile',prompt:'select_account',code_challenge_method:'S256',
-        code_challenge:createHash('sha256').update(verifier).digest('base64url')} :
-      {scope:'email name',response_mode:'form_post'})});
+    response_type:'code', state, nonce, scope:'openid email profile',prompt:'select_account',code_challenge_method:'S256',
+    code_challenge:createHash('sha256').update(verifier).digest('base64url')});
   return endpoints[name].authorize+'?'+params;
-}
-
-function appleSecret({id,key,kid,team}: AppleClient, now: number) {
-  const encode = (obj: object) => Buffer.from(JSON.stringify(obj)).toString('base64url');
-  const input = encode({alg:'ES256',kid})+'.'+encode({iss:team,sub:id,aud:apple,iat:now,exp:now+300});
-  return input+'.'+sign('sha256',Buffer.from(input),{key,dsaEncoding:'ieee-p1363'}).toString('base64url');
 }
 
 async function request(url: string, body?: URLSearchParams) {
@@ -104,12 +82,11 @@ export function exchangeTokens(clock: () => number) {
     return entry.keys.get(kid)!;
   }
   const seconds = () => Math.floor(clock()/1000);
-  return async (name: ProviderName,client: GoogleClient | AppleClient,code: string,{nonce,verifier}: Challenge)=>{
+  return async (name: ProviderName,client: GoogleClient,code: string,{nonce,verifier}: Challenge)=>{
     const provider = endpoints[name];
     const {id_token:jwt} = await request(provider.token,new URLSearchParams({
       client_id:client.id, redirect_uri:client.redirect, grant_type:'authorization_code',code,
-      ...(name === 'google' ? {client_secret:(client as GoogleClient).secret,code_verifier:verifier} :
-        {client_secret:appleSecret(client as AppleClient,seconds())})
+      client_secret:client.secret, code_verifier:verifier
     }));
     check(text(jwt,16384));
     const parts = jwt.split('.');
@@ -129,7 +106,7 @@ export function exchangeTokens(clock: () => number) {
       c.iat <= now+60 && c.iat >= now-360 && c.exp > c.iat &&
       (c.nbf === undefined || (typeof c.nbf === 'number' && Number.isSafeInteger(c.nbf) && c.nbf <= now)));
     check(c.nonce === nonce && text(c.sub,255) && text(c.email,254) &&
-      (c.email_verified === true || (name === 'apple' && c.email_verified === 'true')));
+      c.email_verified === true);
     return {sub:c.sub,email:c.email};
   };
 }

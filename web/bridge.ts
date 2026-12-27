@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
+import type { ProducerActions, EngineSummary } from './producer';
 import type { Project } from '../src/core/project.d.ts';
 
 interface ReferenceAnalysis {
@@ -28,7 +29,26 @@ export interface StudioBridge {
   notify(): void;
   commit(label: string, fn: (project: Project) => void, keep?: boolean): void;
   tr(key: string): string;
-  actions: {
+  actions: ProducerActions & {
+    accountView(): {
+      name: string; email: string; listState: 'loading' | 'ready' | 'error';
+      pending: { id: string; name: string }[];
+    };
+    logout(): void;
+    rescueProject(id: string, discard: boolean): void;
+    creditsView(): {
+      daily: number; remaining: number; reset: string; cost: number;
+      shared: { remaining: number; limit: number; reset: string } | null;
+      provider?: string; reason: string; disabled: boolean;
+      engines: EngineSummary;
+    };
+    storageView(): { used: number; capacity: number; usedMB: string; capacityMB: string; count: number };
+    analyzeArrangement(): void;
+    authView(): { publicSite: boolean; register: boolean; outcome: string };
+    authMode(register: boolean): void;
+    signIn(values: { email: string; password: string; name?: string }): Promise<void>;
+    googleEnabled(): Promise<boolean>;
+    googleSignIn(): Promise<string>;
     projectHistory(): { name: string; log: string; labels: string[] };
     saveProject(): void;
     snapshot(): void;
@@ -110,7 +130,7 @@ export interface StudioBridge {
     decibels(value: number): string;
     mastering(): void;
     effects(index: number): void;
-    mountIcon(element: HTMLElement, name: 'open' | 'lock' | 'mix' | 'heart' | 'left' | 'right' | 'play' | 'stop' | 'keys' | 'plus' | 'lib' | 'close' | 'drum' | 'studio' | 'upload' | 'layers' | 'trash' | 'loop' | 'copy' | 'export' | 'pen', size?: number): void;
+    mountIcon(element: HTMLElement, name: 'open' | 'lock' | 'mix' | 'heart' | 'left' | 'right' | 'play' | 'stop' | 'keys' | 'plus' | 'lib' | 'close' | 'drum' | 'studio' | 'upload' | 'layers' | 'trash' | 'loop' | 'copy' | 'export' | 'pen' | 'activity' | 'spark' | 'sliders-vertical' | 'settings', size?: number): void;
     renderFile(index: number, test?: boolean): Promise<void>;
     stems(): Promise<void>;
     midi(index?: number): void;

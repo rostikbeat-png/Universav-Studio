@@ -30,26 +30,10 @@ function identity(db: DatabaseSync,provider: ProviderName,{sub,email:raw}: {sub:
   const found = db.prepare('SELECT owner FROM identities WHERE provider=? AND sub=?').get(provider,sub);
   if (found) return found.owner as number;
   const added = db.prepare('INSERT OR IGNORE INTO users(email,name) VALUES(?,?)')
-    .run(email,provider === 'google' ? 'Профіль Google' : 'Профіль Apple');
+    .run(email,'Профіль Google');
   if (!added.changes) return null;
   db.prepare('INSERT INTO identities(provider,sub,owner) VALUES(?,?,?)').run(provider,sub,added.lastInsertRowid);
   return added.lastInsertRowid;
-}
-
-async function appleForm(req: IncomingMessage) {
-  check(req.headers.origin === 'https://appleid.apple.com' &&
-    /^application\/x-www-form-urlencoded(?:;\s*charset=utf-8)?$/i.test(req.headers['content-type'] ?? ''),403);
-  let length = 0;
-  const chunks = [];
-  for await (const chunk of req) {
-    length += chunk.length;
-    check(length <= 16384,413);
-    chunks.push(chunk);
-  }
-  const form = new URLSearchParams(Buffer.concat(chunks).toString());
-  for (const key of form.keys())
-    check(['state','code','user','error','error_description'].includes(key) && form.getAll(key).length === 1);
-  return form;
 }
 
 const random = () => randomBytes(32).toString('base64url');
@@ -60,15 +44,15 @@ export function oauth(db: DatabaseSync,env: NodeJS.ProcessEnv,origin: string,clo
   return async (req: IncomingMessage,res: ServerResponse,session: SignIn)=>{
     const path = req.url ?? '';
     if (path === '/api/auth/providers' && req.method === 'GET')
-      return {google:!!clients.google,apple:!!clients.apple};
-    const match = /^\/api\/auth\/(google|apple)\/(start|callback)(\?.*)?$/.exec(path);
+      return {google:!!clients.google};
+    const match = /^\/api\/auth\/google\/(start|callback)(\?.*)?$/.exec(path);
     check(match,404);
-    const [,provider,action,query] = match, name = provider as ProviderName, client = clients[name], apple = name === 'apple';
+    const [,action,query] = match, name = 'google' as const, client = clients.google;
     check(client,404);
     const cookie = (secure?'__Host-':'')+'us05_'+name;
     function bind(value: string,age: number) {
       res.appendHeader('Set-Cookie',`${cookie}=${value}; Path=${secure?'/':`/api/auth/${name}/callback`}; `+
-        `HttpOnly; SameSite=${apple?'None':'Lax'}; Max-Age=${age}${secure?'; Secure':''}`);
+        `HttpOnly; SameSite=Lax; Max-Age=${age}${secure?'; Secure':''}`);
     }
     const now = clock();
     for (const [state,t] of pending) if (t.until <= now) pending.delete(state);
@@ -82,8 +66,8 @@ export function oauth(db: DatabaseSync,env: NodeJS.ProcessEnv,origin: string,clo
       bind(tx.browser,300);
       return {url:authorization(name,client,tx)};
     }
-    check(apple ? req.method === 'POST' && !query : req.method === 'GET' && query,403);
-    const form = apple ? await appleForm(req) : new URLSearchParams(query);
+    check(req.method === 'GET' && query,403);
+    const form = new URLSearchParams(query);
     const state = form.get('state'), tx = state === null ? undefined : pending.get(state);
     function finish(status: 'failed' | 'ok' | 'collision') {
       res.writeHead(303,{Location:'/#auth-'+status});
@@ -104,7 +88,7 @@ export function oauth(db: DatabaseSync,env: NodeJS.ProcessEnv,origin: string,clo
       db.exec('BEGIN IMMEDIATE');
       try {
         const owner = identity(db,name,claims);
-        if (owner) session(owner,name === 'google' ? normalizeEmail(claims.email) : null);
+        if (owner) session(owner,normalizeEmail(claims.email));
         db.exec('COMMIT');
         return finish(owner?'ok':'collision');
       } catch (e) { db.exec('ROLLBACK'); throw e; }

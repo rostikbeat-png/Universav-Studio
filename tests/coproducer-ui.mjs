@@ -21,6 +21,11 @@ export async function checkCoProducerTools(E,wait) {
   await submit(E);await ready(wait);
   assert.equal(await E("JSON.stringify(p)"),before);
   assert.match(await E("$('studioPlan').innerText"),new RegExp(bpm+" BPM"));
+  await field(E,"command","tempo 119");
+  assert.ok(await E("!$('studioPlan') && $('studio-command').value==='tempo 119' && !!$('studio-status').textContent"));
+  assert.equal(await E("JSON.stringify(p)"),before);
+  await field(E,"command",command);
+  await submit(E);await ready(wait);
   await E("$('studio-reject').click()");
   assert.equal(await E("JSON.stringify(p)"),before);
   await submit(E);await ready(wait);

@@ -131,7 +131,7 @@ async function reload(send,wait) {
 export async function checkAuth(E,send,wait,size) {
   assert.equal(await E('document.documentElement.lang'),'uk');
   await E(`$('mode').click();$('access').elements.name.value='Студія';$('language').click()`);
-  await wait(`$('appleHint').textContent.includes('registered HTTPS')`);
+  await wait(`$('googleHint').textContent.includes('redirect URL') && !$('apple')`);
   assert.ok(await E(`$('access').elements.name.value==='Студія' && $('mode').textContent.includes('Sign in') &&
     $('google').textContent==='Continue with Google'`),'registration form switch');
   await size(320,640);
@@ -217,6 +217,30 @@ export async function checkProjectHome(E,send,wait){
   // Real home is a different screen, not an old editor under a project list.
   await E(`document.querySelector('[data-nav="projects"]').click()`);
   assert.ok(await E(`tab==='projects' && editorSession && $('newLocal') && !$('play') && !$('mixModel') && !$('arr') && !!document.querySelector('.homeReturn')`));
+  assert.ok(await E(`(()=>{
+    const panel=document.querySelector('studio-account-panel');
+    const storage=panel.querySelector('.overview section progress');
+    const quota=panel.querySelector('.allowance progress');
+    const own=localDesk.rows().filter(row=>!row.shared);
+    return storage.value===own.reduce((sum,row)=>sum+row.bytes,0) &&
+      storage.max===localDesk.profile().capacity && quota.value===localDesk.profile().quota.remaining &&
+      panel.querySelector('#logout') && panel.querySelector('.homeAccount small').textContent===localDesk.profile().email;
+  })()`),'account identity, owned storage and credits');
+  assert.ok(await E(`(()=>{
+    const actions=studioBridge.actions, original=actions.accountView, rescue=actions.rescueProject;
+    const calls=[], panel=document.createElement('studio-account-panel');
+    try {
+      actions.accountView=()=>({...original(), listState:'error',
+        pending:[{id:'one',name:'A'}, {id:'two',name:'B <img>'}]});
+      actions.rescueProject=(id, discard)=>calls.push([id,discard]);
+      document.body.append(panel);
+      const buttons=panel.querySelectorAll('.row.warn button');
+      buttons[2].click();
+      buttons[1].click();
+      return !!panel.querySelector('[role=alert]') && !panel.querySelector('img') &&
+        JSON.stringify(calls)===JSON.stringify([['two',false],['one',true]]);
+    } finally { panel.remove(); actions.accountView=original; actions.rescueProject=rescue; }
+  })()`),'unsaved actions target stable project IDs');
   const {data}=await send('Page.captureScreenshot',{format:'png'});
   mkdirSync('evidence',{recursive:true});
   writeFileSync('evidence/project-home-hosted.png',Buffer.from(data,'base64'));

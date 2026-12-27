@@ -17,12 +17,24 @@ export async function checkFreeEngineUI(E,wait) {
     assert.ok(await E("localDesk.profile().ai.provider==='free' && !JSON.stringify(localDesk.profile().ai).includes('synthetic-only')"));
     assert.ok(await E("Array.from($('mixModel').options).find(o=>o.value==='openrouter/free'&&!o.disabled) && Array.from($('mixModel').options).filter(o=>/^(groq|gemini|opencode)\\//.test(o.value)).every(o=>o.disabled)"));
     assert.ok(await E("document.querySelector('.engineStatus').textContent.includes('Configure-Free-Engines.cmd') && ['ollama','openrouter','groq','gemini','opencode'].every(k=>document.querySelector('[data-engine='+k+']'))"));
-    assert.ok(await E("!document.body.textContent.includes('synthetic-only') && localDesk.meter().includes('OpenRouter')"));
+    assert.ok(await E(`(()=>{
+      const meter=document.createElement('studio-credits');
+      document.body.append(meter);
+      try {
+        return !document.body.textContent.includes('synthetic-only') &&
+          meter.querySelector('[data-engine=openrouter]').textContent.includes('OpenRouter') &&
+          meter.querySelector('progress').value===localDesk.profile().quota.remaining;
+      } finally { meter.remove(); }
+    })()`));
     await field(E,"mixPrompt","ambient 80 BPM D minor 24 bars");
     assert.ok(await E("$('mixConsent').required && !$('mixConsent').checked && $('mixConsent').parentElement.textContent.includes('OpenRouter')"));
     await E("$('mixSend').click()");
     assert.ok(await E("!$('mixApprove')"));
     assert.equal(await E("localDesk.profile().quota.remaining"),quota);
+    await E("$('mixConsent').click()");
+    await field(E,"mixPrompt","ambient 85 BPM D minor 24 bars");
+    assert.ok(await E("!$('mixConsent').checked && !$('planCard')"));
+    await field(E,"mixPrompt","ambient 80 BPM D minor 24 bars");
     // Explicit consent is cleared on locale switch; no substituted provider.
     await E("$('mixConsent').click();$('language').click()");
     assert.ok(await E("!$('mixConsent').checked && $('mixModel').value==='openrouter/free' && $('mixPrompt').value==='ambient 80 BPM D minor 24 bars'"));
@@ -54,7 +66,9 @@ export async function checkFreeEngineUI(E,wait) {
     assert.equal(await E("$('studio-engine').value"),"local");
     await E("$('studio-engine').value='openrouter/free';$('studio-engine').dispatchEvent(new Event('change'))");
     assert.ok(await E("$('studio-consent').required && !$('studio-consent').checked && $('studio-consent').parentElement.textContent.includes('OpenRouter')"));
+    await E("$('studio-consent').click()");
     await field(E,"studio-command","set tempo 128");
+    assert.ok(await E("!$('studio-consent').checked"));
     await E("$('studio-send').click()");
     assert.ok(await E("!$('studioPlan')"));
     assert.equal(await E("localDesk.profile().quota.remaining"),quota-2);

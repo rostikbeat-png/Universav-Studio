@@ -67,8 +67,12 @@ Small and independent pieces first.
 - [x] **4.4** Reference page: `referencePanel` in `analysis.js`
 - [x] **4.5** Library and online sounds: `panels.js`, `online.js`, `desk.js`
 - [x] **4.6** Project home page: `session.js`
-- [ ] **4.7** Sign-in and account screens: `account.js`
-- [ ] **4.8** CoProducer panel: `coproducer.js` (largest file, split it into several steps)
+- [x] **4.7** Sign-in and account screens: `account.js`
+- [x] **4.8** CoProducer panel: `coproducer.js`
+  - [x] Mode, model selection and engine status
+  - [x] Studio tools, reports and action previews
+  - [x] Brief, track constraints and consent
+  - [x] Arrangement and mix previews, approval and rejection
 - [ ] **4.9** Header and transport
 - [ ] **4.10** Editor panes, then the piano roll
 - [ ] **4.11** Timeline

@@ -1,0 +1,107 @@
+export interface EngineSummary {
+  title: string;
+  hint: string;
+  entries: { id: string; label: string; available: boolean; description: string }[];
+}
+
+export interface EngineView {
+  toolsLabel: string;
+  current: string;
+  pending: boolean;
+  hosted: boolean;
+  original: boolean;
+  studioMode: boolean;
+  groups: { label: string; items: { id: string; label: string; enabled: boolean }[] }[];
+  unavailable: boolean;
+  blueprint: boolean;
+  gptReady: boolean;
+  provider?: string;
+  reason: string;
+  shared: { remaining: number; limit: number } | null;
+  engines: EngineSummary;
+}
+
+export interface ProducerActions {
+  planView(): PlanView;
+  listenPlan(after: boolean): void;
+  stopPlan(): void;
+  approvePlan(): void;
+  rejectPlan(): void;
+  openCreated(): void;
+  producerForm(): BriefView;
+  editBrief(field: string, value: string): void;
+  requestPlan(data: FormData): void;
+  arrangementRules(): void;
+  toolsView(): ToolsView;
+  chooseTool(id: string): void;
+  editTool(id: string, value: string): void;
+  requestTool(data: FormData): void;
+  applyTool(): void;
+  rejectTool(): void;
+  engineView(command: boolean): EngineView;
+  producerTask(creation: boolean): void;
+  producerTools(): void;
+  producerModel(model: string): void;
+  commandEngine(model: string): void;
+}
+
+type Pair = [string, string];
+type ToolPlan =
+  | { kind: 'changes'; changes: { title: string; before: string; after: string; detail?: string }[] }
+  | { kind: 'pitch'; notes: string; items: Pair[]; warnings: string[] }
+  | { kind: 'mid-side'; items: Pair[]; warnings: string[] };
+
+export interface ToolsView {
+  choice: string;
+  groups: [string, Pair[]][];
+  pending: boolean;
+  status: string;
+  label: string;
+  plan: ToolPlan | null;
+  report: { name: string; items: Pair[]; warnings: string[] } | null;
+  fields: {
+    id: string; label: string; type?: 'text' | 'textarea' | 'number'; value: string;
+    min?: number; max?: number; step?: number; options?: [string | number, string][];
+  }[];
+  hint?: string;
+  disabled: boolean;
+  remote: { remaining: number; daily: number; consent: string } | null;
+}
+
+export interface BriefView {
+  original: boolean;
+  pending: boolean;
+  promptText: string;
+  hint: string;
+  placeholder: string;
+  local: boolean;
+  available: boolean;
+  disabled: boolean;
+  consent: string;
+  snapshot: string;
+  genres: string;
+  fields: { id: 'genre' | 'tempo' | 'key' | 'bars'; label: string; options: Pair[]; value: string }[];
+}
+
+export interface ArrangementPlan {
+  kind: 'original';
+  style: string;
+  duration: string;
+  tempo: number;
+  key: string;
+  bars: number;
+  roles: string[];
+  sections: {
+    label: string; start: number; bars: number; energy: string; level: number; focus: string;
+  }[];
+}
+
+export interface PlanView {
+  original: boolean;
+  pending: boolean;
+  error: boolean;
+  status: string;
+  created: boolean;
+  quota: { remaining: number; daily: number } | null;
+  preview: ArrangementPlan | { kind: 'mix'; edits: { track: string; change: string }[] } | null;
+}

@@ -9,7 +9,7 @@ The installed app remains private/local. It uses the same DAW, Google sign-in an
 - `STUDIO_OPENAI_MODELS` — comma-separated supported model IDs from the existing allowlist. Only enable models actually entitled for this API project.
 - `STUDIO_OPENAI_ACCESS=owner` — default. Existing verified Google owner controlled by `STUDIO_AI_OWNER_EMAIL`.
 - `STUDIO_OPENAI_ACCESS=allowlist` — pilot access for verified Google accounts matching the comma-separated `STUDIO_OPENAI_ALLOWED_EMAILS`. Do not distribute this list.
-- `STUDIO_OPENAI_ACCESS=verified-google` — all verified Google sessions whose email matches their Studio account. Password-only accounts or Apple sessions do not qualify for paid GPT under this policy.
+- `STUDIO_OPENAI_ACCESS=verified-google` — all verified Google sessions whose email matches their Studio account. Password-only accounts do not qualify for paid GPT under this policy.
 - `STUDIO_OPENAI_GLOBAL_DAILY_LIMIT` — REQUIRED in multi-user mode, integer 1–1000. Select a conservative limit; owner mode defaults to 16. This is a dispatch count, not a financial guarantee.
 - `STUDIO_OPENAI_DISABLED=1` — shut off paid GPT; use this or `STUDIO_AI_PROVIDER=disabled` to stop new calls. Restart the backend for environment changes. Local tools remain available.
 
@@ -18,7 +18,7 @@ The personal daily credit ceiling remains at most 8, per account, UTC reset (dis
 Every GPT request requires the user's explicit consent in the UI. Only prompt + numeric structural metadata are sent; no raw notes, audio, project titles, or track names. The model returns a validated plan; actual DAW changes happen locally only after a separate approval. This is not a blank permission for unrestricted or tool-enabled third-party API actions.
 
 ## Public rollout remains a separate task
-Do not expose port 8767 or the local user database to the internet. Prefer a new production database, isolated server, dedicated HTTPS domain, TLS reverse proxy, real OAuth redirect and approved production Google consent configuration. Confirm chosen DNS, hosting cost, secret-storage/billing setup and authorization before enabling paid multi-user mode. For an initial beta choose allowlist, low daily cap, one application/database instance, and test two distinct invited Google accounts. Include storage/user/global disk quotas, request concurrency and per-IP rate limits, privacy notice and account deletion/export procedures, operational backups, and monitoring before public signup. Apple remains dependent on its own domain/credential configuration and not eligible for paid GPT under the current Google verification policy.
+Do not expose port 8767 or the local user database to the internet. Prefer a new production database, isolated server, dedicated HTTPS domain, TLS reverse proxy, real OAuth redirect and approved production Google consent configuration. Confirm chosen DNS, hosting cost, secret-storage/billing setup and authorization before enabling paid multi-user mode. For an initial beta choose allowlist, low daily cap, one application/database instance, and test two distinct invited Google accounts. Include storage/user/global disk quotas, request concurrency and per-IP rate limits, privacy notice and account deletion/export procedures, operational backups, and monitoring before public signup.
 
 No real paid request, public deployment, new OAuth credentials, subscription or billing action was performed in this release.
 

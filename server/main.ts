@@ -91,8 +91,7 @@ export function studio({file, daily = 8, clock = Date.now, env = {}, provider, t
     }
     check(path.startsWith('/api/'),404);
     const secure = !!external;
-    const applePost = secure && method === 'POST' && path === '/api/auth/apple/callback';
-    if (method !== 'GET' && !applePost) check(req.headers.origin === origin,403);
+    if (method !== 'GET') check(req.headers.origin === origin,403);
     const cookieName = secure ? '__Host-us05' : 'us05';
     const cookie = (value: string,age: number) => res.appendHeader('Set-Cookie',
       `${cookieName}=${value}; Path=${secure?'/':'/api'}; HttpOnly; SameSite=Strict; Max-Age=${age}${secure?'; Secure':''}`);
@@ -112,12 +111,12 @@ export function studio({file, daily = 8, clock = Date.now, env = {}, provider, t
       cookie(fresh,86400);
     }
     if (path.startsWith('/api/auth/')) {
-      if (/^\/api\/auth\/(google|apple)\/start$/.test(path) && method === 'POST') await json(req,4096);
+      if (/^\/api\/auth\/google\/start$/.test(path) && method === 'POST') await json(req,4096);
       auth ??= oauth(db,env,origin,clock);
       return auth(req,res,signIn);
     }
     if (method === 'POST' && ['/api/login','/api/register'].includes(path)) {
-      check(!secure || path!=='/api/register',403,'Публічна реєстрація доступна лише через підтверджений Google або Apple.');
+      check(!secure || path!=='/api/register',403,'Публічна реєстрація доступна лише через підтверджений Google.');
       attempts = attempts.filter(time => time > clock()-60000);
       check(attempts.length < 20 && hashing < 2,429,'Спробуйте за хвилину');
       attempts.push(clock());

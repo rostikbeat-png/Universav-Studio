@@ -27,14 +27,8 @@ function toggleLanguage() {
   document.documentElement.lang = language;
   try { localStorage.setItem("us.language",language); } catch {}
   if ($("access")) {
-    // Keep the live form and any provider request intact. These elements have
-    // only fixed labels or server status messages as their first text node.
-    for (const el of document.querySelectorAll(".gate h1,.gate label,.gate small,.gate button:not(.language),#authError")) {
-      const text = el.firstChild;
-      if (text?.nodeType !== Node.TEXT_NODE) continue;
-      text.data = language === "en" ? tr(text.data) :
-        Object.keys(english).find(key=>english[key]===text.data) ?? text.data;
-    }
+    // Refresh labels without replacing fields or restarting a pending request.
+    document.querySelector("studio-sign-in").refresh();
     $("language").outerHTML = languageButton();
   } else {
     const search = $("projectSearch")?.value;

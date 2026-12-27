@@ -62,74 +62,21 @@ const localDesk = (() => {
     if(who!==user?.id)throw Object.assign(Error(tr("Сеанс змінився. Увійдіть знову.")),{status:403});
     return bytes;
   }
+  let authView;
   function auth(register = false) {
-    const publicSite=location.protocol==='https:';
-    if(publicSite)register=false;
+    const publicSite = location.protocol === "https:";
+    authView = { register: register && !publicSite, publicSite, outcome };
+    outcome = "";
     $("app").innerHTML = `<div class="gate"><section>
       <div class="row spread"><div class="signature">UNIVERSAL / STUDIO <span>0.18 LOCAL</span></div>${languageButton()}</div>
       <div class="gateArt">${soundArt()}</div>
-      <h1>${register ? tr("Новий профіль") : tr("Вхід у студію")}</h1>
-      <form id="access" class="v">
-      ${register ? `<label>${tr("Ім’я")}<input name="name" required maxlength="60" autocomplete="nickname"></label>` : ""}
-      <label>${tr("Електронна пошта")}<input type="email" name="email" required maxlength="254" autocomplete="username"></label>
-      <label>${tr("Пароль · 12–128 символів")}<input type="password" name="password" minlength="12" maxlength="128" required autocomplete="${register?"new":"current"}-password"></label>
-      <div id="authError" role="alert"></div>
-      <button class="primary">${register ? tr("Створити профіль") : tr("Увійти")}</button></form>
-      <button id="mode" class="ghost" ${publicSite?'hidden disabled':''}>${register ? tr("Уже є профіль? Увійти") : tr("Зареєструватися")}</button>
-      ${publicSite?`<small>${txt("На публічному сайті нові профілі створюються через підтверджені Google або Apple. Доступ до ШІ визначає адміністратор; безкоштовні рушії 0.18 працюють лише локально.","On the public site, new profiles require a verified Google or Apple account. The administrator controls AI access. Free engines in 0.18 run locally only.")}</small>`:''}
-      ${publicSite?"":'<a class="offlineEntry" href="/offline">'+txt("Відкрити без акаунта","Continue without an account")+'</a>'}
-      <div class="providers">
-        <button id="google" disabled aria-describedby="googleHint">${tr("Продовжити з Google")}</button>
-        <small id="googleHint">${tr("Перевірка налаштувань…")}</small>
-        <button id="apple" disabled aria-describedby="appleHint">${tr("Продовжити з Apple")}</button>
-        <small id="appleHint">${tr("Перевірка налаштувань…")}</small>
-      </div>
-      <small>${tr("Проєкти зберігаються на сервері студії. Відновлення пароля недоступне.")}</small>
-      </section></div>`;
-    const alert = $("authError");
-    if (outcome === "#auth-collision")
-      alert.textContent = tr("Для цієї адреси вже є профіль. Увійдіть попереднім способом або виберіть інший обліковий запис. Профілі не об’єднуються автоматично.");
-    else if (outcome === "#auth-failed" || outcome === "#auth-ok")
-      alert.textContent = tr("Не вдалося завершити вхід через Google або Apple. Дозвольте файли cookie для студії та повторіть вхід, вибравши потрібний обліковий запис.");
-    outcome = "";
-    api("auth/providers").catch(()=>null).then(status=>{
-      if (!alert.isConnected) return;
-      for (const id of ["google","apple"]) {
-        const button = $(id);
-        button.disabled = !status?.[id];
-        $(id+"Hint").textContent = !status ? tr("Сервіс входу недоступний.") :
-          status[id] ? tr("Перший вхід створить профіль. Потрібен інтернет.") :
-          id === "google" ? tr("Не налаштовано OAuth-клієнт Google або адресу повернення.") :
-          location.protocol === "https:" ? tr("Перевірте Services ID, ключ і адресу повернення Apple.") :
-          tr("Apple потребує зареєстрованого домену з HTTPS. На локальній адресі вхід недоступний.");
-        button.onclick = async ()=>{
-          button.disabled = true;
-          try {
-            const {url} = await api("auth/"+id+"/start","POST",{});
-            if (alert.isConnected) location.assign(url);
-          } catch {
-            alert.textContent = tr("Вхід недоступний. Повторіть спробу за хвилину.");
-            button.disabled = false;
-          }
-        };
-      }
-    });
-    $("mode").onclick = () => {if(!publicSite)auth(!register);};
-    $("access").onsubmit = async e => {
-      e.preventDefault();
-      const form = e.target, values = Object.fromEntries(new FormData(form));
-      form.querySelector("button").disabled = $("mode").disabled = true;
-      try {
-        await api(register ? "register" : "login","POST",values);
-        channel.postMessage("session");
-        await start();
-      } catch (err) {
-        if ($("authError")) {
-          $("authError").textContent = err.message;
-          form.querySelector("button").disabled = $("mode").disabled = false;
-        } else fail(err);
-      }
-    };
+      <studio-sign-in style="display:contents"></studio-sign-in>
+    </section></div>`;
+  }
+  async function signIn(values) {
+    await api(authView.register ? "register" : "login", "POST", values);
+    channel.postMessage("session");
+    await start();
   }
   async function start() {
     try { user = await api("me"); }
@@ -275,10 +222,15 @@ const localDesk = (() => {
     }
     await reloadRows();
   }
-  function rescue(index,discard) {
-    const entry = [...pending][index];
-    if (!entry || writing) return;
-    const [key,x] = entry;
+  function accountView() {
+    return {
+      name: user.name, email: user.email, listState,
+      pending: Array.from(pending, ([id, project]) => ({ id, name: project.name })),
+    };
+  }
+  function rescue(key, discard) {
+    const x = pending.get(key);
+    if (!x || writing) return;
     if (!discard) return download(x.name+".json",projectFile(x),"application/json");
     if (!confirm(tr("Відкинути незбережені зміни в «")+x.name+tr("»? Збережена версія залишиться на сервері."))) return;
     pending.delete(key);
@@ -300,17 +252,20 @@ const localDesk = (() => {
     channel.postMessage("session");
     location.reload();
   }
-  function meter() {
-    const q = user.quota, ai=user.ai||{}, shared=Number.isInteger(ai.sharedRemaining)&&Number.isInteger(ai.sharedLimit);
-    return `<div class="allowance"><div class="flex spread"><b>${shared?tr("Ваші кредити ·"):tr("Кредити ·")} ${q.remaining} / ${q.daily}</b>
-      ${ib("activity",tr("Оновити"),"localDesk.refresh().catch(fail)")}</div>
-      <progress value="${q.remaining}" max="${q.daily||1}"></progress>
-      <small>${tr("Оновлення")} ${when(q.reset)} ${tr("· місцевий час")}</small>
-      ${shared?`<small>${ai.provider==="free"?tr("Спільні запити безкоштовних рушіїв ·"):tr("Загальні запити GPT ·")} ${ai.sharedRemaining} / ${ai.sharedLimit} · ${tr("Оновлення")} ${when(ai.sharedReset)}</small>`:''}
-      ${ai.provider==='openai'?`<small>${tr("GPT API доступний за окремою згодою. Ліміти студії не є оплатою API.")}</small>`:ai.provider==='free'?`<small>${tr("Безкоштовні рушії використовують окремі ліміти постачальників і кредити студії. Стан налаштування не гарантує успішний запит. Платні моделі не підставляються.")}</small>`:ai.reason?`<small>${esc(coProducer.engineMessage(ai.reason))}</small>`:''}
-      ${coProducer.engineStatus(ai,true)}
-      ${btn(tr("Аналіз аранжування · ")+q.cost+tr(" кр."),"localDesk.analyze().catch(fail)","audit",analyzing || !q.remaining || !editorSession?"disabled":"")}
-      <small>${tr("Сервер · без ШІ. Правки, правила й експорт безкоштовні.")}</small></div>`;
+  function credits() {
+    const q = user.quota, ai = user.ai || {};
+    const shared = Number.isInteger(ai.sharedRemaining) && Number.isInteger(ai.sharedLimit);
+    return {
+      daily: q.daily, remaining: q.remaining, reset: when(q.reset), cost: q.cost,
+      shared: shared ? {remaining: ai.sharedRemaining, limit: ai.sharedLimit, reset: when(ai.sharedReset)} : null,
+      provider: ai.provider, reason: ai.reason ? coProducer.engineMessage(ai.reason) : "",
+      engines: coProducer.engineSummary(ai), disabled: analyzing || !q.remaining || !editorSession,
+    };
+  }
+  function storage() {
+    const own = rows.filter(r => !r.shared);
+    const used = own.reduce((sum, r) => sum + r.bytes, 0);
+    return { used, capacity: user.capacity, usedMB: mb(used), capacityMB: mb(user.capacity), count: own.length };
   }
   async function analyze() {
     if (analyzing) return;
@@ -361,28 +316,17 @@ const localDesk = (() => {
   }
   setInterval(checkRevision,4500);
   function hub() {
-    const used = rows.filter(r=>!r.shared).reduce((n,r) => n+r.bytes,0);
     const search=$("projectSearch")?.value??shelfSearch;
     $("main").innerHTML = `<div class="hub projectHome padded v">
       ${homeHero()}
-      <div class="homeAccount"><div><b>${esc(user.name)}</b><small>${esc(user.email)}</small></div>
-      ${btn(tr("Вийти"),"localDesk.logout().catch(fail)","ghost",'id="logout"')}</div>
-      ${[...pending.values()].map((x,i)=>`<div class="row warn"><b class="grow">${tr("Не збережено ·")} ${esc(x.name)}</b>
-        ${btn(tr("Резервна копія JSON"),`localDesk.rescue(${i},false)`)}
-        ${btn(tr("Відкинути зміни"),`localDesk.rescue(${i},true)`)}</div>`).join("")}
-      <details class="homeDetails"><summary>${tr("Акаунт і кредити")}</summary><div class="overview"><section><small>${tr("СХОВИЩЕ НА ЦЬОМУ ПК")}</small>
-      <h2>${mb(used)} / ${mb(user.capacity)} ${tr("МіБ")}</h2><progress value="${used}" max="${user.capacity}"></progress>
-      <small>${rows.filter(r=>!r.shared).length} ${tr("/ 64 проєкти · до 32 МіБ із вкладеним аудіо на запит")}</small>
-      </section>
-      ${meter()}</div></details>
-      ${listState==="loading"?'<small role="status">'+(language==="en"?"Loading projects…":"Завантажую проєкти…")+'</small>':listState==="error"?'<p class="warn" role="alert">'+(language==="en"?"Could not refresh projects. Previous list is retained. Try Refresh.":"Не вдалося оновити список. Попередні дані збережено. Натисни Оновити.")+'</p>':""}
+      <studio-account-panel style="display:contents"></studio-account-panel>
       ${shelf(rows)}
       ${editorSession ? '<studio-project-history style="display:contents"></studio-project-history>' : ""}
 </div>`;
     {$("projectSearch").value=search;filter(search);}
   }
   const filter=filterHome;
-  return {start,hub,meter,schedule,flush,refresh,open,newProject,preview,edit,logout,analyze,rescue,filter,
+  return {auth,authView:()=>authView,signIn,start,hub,credits,storage,accountView,schedule,flush,refresh,open,newProject,preview,edit,logout,analyze,rescue,filter,
     active, api, soundBytes, rows:()=>rows, reloadRows, checkRevision, saveOriginal, profile:()=>user};
 })();
 (hosted ? localDesk.start() : init()).catch(fail);

@@ -11,6 +11,6 @@ export function StudioIcon({ name, size }: { name: IconName; size?: number }) {
 export function IconButton({ name, label, onClick, active, disabled, extra = "" }: {
   name: IconName; label: string; onClick: () => void; active?: boolean; disabled?: boolean; extra?: string;
 }) {
-  return <button className={(active ? 'square on' : 'square ghost') + (extra ? ' ' + extra : '')} title={label}
+  return <button type="button" className={(active ? 'square on' : 'square ghost') + (extra ? ' ' + extra : '')} title={label}
     aria-label={label} disabled={disabled} onClick={onClick}><StudioIcon name={name} /></button>;
 }

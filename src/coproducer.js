@@ -26,7 +26,6 @@ const coProducer = (() => {
   }
   const info = () => hosted ? localDesk.profile().ai :
     {models:[],reason:tr("Для ШІ запустіть локальний сервер і ввійдіть через Google.")};
-  const sharedBudget=ai=>Number.isInteger(ai?.sharedRemaining)&&Number.isInteger(ai?.sharedLimit)?'<small class="providerState">'+(ai.provider==="free"?t("Спільний ліміт безкоштовних запитів: ","Shared free request allowance: "):t("Спільний ліміт GPT: ","Shared GPT allowance: "))+ai.sharedRemaining+" / "+ai.sharedLimit+'</small>':"";
   // Names of supported engines are public; actual availability and capabilities
   // come from the server. A known model ID alone never enables dispatch.
   const externalFreeConsent="external-free-v1";
@@ -59,17 +58,26 @@ const coProducer = (() => {
     if(paid(id))return paidConsent;
     return groupOf(id)?.external?externalFreeConsent:true;
   }
-  const providerOption=(id,label,current,enabled)=>'<option value="'+esc(id)+'" '+(current===id?"selected":"")+' '+(enabled?"":"disabled")+'>'+esc(label+(enabled?"":" · "+t("недоступно","unavailable")))+'</option>';
   function modelOptions(ai,task,current) {
-    const group=(label,items)=>items.length?'<optgroup label="'+esc(label)+'">'+items.join("")+'</optgroup>':"";
-    const gpt=gptModels.filter(id=>modelAvailable(id,task,ai)||id===current)
-      .map(id=>providerOption(id,id,current,modelAvailable(id,task,ai)));
-    return group(tr("OpenAI · платний API · 1 кр."),gpt)+freeGroups.map(g=>{
-      const label=g.label+" · "+(g.external?(g.id==="openrouter"?t("безкоштовний API · 1 кр.","free-tier API · 1 cr."):t("умовно безкоштовний API · 1 кр.","conditional free-tier API · 1 cr.")):t("локально · 1 кр.","local · 1 cr."));
-      return group(label,g.ids.map(id=>providerOption(id,freeDescriptor(id,ai)?.label||
-        (g.id==="ollama"?id:g.id==="openrouter"?(id==="openrouter/free"?t("Безкоштовний маршрутизатор","Free router"):id.slice(11)):g.id==="groq"?id.slice(5):id.slice(7)),current,modelAvailable(id,task,ai))));
-    }).join("")+group("OpenCode · "+t("сумісний локальний сервіс","compatible local service"),
-      mixModels.map(id=>providerOption(id,id.slice(9),current,modelAvailable(id,task,ai))));
+    const option = (id, label) => ({ id, label, enabled: modelAvailable(id, task, ai) });
+    const gpt = gptModels.filter(id => modelAvailable(id,task,ai) || id === current);
+    const groups = freeGroups.map(g => {
+      const rate = !g.external ? t("локально · 1 кр.","local · 1 cr.") :
+        g.id === "openrouter" ? t("безкоштовний API · 1 кр.","free-tier API · 1 cr.") :
+          t("умовно безкоштовний API · 1 кр.","conditional free-tier API · 1 cr.");
+      return {
+        label: g.label + " · " + rate,
+        items: g.ids.map(id => option(id, freeDescriptor(id,ai)?.label ||
+          (g.id === "ollama" ? id : id === "openrouter/free" ? t("Безкоштовний маршрутизатор","Free router") :
+            id.slice(id.indexOf("/") + 1)))),
+      };
+    });
+    if (gpt.length) groups.unshift({label:tr("OpenAI · платний API · 1 кр."), items:gpt.map(id=>option(id,id))});
+    if (mixModels.length) groups.push({
+      label: "OpenCode · " + t("сумісний локальний сервіс","compatible local service"),
+      items: mixModels.map(id => option(id,id.slice(9))),
+    });
+    return groups.filter(group => group.items.length);
   }
   function freeStatusText(message) {
     const ua={
@@ -90,7 +98,7 @@ const coProducer = (() => {
     };
     return language==="uk"?(Object.hasOwn(ua,message)?ua[message]:message):tr(message);
   }
-  function engineStatus(ai=info(),expanded=false) {
+  function engineSummary(ai=info()) {
     const entries=freeGroups.map(g=>{
       const status=ai.provider==="free"&&Array.isArray(ai.engines)?ai.engines.find(e=>e?.id===g.id):null;
       const available=g.ids.some(id=>modelAvailable(id,"any",ai));
@@ -101,40 +109,29 @@ const coProducer = (() => {
       const limit=Number.isInteger(status?.remaining)&&Number.isInteger(status?.limit)?
         " · "+t("ліміт ","allowance ")+status.remaining+" / "+status.limit:"";
       const notices=[...new Set((status?.models||[]).map(m=>m.notice).filter(Boolean))].map(freeStatusText);
-      return '<small class="providerState '+(available?"ready":"")+'" data-engine="'+g.id+'"><span></span><b>'+esc(g.label)+'</b> · '+esc(reason+limit+(notices.length?" · "+notices.join(" · "):""))+'</small>';
+      return {id:g.id,label:g.label,available,description:reason+limit+(notices.length?" · "+notices.join(" · "):"")};
     });
     const compatible=ai.provider==="compatible"&&mixModels.some(id=>modelAvailable(id,"mix",ai));
-    entries.push('<small class="providerState '+(compatible?"ready":"")+'" data-engine="opencode"><span></span><b>OpenCode</b> · '+esc(compatible?
+    entries.push({id:"opencode",label:"OpenCode",available:compatible,description:compatible?
         t("Доступний виділений локальний сумісний сервіс, лише мікс.","Dedicated compatible local service available, mix only."):
-        t("Окремий безкоштовний зовнішній API не підключено; доступ через OpenCode CLI не надає API для студії.","No separate free external API is connected; OpenCode CLI access does not provide a Studio API."))+'</small>');
-    return '<details class="engineStatus" '+(expanded?"open":"")+'><summary>'+t("Стан безкоштовних рушіїв","Free engine status")+'</summary><div class="v" style="gap:6px;padding-top:7px">'+entries.join("")+
-      '<small>'+t("Зовнішні безкоштовні API потребують окремих ключів і власних лімітів. Groq та Gemini доступні після підтвердження безкоштовного небілінгового плану. Запустіть Configure-Free-Engines.cmd на своєму ПК, введіть ключі у захищеному локальному вікні, потім перезапустіть студію через free launcher. Ollama не потребує ключа. Не вводьте ключі в чаті чи браузері. Платні моделі не підставляються.","External free APIs require separate keys and provider limits. Groq and Gemini require confirmation of an unbilled free plan. Run Configure-Free-Engines.cmd on your PC, enter keys in the protected local window, then restart Studio using the free launcher. Ollama needs no key. Never enter keys in chat or the browser. No paid fallback.")+'</small></div></details>';
+        t("Окремий безкоштовний зовнішній API не підключено; доступ через OpenCode CLI не надає API для студії.","No separate free external API is connected; OpenCode CLI access does not provide a Studio API.")});
+    return {entries, title:t("Стан безкоштовних рушіїв","Free engine status"), hint:t("Зовнішні безкоштовні API потребують окремих ключів і власних лімітів. Groq та Gemini доступні після підтвердження безкоштовного небілінгового плану. Запустіть Configure-Free-Engines.cmd на своєму ПК, введіть ключі у захищеному локальному вікні, потім перезапустіть студію через free launcher. Ollama не потребує ключа. Не вводьте ключі в чаті чи браузері. Платні моделі не підставляються.","External free APIs require separate keys and provider limits. Groq and Gemini require confirmation of an unbilled free plan. Run Configure-Free-Engines.cmd on your PC, enter keys in the protected local window, then restart Studio using the free launcher. Ollama needs no key. Never enter keys in chat or the browser. No paid fallback.")};
+  }
+  function engineView(command) {
+    const ai = info(), current = command ? studioEngine : model;
+    const shared = Number.isInteger(ai.sharedRemaining) && Number.isInteger(ai.sharedLimit);
+    return {
+      current, pending, hosted, original, studioMode, toolsLabel:t("Інструменти","Studio tools"),
+      groups: modelOptions(ai, command ? "actions" : "any", current),
+      unavailable: command && studioRemote() && !modelAvailable(current, "actions", ai),
+      blueprint: supportsBlueprint(model), gptReady: gptModels.some(m => modelAvailable(m,"any",ai)),
+      provider: ai.provider, reason: ai.reason ? freeStatusText(ai.reason) : "",
+      shared: shared ? {remaining:ai.sharedRemaining, limit:ai.sharedLimit} : null,
+      engines: engineSummary(ai),
+    };
   }
   function selector() {
-    const ai = info();
-    const isActive = name => name==="tools" ? studioMode : !studioMode && (name==="create" ? original : !original);
-    const active = name => isActive(name) ? "active" : "";
-    const gptReady = gptModels.some(m=>modelAvailable(m,"any",ai));
-    const tabs = '<div class="creationTabs" style="grid-template-columns:repeat(3,minmax(0,1fr))" role="group" aria-label="'+t("Режим CoProducer","CoProducer mode")+'">'+
-      '<button type="button" class="'+active("create")+'" aria-pressed="'+isActive("create")+'" '+(pending?"disabled":"")+' onclick="coProducer.setTask(true)">'+icon("spark",16)+t("Створити трек","Create track")+'</button>'+
-      '<button type="button" class="'+active("mix")+'" aria-pressed="'+isActive("mix")+'" '+(pending?"disabled":"")+' onclick="coProducer.setTask(false)">'+icon("sliders-vertical",16)+t("Редагувати мікс","Edit mix")+'</button>'+
-      '<button type="button" class="'+active("tools")+'" aria-pressed="'+isActive("tools")+'" '+(pending?"disabled":"")+' onclick="coProducer.showStudio()">'+icon("settings",16)+t("Інструменти","Studio tools")+'</button></div>';
-    if(studioMode)return tabs;
-    return tabs+'<section class="mixSelect v"><label for="mixModel">'+tr("Рушій / модель")+'</label>'+
-      '<select id="mixModel" onchange="coProducer.selectModel(this.value)" '+(pending?"disabled":"")+'>'+
-        '<option value="" '+(!model?"selected":"")+'>'+tr("Продюсер · правила · 0 кр.")+'</option>'+
-        '<option value="rules" '+(model==="rules"?"selected":"")+'>'+tr("Мікшер · правила · 0 кр.")+'</option>'+
-        modelOptions(ai,"any",model)+'</select>'+
-      '<details class="engineInfo"><summary>'+t('Стан підключення','Connection status')+'</summary><small class="providerState '+(gptReady?"ready":"")+'"><span></span>'+(
-        gptReady?t("GPT API доступний · платні запити лише за згодою","GPT API available · paid requests require consent"):
-        ai.provider==="openai"?esc(tr(ai.reason)||t("GPT API наразі недоступний","GPT API currently unavailable")):
-        t("Платний GPT API не активний · локальні правила доступні","Paid GPT API inactive · local rules available"))+'</small>'+
-      sharedBudget(ai)+
-      (ai.reason?'<small>'+esc(freeStatusText(ai.reason))+'</small>':"")+
-      engineStatus(ai)+
-      (hosted?'<button type="button" '+(pending?"disabled":"")+' onclick="localDesk.refresh().catch(fail)">'+t("Оновити стан рушіїв","Refresh engine status")+'</button>':"")+
-      (supportsBlueprint(model)?'<label for="mixTask">'+tr("Завдання")+'</label><select id="mixTask" '+(pending?"disabled":"")+' onchange="coProducer.setTask(this.value===\'original\')"><option value="mix">'+tr("Мікшер")+'</option><option value="original" '+(original?"selected":"")+'>'+tr("Новий оригінальний трек")+'</option></select>':"")+
-      '</details></section>';
+    return '<studio-producer-selector style="display:contents"></studio-producer-selector>';
   }
   function select(value,blueprint=false) {
     if (pending || (value && value!=="rules" && !modelAvailable(value,"any"))) return;
@@ -155,19 +152,30 @@ const coProducer = (() => {
     if (creation) select(supportsBlueprint(model)?model:"",true);
     else select(modelAvailable(model,"mix")?model:"rules",false);
   }
-  function option(value,label,current) {
-    return '<option value="'+esc(value)+'" '+(current===value?"selected":"")+'>'+esc(label)+'</option>';
-  }
-  function creationFields() {
-    const auto = t("Авто","Auto");
-    return '<details class="creationOptions" '+(Object.values(constraints).some(Boolean)?'open':'')+'><summary>'+t('Параметри треку (необов’язково)','Track settings (optional)')+'</summary><div class="creationFields">'+[
-      ["genre",t("Жанр","Genre"),originalGenres.map((g,i)=>[g,styleNames[i]])],
-      ["tempo","BPM",[]],
-      ["key",t("Тональність","Key"),keys.flatMap(k=>["minor","major"].map(m=>[k+" "+m,k+" "+mode({mode:m})]))],
-      ["bars",t("Довжина","Length"),[16,24,32,48,64].map(n=>[String(n),n+" "+tr("тактів")])]
-    ].map(([k,label,options])=>'<label for="create-'+k+'">'+label+(k==="tempo"?
-      '<input id="create-tempo" type="number" min="60" max="180" step="1" value="'+esc(constraints.tempo)+'" placeholder="'+auto+'">':
-      '<select id="create-'+k+'">'+option("",auto,constraints[k])+options.map(([v,l])=>option(v,l,constraints[k])).join("")+'</select>')+'</label>').join("")+'</div></details>';
+  function producerForm() {
+    const quota = hosted && localDesk.profile().quota;
+    const available = local() || modelAvailable(model,original ? "blueprint" : "mix");
+    const hint = original ? (local()?
+      tr("Локальний генератор за правилами. Розпізнає жанр, BPM, тональність, довжину та прості описи енергії. Це не GPT."):
+      tr("Модель створює тільки структурований план; звук та ноти формує локальний DAW. Без назв творів, виконавців і посилань.")):
+      (local()?tr("Команди без мережі · до 16 змін. Гучність 0–100, панорама −100…100, mute / unmute. Розділяйте крапкою з комою."):
+        tr("Весь проєкт · захищені доріжки пропускаються. Не вводьте імена, пошту, посилання, ноти чи тексти пісень."));
+    const placeholder = original?
+        local()?tr("Наприклад: атмосферний кінематографічний трек, тихий вступ; потужна середина; м’який фінал, 84 BPM, D minor, 64 такти"):tr("кінострунні 84 BPM D мінор 64 такти; вступ низька енергія атмосфера; середина висока енергія мелодія; фінал низька енергія акорди"):
+        local()?tr("1 гучність 70; 2 панорама -20; 3 mute"):tr("Доріжку 1 на 70%, доріжку 3 трохи лівіше");
+    return {
+      original, pending, promptText, hint, placeholder, local: local(), available,
+      disabled: pending || (!local() && (!quota.remaining || !available)),
+      consent: local() ? "" : consentText(model,original ? "blueprint" : "mix"),
+      snapshot: !original && !local() ? JSON.stringify(mixSnapshot(p),null,2) : "",
+      genres: originalGenres.join(", "),
+      fields: original ? [
+        ["genre",tr("Жанр"),originalGenres.map((g,i)=>[g,styleNames[i]])],
+        ["tempo","BPM",[]],
+        ["key",tr("Тональність"),keys.flatMap(k=>["minor","major"].map(m=>[k+" "+m,k+" "+mode({mode:m})]))],
+        ["bars",tr("Довжина"),[16,24,32,48,64].map(n=>[String(n),n+" "+tr("тактів")])]
+      ].map(([id,label,options])=>({id,label,options,value:constraints[id]})) : [],
+    };
   }
   function promptParams(q) {
     const genreIndex = constraints.genre && patterns[originalGenres.indexOf(constraints.genre)]?.test(q) ? originalGenres.indexOf(constraints.genre) : patterns.findIndex((re,i)=>re.test(q)||(i===7&&/кінематограф/i.test(q)));
@@ -262,11 +270,16 @@ const coProducer = (() => {
   function describeOriginal(b) {
     const energy=energyLabels(), focus=focusLabels(), secs=arrangement(b);
     const seconds=Math.round(b.bars*240/b.tempo), levels={low:28,medium:57,high:91};
-    const roleList=originalFocus.map(k=>'<span>'+esc(focus[k])+'</span>').join("");
-    return '<div class="creationSummary"><strong>'+esc(styleNames[originalGenres.indexOf(b.genre)])+'</strong><span>'+b.tempo+' BPM · '+b.key+' '+mode(b)+' · '+b.bars+' '+tr("тактів")+' · '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,"0")+'</span></div>'+
-      '<div class="energyPreview" role="img" aria-label="'+t("Енергія секцій","Section energy")+'">'+secs.map(z=>'<span style="--units:'+z.bars+';--energy:'+levels[partFor(b,z).energy]+'%" title="'+esc(sectionLabel(z)+": "+energy[partFor(b,z).energy])+'"></span>').join("")+'</div>'+
-      '<ol class="sectionPlan">'+secs.map(z=>{const q=partFor(b,z);return '<li><span class="sectionBars">'+(z.start+1)+'–'+(z.start+z.bars)+'</span><div><b>'+esc(sectionLabel(z))+'</b><small>'+energy[q.energy]+' · '+focus[q.focus]+'</small></div></li>';}).join("")+'</ol>'+
-      '<div class="creationRoles">'+roleList+'</div><small>'+t("Музичний рушій створить шість окремих редагованих партій із вбудованими інструментами. Вокальна доріжка порожня. Енергія та акцент впливають на динаміку. Поточний проєкт не зміниться.","The music engine will create six separate editable parts using built-in instruments. The vocal track is empty. Energy and focus affect dynamics. Your current project stays unchanged.")+'</small>';
+    return {
+      kind:"original", style:styleNames[originalGenres.indexOf(b.genre)],
+      duration:Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0"),
+      tempo:b.tempo, key:b.key+" "+mode(b), bars:b.bars, roles:originalFocus.map(k=>focus[k]),
+      sections:secs.map(z => {
+        const part = partFor(b,z);
+        return { label:sectionLabel(z), start:z.start, bars:z.bars,
+          energy:energy[part.energy], level:levels[part.energy], focus:focus[part.focus] };
+      }),
+    };
   }
   function fromBlueprint(b) {
     validateBlueprint(b);
@@ -293,20 +306,20 @@ const coProducer = (() => {
       const track = p.tracks[index-1];
       const change = action === "mute" ? (value ? tr("Вимкнути звук") : tr("Увімкнути звук")) :
         (action==="gain"?tr("Гучність"):tr("Панорама"))+" · "+Math.round(100*(action==="gain"?track.vol:track.pan))+"% → "+value+"%";
-      return '<li><b>'+index+' · '+esc(track.name)+'</b><br>'+change+'</li>';
-    }).join("");
+      return { track:index+" · "+track.name, change };
+    });
   }
   function currentPlan(y) {
     const row = hosted && localDesk.active();
     return y && !!y.original===original && y.rev===rev && y.model===model && (local() || (y.id===row?.id && y.version===row?.version)) &&
       y.state===JSON.stringify(p);
   }
-  function invalidateInput() {
-    if ($("mixConsent")) $("mixConsent").checked=false;
+  function editBrief(field, value) {
+    if (field === "prompt") promptText = value;
+    else if (Object.hasOwn(constraints, field)) constraints[field] = value;
     if (!preview) return;
     stop(); preview=null; feedback=t("Опис змінено. Підготуйте новий план.","Brief changed. Prepare a new plan.");
-    $("planCard")?.remove();
-    $("producerStatus").textContent=feedback;
+    document.querySelector("studio-producer-plan").refresh();
   }
   function consentText(id,task) {
     const data=task==="blueprint"?tr("лише цей запит без даних проєкту."):task==="mix"?
@@ -322,53 +335,32 @@ const coProducer = (() => {
   }
   function draw(head) {
     if(studioMode)return drawStudio(head);
-    const q = hosted && localDesk.profile().quota;
-    const available=local()||modelAvailable(model,original?"blueprint":"mix");
     if (preview && !currentPlan(preview)) {
       preview = null;isError=true;
       feedback = tr("Проєкт змінився. Підготуйте новий план.");
     }
-    const hint = original ? (local()?
-      t("Локальний генератор за правилами. Розпізнає жанр, BPM, тональність, довжину та прості описи енергії. Це не GPT.","Local rules-based generator. Reads genre, BPM, key, length and simple energy terms. It is not GPT."):
-      t("Модель створює тільки структурований план; звук та ноти формує локальний DAW. Без назв творів, виконавців і посилань.","The model creates a structured plan only; the local DAW generates notes and sound. No song titles, artist names or links.")):
-      (local()?tr("Команди без мережі · до 16 змін. Гучність 0–100, панорама −100…100, mute / unmute. Розділяйте крапкою з комою."):
-        tr("Весь проєкт · захищені доріжки пропускаються. Не вводьте імена, пошту, посилання, ноти чи тексти пісень."));
-    $("aside").innerHTML = head + '<section class="mixDesk v '+(original?"creationDesk":"")+'">'+
-      (original?'<div class="creationIntro"><small class="creationEyebrow">'+t("ВІД ІДЕЇ ДО АРАНЖУВАННЯ","FROM IDEA TO ARRANGEMENT")+'</small><h2>'+t("Створи новий трек","Create a new track")+'</h2><p>'+t("Опиши звучання, отримай план секцій та створи окремий редагований проєкт.","Describe the sound, review its sections, then create a separate editable project.")+'</p></div>':"")+
-      (local()?"":'<div class="flex spread"><b>'+tr("Кредити ·")+' '+q.remaining+' / '+q.daily+'</b>'+ib("activity",tr("Оновити"),"localDesk.refresh().catch(fail)")+'</div><small>'+tr("1 кредит за план, навіть якщо відхилите. Дійсний 5 хвилин.")+'</small>')+
-      '<div id="producerStatus" class="'+(isError&&!pending?'producerError':'')+'" role="'+(isError&&!pending?'alert':'status')+'" aria-live="'+(isError&&!pending?'assertive':'polite')+'">'+esc(pending?(requestPhase==="create"?t("Створюю та зберігаю окремий проєкт…","Creating and saving a separate project…"):requestPhase==="apply"?t("Застосовую план…","Applying plan…"):t("Готую і перевіряю план…","Preparing and validating the plan…")):feedback || created)+'</div>'+
-      (created&&!pending?'<div class="postCreate"><button type="button" class="primary" onclick="coProducer.openCreated()">'+t("Відкрити створений трек","Open created track")+'</button><button type="button" onclick="navTo(\'library\')">'+t("Пошук звуків і семплів","Browse sounds and samples")+'</button><small>'+t("Додавання ліцензованих звуків — лише вручну. Нічого не завантажено автоматично.","Add licensed sounds manually. Nothing was fetched automatically.")+'</small></div>':"")+
-      (preview?'<div class="bubble v" id="planCard"><b>'+tr("Попередній перегляд")+'</b>'+
-        (original?describeOriginal(preview.plan):'<ul>'+describeMix(preview.plan)+'</ul><div class="row"><button id="mixBefore">'+tr("До")+'</button><button id="mixAfter">'+tr("Після")+'</button>'+ib("stop",tr("Зупинити"),"stop()")+'</div>')+
-        '<div class="'+(original?"v":"row")+'"><button id="mixApprove" class="primary">'+(original?tr("Створити новий оригінальний проєкт за планом"):tr("Прийняти"))+'</button><button id="mixReject">'+tr("Відхилити")+'</button></div></div>':"")+
-      '<form class="v" id="mixForm"><label for="mixPrompt">'+(original?t("Що ти хочеш почути?","What do you want to hear?"):tr("Гучність, панорама або mute"))+'</label>'+
-      '<textarea '+(!original?"required":"")+' id="mixPrompt" maxlength="400" rows="'+(original?5:4)+'" placeholder="'+esc(original?
-        local()?t("Наприклад: атмосферний кінематографічний трек, тихий вступ; потужна середина; м’який фінал, 84 BPM, D minor, 64 такти","For example: atmospheric cinematic track, soft intro; powerful main section; calm outro, 84 BPM, D minor, 64 bars"):t("кінострунні 84 BPM D мінор 64 такти; вступ низька енергія атмосфера; середина висока енергія мелодія; фінал низька енергія акорди","cinematic strings 84 BPM D minor 64 bars; low intro atmosphere; high main lead; low outro chords"):
-        local()?tr("1 гучність 70; 2 панорама -20; 3 mute"):tr("Доріжку 1 на 70%, доріжку 3 трохи лівіше"))+'"></textarea>'+
-      (original?creationFields():"")+'<small>'+hint+'</small>'+
-      (!original&&local()?'<button type="button" class="ghost" onclick="coProducer.select(\'\')">'+t("Інструменти аранжування за правилами","Rules-based arrangement tools")+'</button>':"")+
-      (local()?"":(original?'<small>'+tr("Лише загальні слова, без назв творів та імен. 60–180 BPM, 16/24/32/48/64 такти. Жанри:")+' '+originalGenres.join(", ")+'.</small>':
-        '<details><summary>'+tr("Дані для моделі")+'</summary><pre>'+esc(JSON.stringify(mixSnapshot(p),null,2))+'</pre></details>')+
-        '<label class="mixConsent"><input id="mixConsent" type="checkbox" required>'+esc(consentText(model,original?"blueprint":"mix"))+'</label>')+
-      '<button id="mixSend" class="primary" '+(!local()&&(!q.remaining||!available)?"disabled":"")+'>'+
-      (local()?(original?t("Підготувати план треку · 0 кр.","Plan track · 0 cr."):tr("Підготувати план · 0 кр.")):
-        !available?t("Рушій недоступний","Engine unavailable"):q.remaining?tr("Підготувати план · 1 кр."):tr("Кредити вичерпано"))+'</button></form></section></div>';
-    $("mixPrompt").value = promptText;
-    $("mixPrompt").oninput = e => {promptText=e.target.value;invalidateInput();};
-    if(original) for(const key of Object.keys(constraints)) {
-      $("create-"+key).oninput=e=>{constraints[key]=e.target.value;invalidateInput();};
-    }
-    $("mixForm").onsubmit = e => { e.preventDefault(); request(); };
-    if (preview) {
-      if (!original) {
-        $("mixBefore").onclick = () => listen(false);
-        $("mixAfter").onclick = () => listen(true);
-      }
-      $("mixApprove").onclick = approvePlan;
-      $("mixReject").onclick = () => { stop(); preview = null; feedback = tr("Відхилено без змін."); redraw(); };
-    }
-    if (pending) document.querySelectorAll(".mixDesk button,.mixDesk textarea,.mixDesk input,.mixDesk select,.mixSelect select,.mixSelect button,.creationTabs button")
-      .forEach(el=>el.disabled = true);
+    $("aside").innerHTML = head + '<studio-producer-plan style="display:contents"></studio-producer-plan></div>';
+  }
+  function planView() {
+    const q = hosted && localDesk.profile().quota;
+    const phase = {
+      create:tr("Створюю та зберігаю окремий проєкт…"),
+      apply:tr("Застосовую план…"),
+      plan:tr("Готую і перевіряю план…"),
+    };
+    return {
+      original, pending, error:isError && !pending, status:pending ? phase[requestPhase] : feedback || created,
+      created:!!created && !pending,
+      quota:local() ? null : {remaining:q.remaining, daily:q.daily},
+      preview:!preview ? null : original ? describeOriginal(preview.plan) : {kind:"mix", edits:describeMix(preview.plan)},
+    };
+  }
+  function rejectPlan() {
+    if (pending || !preview) return;
+    stop();
+    preview = null;
+    feedback = tr("Відхилено без змін.");
+    redraw();
   }
   function listen(after) {
     if (!currentPlan(preview)) return redraw();
@@ -379,11 +371,11 @@ const coProducer = (() => {
   function verify(y) {
     if (!currentPlan(y)) throw Error(tr("Проєкт змінився. Запитайте новий план."));
   }
-  async function request() {
-    if (pending || (!local() && (!$("mixConsent")?.checked || !modelAvailable(model,original?"blueprint":"mix")))) return;
-    const prompt = $("mixPrompt").value.trim();
-    promptText = $("mixPrompt").value;
-    if (original) for(const key of Object.keys(constraints)) constraints[key]=$("create-"+key).value;
+  async function request(data) {
+    if (pending || (!local() && (!data.has("consent") || !modelAvailable(model,original?"blueprint":"mix")))) return;
+    promptText = data.get("prompt");
+    const prompt = promptText.trim();
+    if (original) for(const key of Object.keys(constraints)) constraints[key]=data.get(key);
     if ((!prompt && (!original || !Object.values(constraints).some(Boolean))) || prompt.length>400){
       feedback=tr("Введіть коротке завдання");isError=true;redraw();return;
     }
@@ -435,7 +427,7 @@ const coProducer = (() => {
       if (original) {
         const result = await saveGeneratedProject(fromBlueprint(plan),source);
         createdId=result.id;
-        created=t("Створено «","Created “")+result.name+(result.opened?
+        created=tr("Створено «")+result.name+(result.opened?
           t("» · відкрито новий проєкт. Попередній збережено.","” · opened in the editor. Previous project saved."):
           t("» · збережено. Відкрий вручну: редактор змінився.","” · saved. Open manually: the editor changed."));
         promptText = "";
@@ -493,18 +485,18 @@ const coProducer = (() => {
         ["variation",t("Варіація наявних нот","Vary existing notes")],
         ["legacy",t("Розширені інструменти аранжування","More arrangement tools")]
       ]],
-      [t("Проєкт","Project"),[
-        ["tempo",t("Темп","Tempo")],["key",t("Тональність","Key")],["swing","Swing"],
-        ["track",t("Додати доріжку","Add track")],["clip",t("Копіювати, перемістити, розрізати кліп","Copy, move or split clip")],
+      [tr("Проєкт"),[
+        ["tempo",tr("Темп")],["key",tr("Тональність")],["swing","Swing"],
+        ["track",tr("Додати доріжку")],["clip",t("Копіювати, перемістити, розрізати кліп","Copy, move or split clip")],
         ["automation",t("Автоматизація гучності","Volume automation")]
       ]],
       [t("Звуки й аудіо","Sounds and audio"),[
-        ["library",t("Бібліотека звуків","Sound library")],["online",t("Пошук онлайн CC0","Search online CC0")],
+        ["library",tr("Бібліотека звуків")],["online",t("Пошук онлайн CC0","Search online CC0")],
         ["import",t("Імпортувати аудіо / MIDI","Import audio / MIDI")],["record",t("Запис мікрофона","Microphone recording")],
         ["pitch",t("Монофонічне аудіо → MIDI","Monophonic audio → MIDI")],...(audioTools.supports?.("mid-side")?[["mid-side",t("Стерео → Mid / Side","Stereo → Mid / Side")]]:[])
       ]],
       [t("Мікс і мастер","Mix and master"),[
-        ["gain",t("Гучність доріжки / мастера","Track / master gain")],["pan",t("Панорама","Pan")],
+        ["gain",t("Гучність доріжки / мастера","Track / master gain")],["pan",tr("Панорама")],
         ["mute",t("Вимкнути / увімкнути звук","Mute / unmute")],["solo","Solo"],["fx",t("Ефекти: EQ, compressor, limiter та інші","Effects: EQ, compressor, limiter and more")]
       ]],
       [t("Аналіз та експорт","Analysis and export"),[
@@ -520,8 +512,8 @@ const coProducer = (() => {
   function studioSpecs() {
     const z=secAt(p,bar), end=bars(p);
     const trackOptions=p.tracks.map((a,i)=>[String(i+1),(i+1)+" · "+a.name+(a.lock?" · "+t("замкнено","locked"):"")]);
-    const trackField=(master=false,add=false)=>selectField("track",t("Доріжка","Track"),add?"new":String(sel+1),[
-      ...(master?[["master","Master"]]:[]),...(add?[["new",t("Нова доріжка","New track")]]:[]),...trackOptions
+    const trackField=(master=false,add=false)=>selectField("track",tr("Доріжка"),add?"new":String(sel+1),[
+      ...(master?[["master","Master"]]:[]),...(add?[["new",tr("Нова доріжка")]]:[]),...trackOptions
     ]);
     const rangeFields=()=>[
       numberField("from",t("Від такту","From bar"),z.start+1,1,end),
@@ -530,7 +522,7 @@ const coProducer = (() => {
     const boolField=(id,label,value=true)=>selectField(id,label,String(value),[["true",t("Так","On")],["false",t("Ні","Off")]]);
     const posBar=(id,label,value)=>numberField(id,label,value,1,end);
     switch(studioChoice) {
-      case "command":return {fields:[textField("command",t("Завдання","Task"),"","textarea")],hint:t("Локальний рушій розпізнає точні команди нижче. Доступні моделі можуть сформувати план цих самих дій. Жодна дія не застосовується без підтвердження.","The local engine reads the exact commands below. Available models can plan those same actions. Nothing is applied without approval.")};
+      case "command":return {fields:[textField("command",tr("Завдання"),"","textarea")],hint:t("Локальний рушій розпізнає точні команди нижче. Доступні моделі можуть сформувати план цих самих дій. Жодна дія не застосовується без підтвердження.","The local engine reads the exact commands below. Available models can plan those same actions. Nothing is applied without approval.")};
       case "part":return {fields:[
         trackField(false,true),selectField("role",t("Партія","Part"),"lead",originalFocus.map(k=>[k,focusLabels()[k]])),...rangeFields()
       ],hint:t("Оригінальний локальний генератор створює тільки вибрану партію в тональності й темпі проєкту. Наявні ноти не переписуються; вибрана доріжка має бути розблокована, сумісна та порожня в діапазоні (до 64 тактів). Імпортовану гармонію не відтворює.","The original local generator creates only the chosen part in the project key and tempo. Existing notes are not replaced; the target must be unlocked, compatible and empty within the range (up to 64 bars). It does not reconstruct imported harmony.")};
@@ -539,9 +531,9 @@ const coProducer = (() => {
       case "velocity":return {fields:[trackField(),numberField("value",t("Швидкість, %","Velocity, %"),80,1,100),...rangeFields()]};
       case "variation":return {fields:[trackField(),selectField("kind",t("Варіант","Variation"),"humanize",[["humanize",t("Легка людська нерівність","Humanize")],["octave",t("Варіація октави","Octave variation")]]),...rangeFields()]};
       case "tempo":return {fields:[numberField("value","BPM",p.bpm,40,240)]};
-      case "key":return {fields:[selectField("key",t("Тональність","Key"),keys[p.key],keys.map(k=>[k,k])),selectField("mode",t("Лад","Mode"),p.mode,[["minor",mode({mode:"minor"})],["major",mode({mode:"major"})]])]};
+      case "key":return {fields:[selectField("key",tr("Тональність"),keys[p.key],keys.map(k=>[k,k])),selectField("mode",t("Лад","Mode"),p.mode,[["minor",mode({mode:"minor"})],["major",mode({mode:"major"})]])]};
       case "swing":return {fields:[numberField("value","Swing %",Math.round(p.swing*100),0,48)]};
-      case "track":return {fields:[selectField("inst",t("Інструмент","Instrument"),"synth",Object.entries(instruments)),textField("name",t("Назва","Name"),"")]};
+      case "track":return {fields:[selectField("inst",tr("Інструмент"),"synth",Object.entries(instruments)),textField("name",tr("Назва"),"")]};
       case "clip":return {fields:[trackField(),selectField("action",t("Дія","Action"),"copy",[["copy",t("Копія","Copy")],["move",t("Перемістити","Move")],["split",t("Розрізати","Split")]]),posBar("bar",t("Такт джерела","Source bar"),bar+1),posBar("to",t("У такт / межа розрізу","Target / cut bar"),Math.min(end,bar+2))],hint:t("Вкажіть такт, у якому є кліп, і новий такт або межу розрізу. Зайняті / захищені ділянки не змінюються.","Choose a bar containing a clip and its destination or split point. Occupied or protected regions are not overwritten.")};
       case "automation":return {fields:[trackField(),posBar("bar",t("Такт секції","Bar in section"),bar+1),numberField("value",t("Гучність, %","Gain, %"),100,0,150)],hint:t("Застосовується до наявної секції, що містить обраний такт.","Applies to the existing section containing that bar.")};
       case "gain":return {fields:[trackField(true),numberField("value",t("Гучність, %","Gain, %"),80,0,100)]};
@@ -563,83 +555,79 @@ const coProducer = (() => {
     }
     return {fields:[]};
   }
-  function displayStudioField(f) {
-    const v=studioValues[f.id]??String(f.value??""),id="studio-"+f.id;
-    return '<label for="'+id+'" '+(f.type==="textarea"?'style="grid-column:1/-1"':"")+'>'+esc(f.label)+
-      (f.options?'<select id="'+id+'">'+f.options.map(([value,name])=>option(String(value),name,v)).join("")+'</select>':
-      f.type==="textarea"?'<textarea id="'+id+'" rows="4" maxlength="400" placeholder="'+esc(t("темп 128; 3 gain 75","tempo 128; 3 gain 75"))+'">'+esc(v)+'</textarea>':
-      '<input id="'+id+'" type="'+f.type+'" value="'+esc(v)+'" '+(f.type==="number"?'min="'+f.min+'" max="'+f.max+'" step="'+f.step+'" required':'maxlength="120"')+'>')+'</label>';
-  }
-  function studioSummary(summary) {
-    return '<ol class="sectionPlan">'+summary.map(s=>'<li style="grid-template-columns:1fr"><div><b>'+esc(s.title)+'</b><small>'+esc(s.before)+' → '+esc(s.after)+'</small><small>'+esc(s.detail||"")+'</small></div></li>').join("")+'</ol>';
-  }
-  const dbText=value=>Number.isFinite(value)?value.toFixed(2)+" dBFS":t("Не визначено","Unavailable");
-  const percent=value=>Number.isFinite(value)?Math.round(value*100)+"%":t("Не визначено","Unavailable");
-  function summaryRow(label,value) {return '<li><b>'+esc(label)+'</b><br>'+esc(value)+'</li>';}
+  const dbText=value=>Number.isFinite(value)?value.toFixed(2)+" dBFS":tr("Не визначено");
+  const percent=value=>Number.isFinite(value)?Math.round(value*100)+"%":tr("Не визначено");
   function studioAnalysis(report) {
     const a=report.audio,m=report.midi,items=[];
     if(a) {
-      items.push([t("Тривалість / формат","Duration / format"),a.duration.toFixed(2)+" s · "+a.sampleRate+" Hz · "+a.channels+" ch"],
-        [t("Пік / RMS","Peak / RMS"),dbText(a.peakDb)+" / "+dbText(a.rmsDb)],
-        [t("Кліпінг","Clipping"),String(a.clippedSamples)+" "+t("відліків","samples")],
-        [t("Оцінка BPM","Estimated BPM"),a.tempo?"≈ "+a.tempo.bpm+" BPM · "+percent(a.tempo.confidence):t("Не визначено","Unavailable")],
-        [t("Оцінка тональності","Estimated key"),a.key?a.key.name+" "+a.key.mode+" · "+percent(a.key.confidence):t("Не визначено","Unavailable")]);
+      items.push([tr("Тривалість / формат"),a.duration.toFixed(2)+" s · "+a.sampleRate+" Hz · "+a.channels+" ch"],
+        [tr("Пік / RMS"),dbText(a.peakDb)+" / "+dbText(a.rmsDb)],
+        [tr("Кліпінг"),String(a.clippedSamples)+" "+tr("відліків")],
+        [tr("Оцінка BPM"),a.tempo?"≈ "+a.tempo.bpm+" BPM · "+percent(a.tempo.confidence):tr("Не визначено")],
+        [tr("Оцінка тональності"),a.key?a.key.name+" "+a.key.mode+" · "+percent(a.key.confidence):tr("Не визначено")]);
       if(a.timbre) {
         const f=a.timbre;
-        const values=typeof f==="object"?Object.entries(f).filter(([,v])=>typeof v==="number").map(([k,v])=>({low:t("Низькі","Low"),mid:t("Середні","Mid"),high:t("Високі","High"),centroidHz:t("Центроїд, Гц","Centroid, Hz"),upperHz:t("Верхня межа, Гц","Upper bound, Hz")}[k]||k)+": "+(["centroidHz","upperHz"].includes(k)?v.toFixed(0):v.toFixed(1)+"%")).join(" · "):String(f);
-        items.push([t("Оцінка тембру","Estimated timbre"),values]);
+        const values=typeof f==="object"?Object.entries(f).filter(([,v])=>typeof v==="number").map(([k,v])=>({low:tr("Низькі"),mid:tr("Середні"),high:tr("Високі"),centroidHz:tr("Центроїд, Гц"),upperHz:tr("Верхня межа, Гц")}[k]||k)+": "+(["centroidHz","upperHz"].includes(k)?v.toFixed(0):v.toFixed(1)+"%")).join(" · "):String(f);
+        items.push([tr("Оцінка тембру"),values]);
       }
-      if(a.pitch)items.push([t("Основна частота","Fundamental pitch"),a.pitch.hz.toFixed(1)+" Hz · "+percent(a.pitch.confidence)]);
-      if(a.chords?.length)items.push([t("Ймовірні акорди","Estimated chords"),a.chords.slice(0,16).map(c=>c.name+" ("+Number(c.start).toFixed(1)+"s)").join(" · ")+(a.chords.length>16?" …":"")]);
+      if(a.pitch)items.push([tr("Основна частота"),a.pitch.hz.toFixed(1)+" Hz · "+percent(a.pitch.confidence)]);
+      if(a.chords?.length)items.push([tr("Ймовірні акорди"),a.chords.slice(0,16).map(c=>c.name+" ("+Number(c.start).toFixed(1)+"s)").join(" · ")+(a.chords.length>16?" …":"")]);
     }
-    if(m)items.push([t("MIDI: події, діапазон, перекриття","MIDI: events, range, overlaps"),m.count+" · "+(m.min==null?"—":pitch(m.min)+" – "+pitch(m.max))+" · "+m.overlaps],
-      [t("Унікальні висоти / середня швидкість","Unique pitches / mean velocity"),m.uniquePitches+" · "+percent(m.meanVelocity)]);
-    return '<div class="bubble v" id="studioReport"><b>'+t("Результати аналізу","Analysis results")+' · '+esc(report.name||report.scope)+'</b><ul>'+items.map(x=>summaryRow(...x)).join("")+'</ul>'+
-      (report.warnings||[]).map(w=>'<small>'+esc(tr(w))+'</small>').join("")+'</div>';
+    if(m)items.push([tr("MIDI: події, діапазон, перекриття"),m.count+" · "+(m.min==null?"—":pitch(m.min)+" – "+pitch(m.max))+" · "+m.overlaps],
+      [tr("Унікальні висоти / середня швидкість"),m.uniquePitches+" · "+percent(m.meanVelocity)]);
+    return {name:report.name || report.scope, items, warnings:(report.warnings || []).map(tr)};
+  }
+  function toolPlan(y) {
+    if (!y) return null;
+    if (y.kind === "action" || y.kind === "part")
+      return { kind:"changes", changes:y.kind === "action" ? y.plan.summary : y.summary };
+    const plan = y.plan, warnings = (plan.warnings || []).map(tr);
+    if (y.kind === "pitch") return {
+      kind:"pitch", warnings,
+      items: [
+        [tr("Виявлено нот"), String(plan.notes.length)],
+        [tr("Впевненість / озвучена частка"), percent(plan.confidence)+" · "+percent(plan.voicedFraction)],
+      ],
+      notes: plan.notes.map(n => pitch(n.n)+" · "+tr("такт")+" "+(n.s/16+1).toFixed(2)+" · "+tr("довжина")+" "+n.d.toFixed(2)+" "+tr("кроків")).join("\n"),
+    };
+    return {
+      kind:"mid-side", warnings,
+      items: plan.layers.map(l => [l.name, dbText(l.peakDb)+" / "+dbText(l.rmsDb)]),
+    };
   }
   function drawStudio(head) {
     if(studioPreview&&!validStudio(studioPreview)){cancelStudioPreview();studioFeedback=studioStale();}
     if(studioReport&&!sameStamp(studioReport.stamp)){studioReport=null;studioFeedback=studioStale();}
+    $("aside").innerHTML = head + '<studio-producer-tools style="display:contents"></studio-producer-tools></div>';
+  }
+  function toolsView() {
     const ai=info();
     const remote=studioRemote(),available=!remote||modelAvailable(studioEngine,"actions",ai),quota=hosted&&localDesk.profile().quota,spec=studioSpecs();
     const direct=spec.direct;
-    let label=studioChoice==="analysis"?t("Аналізувати","Analyze"):
-      studioChoice==="record"?(rec?.state==="recording"?t("Зупинити запис","Stop recording"):t("Почати запис","Start recording")):
-      direct?t("Відкрити","Open"):t("Підготувати план · 0 кр.","Preview plan · 0 cr.");
-    if(remote)label=!available?t("Рушій недоступний","Engine unavailable"):quota.remaining?t("Запитати ","Ask ")+providerName(studioEngine)+" · "+t("1 кр.","1 cr."):tr("Кредити вичерпано");
-    const plan=studioPreview;
-    let result="";
-    if(plan) {
-      if(plan.kind==="action")result=studioSummary(plan.plan.summary);
-      if(plan.kind==="part")result=studioSummary(plan.summary);
-      if(plan.kind==="pitch")result='<ul>'+summaryRow(t("Виявлено нот","Detected notes"),String(plan.plan.notes.length))+summaryRow(t("Впевненість / озвучена частка","Confidence / voiced fraction"),percent(plan.plan.confidence)+" · "+percent(plan.plan.voicedFraction))+'</ul><small>'+t("Нова MIDI-доріжка; вихідний кліп залишиться без змін.","New MIDI track; the source clip stays unchanged.")+'</small>'+(plan.plan.warnings||[]).map(w=>'<small>'+esc(tr(w))+'</small>').join("")+
-        '<details><summary>'+t("Виявлені ноти й позиції","Detected notes and positions")+'</summary><pre>'+esc(plan.plan.notes.map(n=>pitch(n.n)+" · "+t("такт","bar")+" "+(n.s/16+1).toFixed(2)+" · "+t("довжина","length")+" "+n.d.toFixed(2)+" "+t("кроків","steps")).join("\n"))+'</pre></details>';
-      if(plan.kind==="mid-side")result='<ul>'+plan.plan.layers.map(l=>summaryRow(l.name,dbText(l.peakDb)+" / "+dbText(l.rmsDb))).join("")+'</ul><small>'+t("Дві нові доріжки; вихідний кліп не зміниться. Не є поділом на вокал/інструменти.","Two new tracks; the original clip stays unchanged. This is not vocal/instrument separation.")+'</small>'+(plan.plan.warnings||[]).map(w=>'<small>'+esc(tr(w))+'</small>').join("");
-    }
-    const engine=studioChoice==="command"?'<label for="studio-engine">'+t("Рушій команд","Command engine")+'</label><select id="studio-engine" onchange="coProducer.chooseStudioEngine(this.value)">'+option("local",t("Локальні правила (без ШІ) · 0 кр.","Local rules (not AI) · 0 cr."),studioEngine)+modelOptions(ai,"actions",studioEngine)+'</select>'+
-      (remote&&!available?'<small>'+t("Вибрана модель наразі недоступна. Оберіть інший рушій вручну.","The selected model is unavailable. Choose a different engine manually.")+'</small>':"")+
-      engineStatus(ai)+sharedBudget(ai)+(ai.reason?'<small>'+esc(freeStatusText(ai.reason))+'</small>':''):"";
-    $("aside").innerHTML=head+'<section class="mixDesk v studioDesk"><div class="creationIntro"><small class="creationEyebrow">'+t("КЕРУВАННЯ СТУДІЄЮ","STUDIO CONTROL")+'</small><h2>'+t("Інструменти CoProducer","CoProducer tools")+'</h2><p>'+t("Зміни MIDI, звуку, ефектів і проєкту. Перевір план, потім застосуй.","Edit MIDI, sounds, effects and the project. Review the plan before applying.")+'</p></div>'+
-      '<label for="studio-op">'+t("Що зробити?","Choose an action")+'</label><select id="studio-op" onchange="coProducer.chooseStudio(this.value)">'+studioGroups().map(([group,items])=>'<optgroup label="'+esc(group)+'">'+items.map(([id,name])=>option(id,name,studioChoice)).join("")+'</optgroup>').join("")+'</select>'+
-      engine+'<div id="studio-status" role="status">'+esc(pending?t("Працюю…","Working…"):studioFeedback)+'</div>'+
-      (plan?'<div class="bubble v" id="studioPlan"><b>'+t("План · без змін до підтвердження","Plan · no changes before approval")+'</b>'+result+'<button type="button" class="primary" id="studio-approve">'+t("Застосувати · один крок Undo","Apply · one undo step")+'</button><button type="button" id="studio-reject">'+tr("Відхилити")+'</button></div>':"")+
-      (studioReport?studioAnalysis(studioReport.result):"")+
-      '<form class="v" id="studioForm">'+(spec.fields?.length?'<div class="creationFields">'+spec.fields.map(displayStudioField).join("")+'</div>':"")+
-      '<small>'+esc(spec.hint||t("План показує точні зміни; замкнені доріжки, невідповідні об’єкти й застарілі плани відхиляються.","The plan shows exact changes; locked tracks, incompatible targets and stale plans are rejected."))+'</small>'+
-      (studioChoice==="command"&&!remote?'<details><summary>'+t("Точні команди (приклади)","Exact commands (examples)")+'</summary><pre>'+esc("tempo 128\nkey D minor\nswing 15\nadd track synth Warm keys\nclip 3 copy 5 to 9\n3 quantize 1 bars 5-8\n3 transpose -12\n3 velocity 80\n3 variation humanize\n3 gain 75; 2 pan -20; master gain 85\n3 fx verb 30\n3 automation 5 85")+'</pre><small>'+t("Номери доріжок і тактів починаються з 1. Команди розділяються ; або новим рядком.","Track and bar numbers start at 1. Separate commands with ; or a new line.")+'</small></details>':"")+
-      (remote?'<div class="row"><b>'+tr("Кредити ·")+' '+quota.remaining+' / '+quota.daily+'</b>'+ib("activity",tr("Оновити"),"localDesk.refresh().catch(fail)")+'</div><label class="mixConsent"><input id="studio-consent" required type="checkbox">'+esc(consentText(studioEngine,"actions"))+'</label>':"")+
-      '<button class="primary" id="studio-send" '+(remote&&(!quota.remaining||!available)?"disabled":"")+'>'+label+'</button></form><small>'+t("Створення оригінальних частин, зареєстровані команди та локальні інструменти. Розділення готового аудіоміксу на вокал/інструменти не підтримано.","Original part generation, registered commands and local tools. Source separation of a finished audio mix into vocals/instruments is not supported.")+'</small></section></div>';
-    for(const f of spec.fields||[])$("studio-"+f.id).oninput=e=>{
-      studioValues[f.id]=e.target.value;
-      if($("studio-consent"))$("studio-consent").checked=false;
-      if(studioPreview||studioReport){clearStudio();$("studioPlan")?.remove();$("studioReport")?.remove();$("studio-status").textContent=t("Параметри змінено. Підготуйте новий план.","Settings changed. Prepare a new plan.");}
+    let label=studioChoice==="analysis"?tr("Аналізувати"):
+      studioChoice==="record"?(rec?.state==="recording"?tr("Зупинити запис"):tr("Почати запис")):
+      direct?tr("Відкрити"):t("Підготувати план · 0 кр.","Preview plan · 0 cr.");
+    if(remote)label=!available?tr("Рушій недоступний"):quota.remaining?tr("Запитати ")+providerName(studioEngine)+" · "+tr("1 кр."):tr("Кредити вичерпано");
+    return {
+      choice:studioChoice, groups:studioGroups(), pending, label,
+      status:pending ? tr("Працюю…") : studioFeedback,
+      plan:toolPlan(studioPreview), report:studioReport ? studioAnalysis(studioReport.result) : null,
+      fields:(spec.fields || []).map(f => ({...f, value:studioValues[f.id] ?? String(f.value ?? "")})),
+      hint:spec.hint, disabled:pending || (remote && (!quota.remaining || !available)),
+      remote:remote ? {remaining:quota.remaining, daily:quota.daily, consent:consentText(studioEngine,"actions")} : null,
     };
-    $("studioForm").onsubmit=e=>{e.preventDefault();studioRequest();};
-    if(plan) {
-      $("studio-approve").onclick=studioApply;
-      $("studio-reject").onclick=()=>{clearStudio();studioFeedback=tr("Відхилено без змін.");redraw();};
-    }
-    if(pending)document.querySelectorAll(".studioDesk button,.studioDesk textarea,.studioDesk input,.studioDesk select,.creationTabs button").forEach(el=>el.disabled=true);
+  }
+  function editTool(id, value) {
+    studioValues[id] = value;
+    if (!studioPreview && !studioReport) return;
+    clearStudio();
+    studioFeedback = tr("Параметри змінено. Підготуйте новий план.");
+    document.querySelector("studio-producer-tools").refresh();
+  }
+  function rejectTool() {
+    clearStudio();
+    studioFeedback = tr("Відхилено без змін.");
+    redraw();
   }
   function chooseStudio(value) {
     if(pending||!studioGroups().some(([,items])=>items.some(([id])=>id===value)))return;
@@ -650,10 +638,10 @@ const coProducer = (() => {
     if(pending||value!=="local"&&!modelAvailable(value,"actions"))return;
     clearStudio();studioEngine=value;redraw();
   }
-  function studioArgs() {
+  function studioArgs(data) {
     const f=studioSpecs().fields||[];
     return Object.fromEntries(f.map(x=>{
-      const v=$("studio-"+x.id).value;studioValues[x.id]=v;
+      const v=data.get(x.id);studioValues[x.id]=v;
       return [x.id,x.type==="number"?Number(v):v];
     }));
   }
@@ -688,7 +676,7 @@ const coProducer = (() => {
     const plan={track:v.track,role:v.role,from:v.from,to:v.to,seed:seed()},target=partTarget(plan);
     return {kind:"part",stamp:s,plan,summary:[{
       title:t("Оригінальна партія","Original part")+" · "+focusLabels()[plan.role],
-      before:target?target.name+" · "+t("порожній діапазон","empty range"):t("Нова доріжка","New track"),
+      before:target?target.name+" · "+t("порожній діапазон","empty range"):tr("Нова доріжка"),
       after:plan.from+"–"+plan.to+" · "+p.bpm+" BPM · "+ton(p),
       detail:t("Ноти створяться лише після підтвердження, з локальних правил. Жодна наявна нота не буде замінена.","Notes are generated by local rules only after approval. No existing note will be replaced.")
     }]};
@@ -725,12 +713,12 @@ const coProducer = (() => {
       case "record":record().catch(fail);return;
     }
   }
-  async function studioRequest() {
+  async function studioRequest(data) {
     if(pending)return;
     const spec=studioSpecs();
     if(spec.direct){directStudio();return;}
-    const v=studioArgs(),s=stamp(),remote=studioRemote();
-    if(remote&&(!$("studio-consent")?.checked||!modelAvailable(studioEngine,"actions")))return;
+    const v=studioArgs(data),s=stamp(),remote=studioRemote();
+    if(remote&&(!data.has("consent")||!modelAvailable(studioEngine,"actions")))return;
     if(studioChoice==="command"&&(!v.command.trim()||v.command.length>400))return notify(tr("Введіть коротке завдання"));
     clearStudio();pending=true;redraw();
     let pendingAudio;
@@ -779,7 +767,7 @@ const coProducer = (() => {
       if(y.kind==="action")producerActions.apply(y.plan);
       else if(y.kind==="pitch"||y.kind==="mid-side")await audioTools.apply(y.plan.id);
       else if(y.kind==="part")applyPart(y.plan);
-      studioFeedback=t("Застосовано · Ctrl+Z для скасування","Applied · Ctrl+Z to undo");
+      studioFeedback=tr("Застосовано · Ctrl+Z для скасування");
     }catch(e){
       if(y.kind==="action")producerActions.cancel?.(y.plan);
       if(y.kind==="pitch"||y.kind==="mid-side")audioTools.cancel(y.plan.id);
@@ -787,5 +775,11 @@ const coProducer = (() => {
     }finally{pending=false;redraw();}
   }
 
-  return {openCreated,mixer,local,selector,select,selectModel,setTask,showStudio,chooseStudio,chooseStudioEngine,engineStatus,engineMessage:freeStatusText,draw};
+  return {
+    mixer, local, selector, draw, engineSummary, engineView, engineMessage:freeStatusText,
+    select, selectModel, setTask, showStudio, chooseStudio, chooseStudioEngine,
+    toolsView, editTool, studioRequest, studioApply, rejectTool,
+    producerForm, editBrief, request,
+    planView, listen, approvePlan, rejectPlan, openCreated,
+  };
 })();

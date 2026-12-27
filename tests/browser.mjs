@@ -115,7 +115,7 @@ try {
   await send('Network.enable');
   await size(1440,950);
   for (const [result,message] of [
-    ['failed','Не вдалося завершити вхід через Google або Apple'],
+    ['failed','Не вдалося завершити вхід через Google'],
     ['collision','Увійдіть попереднім способом або виберіть інший обліковий запис']
   ]) {
     await send('Page.navigate',{url:origin+'/#auth-'+result});
@@ -126,8 +126,8 @@ try {
   }
   await send('Page.navigate',{url:origin+'/'});
   await wait(`document.querySelector('#mode')`);
-  await wait(`$('googleHint').textContent.includes('OAuth') && $('appleHint').textContent.includes('HTTPS')`);
-  assert.ok(await E(`['google','apple'].every(id=>$(id).disabled && $(id).offsetWidth>0)`));
+  await wait(`$('googleHint').textContent.includes('OAuth')`);
+  assert.ok(await E(`$('google').disabled && $('google').offsetWidth>0 && !$('apple') && !$('appleHint')`));
   await checkAuth(E,send,wait,size);
   const password = randomBytes(20).toString('hex');
   const login = `$('access').elements.email.value='a@studio.invalid';
