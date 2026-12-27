@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+
+const field=(E,id,value)=>E("$("+JSON.stringify(id)+").value="+JSON.stringify(value)+";$("+JSON.stringify(id)+").dispatchEvent(new Event('input'))");
+const ready=(wait,id)=>wait("$("+JSON.stringify(id)+") && !$("+JSON.stringify(id)+").disabled");
+
+// Run only on an isolated authenticated hosted free-engine fixture. Mock sender
+// returns zero-cost OpenRouter JSON for blueprint/mix/actions. No network/key
+// verification, no real music generation, no real payment.
+export async function checkFreeEngineUI(E,wait) {
+  const id="openrouter/free";
+  const before=await E("JSON.stringify(p)");
+  const quota=await E("localDesk.profile().quota.remaining");
+  await E("window.freeSelection={sel,bar,pane,focused,clipIndex,masterEdit,cursor}");
+  const initialLang=await E("language");
+  try{
+    await E("coProducer.select('openrouter/free',true)");
+    assert.ok(await E("localDesk.profile().ai.provider==='free' && !JSON.stringify(localDesk.profile().ai).includes('synthetic-only')"));
+    assert.ok(await E("Array.from($('mixModel').options).find(o=>o.value==='openrouter/free'&&!o.disabled) && Array.from($('mixModel').options).filter(o=>/^(groq|gemini|opencode)\\//.test(o.value)).every(o=>o.disabled)"));
+    assert.ok(await E("document.querySelector('.engineStatus').textContent.includes('Configure-Free-Engines.cmd') && ['ollama','openrouter','groq','gemini','opencode'].every(k=>document.querySelector('[data-engine='+k+']'))"));
+    assert.ok(await E("!document.body.textContent.includes('synthetic-only') && localDesk.meter().includes('OpenRouter')"));
+    await field(E,"mixPrompt","ambient 80 BPM D minor 24 bars");
+    assert.ok(await E("$('mixConsent').required && !$('mixConsent').checked && $('mixConsent').parentElement.textContent.includes('OpenRouter')"));
+    await E("$('mixSend').click()");
+    assert.ok(await E("!$('mixApprove')"));
+    assert.equal(await E("localDesk.profile().quota.remaining"),quota);
+    // Explicit consent is cleared on locale switch; no substituted provider.
+    await E("$('mixConsent').click();$('language').click()");
+    assert.ok(await E("!$('mixConsent').checked && $('mixModel').value==='openrouter/free' && $('mixPrompt').value==='ambient 80 BPM D minor 24 bars'"));
+    await E("$('language').click()");
+    await E("$('mixConsent').click();$('mixSend').click()");
+    await ready(wait,"mixApprove");
+    assert.equal(await E("localDesk.profile().quota.remaining"),quota-1);
+    assert.equal(await E("JSON.stringify(p)"),before);
+    await E("$('mixReject').click()");
+    assert.equal(await E("JSON.stringify(p)"),before);
+
+    // Loss of provider availability cannot silently trigger local or paid fallback.
+    await E("window.freeModels=localDesk.profile().ai.models;localDesk.profile().ai.models=freeModels.filter(m=>m!=='openrouter/free');drawProducer()");
+    assert.ok(await E("$('mixModel').value==='openrouter/free' && $('mixModel').selectedOptions[0].disabled && $('mixSend').disabled"));
+    await E("localDesk.profile().ai.models=freeModels;delete window.freeModels;drawProducer()");
+
+    await E("coProducer.select('openrouter/free',false)");
+    await field(E,"mixPrompt","1 gain 37");
+    await E("$('mixConsent').click();$('mixSend').click()");
+    await ready(wait,"mixApprove");
+    assert.equal(await E("JSON.stringify(p)"),before);
+    assert.equal(await E("localDesk.profile().quota.remaining"),quota-2);
+    await E("$('mixApprove').click()");
+    await wait("p.tracks[0].vol===.37 && !$('mixSend').disabled");
+    await E("recall();localDesk.flush()");
+    assert.equal(await E("JSON.stringify(p)"),before);
+
+    await E("document.querySelector('.creationTabs button:last-child').click()");
+    assert.equal(await E("$('studio-engine').value"),"local");
+    await E("$('studio-engine').value='openrouter/free';$('studio-engine').dispatchEvent(new Event('change'))");
+    assert.ok(await E("$('studio-consent').required && !$('studio-consent').checked && $('studio-consent').parentElement.textContent.includes('OpenRouter')"));
+    await field(E,"studio-command","set tempo 128");
+    await E("$('studio-send').click()");
+    assert.ok(await E("!$('studioPlan')"));
+    assert.equal(await E("localDesk.profile().quota.remaining"),quota-2);
+    await E("$('studio-consent').click();$('studio-send').click()");
+    await ready(wait,"studio-approve");
+    assert.equal(await E("JSON.stringify(p)"),before);
+    assert.equal(await E("localDesk.profile().quota.remaining"),quota-3);
+    await E("$('studio-approve').click()");
+    await wait("p.bpm===128 && !$('studio-send').disabled");
+    await E("recall();localDesk.flush()");
+    assert.equal(await E("JSON.stringify(p)"),before);
+    assert.equal(await E("localDesk.profile().quota.remaining"),quota-3);
+    console.log("PASS free engines status, explicit external consent, locale reset, no automatic fallback, mock blueprint/mix/actions and undo");
+  }finally{
+    await E("if(window.freeModels){localDesk.profile().ai.models=freeModels;delete window.freeModels}coProducer.select('');({sel,bar,pane,focused,clipIndex,masterEdit,cursor}=freeSelection);delete window.freeSelection;render()");
+    if(await E("language")!==initialLang)await E("$('language').click()");
+  }
+}

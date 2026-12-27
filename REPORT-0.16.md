@@ -1,0 +1,5 @@
+# Universal Studio 0.16 (integrated)
+- Keks Local Handoff: explicit current-project note/section/settings snapshot, file-paste typed batch preview and one undo; no embedded GPT model, raw audio, credential, external transfer or Studio credit debit.
+- Optional new dark trap sound profile: pitch-verified mapped upright piano zones, velocity and round-robin sample selection, clean kick and 808, CC0 recorded percussion and deterministic pad/pluck presets, sample envelopes, conservative gain. Existing saved projects retain their original settings.
+- 16 integrated suites PASS, including actual isolated Chrome audio, full editor/handoff browser regression, schema/auth and mock providers. Same synthetic fixture sample peaks -6.15 before and -11.15 dBFS after, integrated -22.62 to -23.65 LUFS. Audibility/subjective quality must be judged by listening; no paid or external model calls.
+- Build Node/Python parity SHA256 6593B4BF340F9EAB84E006F2F21ED66CDD5FDCF46AED5F699E9D8D8893A55966.

@@ -1,0 +1,137 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { once } from 'node:events';
+import { randomBytes } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { studio } from '../server/main.mjs';
+import { project } from './project.mjs';
+
+const dir = mkdtempSync(resolve('tests/local-'));
+const file = resolve(dir,'test.sqlite');
+let now = Date.UTC(2026,1,1,23,59), app, origin;
+async function begin() {
+  app = studio({file:pathToFileURL(file),daily:2,clock:()=>now});
+  app.listen(0,'127.0.0.1');
+  await once(app,'listening');
+  origin = `http://127.0.0.1:${app.address().port}`;
+}
+async function stop() {
+  app.close();
+  await once(app,'close');
+}
+async function call(path,method='GET',cookie='',data,expected=200,from=origin) {
+  const res = await fetch(origin+'/api/'+path,{method,headers:{
+    origin:from,cookie,'content-type':'application/json'
+  },body:typeof data === 'string'?data:JSON.stringify(data)});
+  const body = await res.json();
+  assert.equal(res.status,expected,`${method} ${path}: ${res.status} ${body.error||''}`);
+  return {body,cookie:res.headers.get('set-cookie')?.split(';')[0],flags:res.headers.get('set-cookie')};
+}
+const a = {name:'Test A',email:' A@studio.invalid ',password:randomBytes(20).toString('hex')};
+const b = {...a,name:'Test B',email:'b@studio.invalid'};
+try {
+  await begin();
+  for(const [path,local] of [['/',true],['/offline',false]]){
+    const res=await fetch(origin+path);assert.equal(res.status,200);
+    const html=await res.text();
+    assert.equal(html.includes('<html lang="uk" data-local="true">'),local);
+    assert.ok(html.includes('Universal Studio 0.17'));
+  }
+  await call('projects','GET','',undefined,401);
+  await call('projects','POST','us05='+'a'.repeat(64),{project},401);
+  await call('register','POST','',a,403,'http://127.0.0.1:1');
+  await call('register','POST','','{',400);
+  await call('register','POST','',{...a,email:'bad'},400);
+  await call('register','POST','',{...a,password:'tiny'},400);
+  await call('register','POST','',{...a,name:'x'.repeat(5000)},413);
+  const reg = await call('register','POST','',a);
+  assert.match(reg.flags,/HttpOnly; SameSite=Strict/);
+  await call('register','POST','',{...a,email:'a@STUDIO.invalid'},409);
+  await call('logout','POST',reg.cookie,{});
+  await call('me','GET',reg.cookie,undefined,401);
+  await call('login','POST','',{...a,password:a.password+'x'},401);
+  const A = (await call('login','POST','',a)).cookie;
+  const B = (await call('register','POST','',b)).cookie;
+  await call('vst','POST',A,{},403);
+  const db = new DatabaseSync(file,{readOnly:true});
+  const stored = db.prepare('select salt,hash from users').all();
+  assert.notEqual(stored[0].salt,stored[1].salt);
+  assert.equal(stored[0].hash.length,64);
+  assert.ok(!db.prepare('select hash from sessions').all().some(s=>A.includes(s.hash)));
+  db.close();
+  await call('projects','POST',A,{project:{...project,bpm:-3}},400);
+  const created = (await call('projects','POST',A,{project})).body;
+  assert.notEqual(created.id,project.id);
+  const path = 'projects/'+created.id;
+  assert.deepEqual((await call('projects','GET',B)).body,[]);
+  for (const m of ['GET','PUT','PATCH','DELETE'])
+    await call(path,m,B,m==='GET'?undefined:{...created,project},404);
+  await call('analysis','POST',B,created,404);
+  await call('analysis','POST',A,{id:created.id,version:99},409);
+  const saved = (await call(path,'PUT',A,{version:1,project:{...project,bpm:110}})).body;
+  await call(path,'PUT',A,{version:1,project},409);
+  const current = (await call(path,'PATCH',A,{version:saved.version,name:'Version 3'})).body;
+  assert.equal((await call('analysis','POST',A,current)).body.quota.remaining,1);
+  await stop();
+  // Recreate the v0.4 schema on this populated test file before restart.
+  const legacy = new DatabaseSync(file);
+  legacy.exec('DROP TABLE identities');
+  legacy.close();
+  await begin();
+  const migrated = new DatabaseSync(file,{readOnly:true});
+  assert.equal(migrated.prepare('SELECT count(*) AS n FROM identities').get().n,0);
+  migrated.close();
+  assert.equal((await call('me','GET',A)).body.quota.remaining,1);
+  await call('login','POST','',b);
+  const opened = (await call(path,'GET',A)).body.project;
+  assert.deepEqual(opened,{...project,bpm:110,name:'Version 3',id:created.id});
+  assert.equal((await call('projects','GET',A)).body.length,1);
+  const race = await Promise.all([1,2,3].map(async()=> {
+    const r = await fetch(origin+'/api/analysis',{method:'POST',headers:{cookie:A,origin,
+      'content-type':'application/json'},body:JSON.stringify(current)});
+    await r.json();
+    return r.status;
+  }));
+  assert.deepEqual(race.sort(),[200,429,429]);
+  assert.equal((await call('me','GET',B)).body.quota.remaining,2);
+  assert.equal((await call('me','GET',A)).body.quota.remaining,0);
+  now += 120000;
+  assert.equal((await call('analysis','POST',A,current)).body.quota.remaining,1);
+  const lib=(op,cookie,body={},status=200)=>call('library/'+op,'POST',cookie,body,status);
+  const grant={id:created.id,email:b.email};
+  await lib('invite',B,grant,404);
+  assert.equal((await lib('invite',A,grant)).body.length,1);
+  assert.ok((await call('projects','GET',B)).body[0].shared);
+  assert.equal((await call(path,'GET',B)).body.project.name,current.name);
+  await lib('members',B,grant,403);
+  await call(path,'DELETE',B,current,403);
+  const changed=await call(path,'PUT',B,{version:current.version,project:{...project,memo:'Live',tracks:project.tracks.map(t=>({...t,rack:[{id:'eq8',on:true,gains:[1,0,3,-2,0,2,1,-1],v:1}]}))}});
+  assert.equal((await lib('revision',A,grant)).body.version,changed.body.version);
+  await call(path,'PUT',A,{version:current.version,project},409);
+  await lib('revoke',A,grant);
+  await call(path,'GET',B,undefined,404);
+  await call(path,'DELETE',A,changed.body);
+  assert.equal((await lib('bin',A)).body.length,1);
+  await lib('restore',B,grant,404);
+  const restored=(await lib('restore',A,grant)).body;
+  assert.equal((await call('projects/'+restored.id,'GET',A)).body.project.memo,'Live');
+  const cloned=(await lib('copy',A,{id:restored.id,version:restored.version})).body;
+  assert.notEqual(cloned.id,restored.id);
+  for(const r of [restored,cloned])await call('projects/'+r.id,'DELETE',A,r);
+  await lib('purge',A,{id:cloned.id});
+  assert.equal((await lib('bin',A)).body.length,1);
+  console.log('PASS sharing, revoke, conflict, restore, independent duplicate, bin');
+
+  await call(path,'GET',A,undefined,404);
+  for (let i=0;i<64;i++) await call('projects','POST',A,{project});
+  await call('projects','POST',A,{project},413);
+  assert.equal((await call('projects','GET',B)).body.length,0);
+  for(let i=0;i<20;i++) await call('login','POST','',{},400);
+  await call('login','POST','',a,429);
+  console.log('PASS auth, isolation, validation, CRUD/restart, synthetic v0.4 migration, concurrency, UTC rollover, throttling');
+} finally {
+  if (app?.listening) await stop();
+  rmSync(dir,{recursive:true,force:true});
+}

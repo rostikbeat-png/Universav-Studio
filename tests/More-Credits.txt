@@ -1,0 +1,18 @@
+BDrumNewhit_v4_rr1_Sum · VSCO 2 CE · Sam Gossner, Simon Dalzell · нарізка Elan Hickler · CC0 1.0 · запис, обрізано, моно, MP3 · https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/BDrumNewhit_v4_rr1_Sum.wav
+susCymb1-hitstick_pp_rr1 · VSCO 2 CE · Sam Gossner, Simon Dalzell · нарізка Elan Hickler · CC0 1.0 · запис, обрізано, моно, MP3 · https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/susCymb1-hitstick_pp_rr1.wav
+susCymb1-hitstick_mp_rr2 · VSCO 2 CE · Sam Gossner, Simon Dalzell · нарізка Elan Hickler · CC0 1.0 · запис, обрізано, моно, MP3 · https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/susCymb1-hitstick_mp_rr2.wav
+snare_mf2 · VSCO 2 CE · Sam Gossner, Simon Dalzell · нарізка Elan Hickler · CC0 1.0 · запис, обрізано, моно, MP3 · https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/drums/snare/OldSnare/snare_mf2.wav
+snare2_fff_1 · VSCO 2 CE · Sam Gossner, Simon Dalzell · нарізка Elan Hickler · CC0 1.0 · запис, обрізано, моно, MP3 · https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/drums/snare/drum2/snare2_fff_1.wav
+Пульс · бас-гітара · Синтез · фізична модель струни
+Скло · чиста струна · Синтез · фізична модель струни
+Скрипка · смичок G4 · VSCO 2 CE · Sam Gossner, Simon Dalzell · CC0 1.0 · Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G4_f.wav
+Ансамбль · A4 · VSCO 2 CE · Sam Gossner, Simon Dalzell · CC0 1.0 · Strings/Violin Section/susVib/VlnEns_susVib_A3_v2.wav
+EthnicLargeMallet_hit_ff_1 · VSCO 2 CE · Sam Gossner, Simon Dalzell · нарізка Elan Hickler · CC0 1.0 · запис, обрізано, моно, MP3 · https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/drums/other/ethnic/giant/mallet/EthnicLargeMallet_hit_ff_1.wav
+ethnicLowOpen_hit_mp_1 · VSCO 2 CE · Sam Gossner, Simon Dalzell · нарізка Elan Hickler · CC0 1.0 · запис, обрізано, моно, MP3 · https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/drums/other/ethnic/congo/open/ethnicLowOpen_hit_mp_1.wav
+susCymb1-hit_fff_rr2 · VSCO 2 CE · Sam Gossner, Simon Dalzell · нарізка Elan Hickler · CC0 1.0 · запис, обрізано, моно, MP3 · https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/susCymb1-hit_fff_rr2.wav
+susCymb1-hitstick_mp_rr1 · VSCO 2 CE · Sam Gossner, Simon Dalzell · нарізка Elan Hickler · CC0 1.0 · запис, обрізано, моно, MP3 · https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/susCymb1-hitstick_mp_rr1.wav
+susCymb1-hit_fff_rr1 · VSCO 2 CE · Sam Gossner, Simon Dalzell · нарізка Elan Hickler · CC0 1.0 · запис, обрізано, моно, MP3 · https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/susCymb1-hit_fff_rr1.wav
+Квінта · підсилювач L · Синтез · квінта і октава з перевантаженням
+Квінта · підсилювач R · Синтез · квінта і октава з перевантаженням
+Висота · тремоло · Синтез · фізична модель струни
+Іній · флажолет · Синтез · фізична модель струни

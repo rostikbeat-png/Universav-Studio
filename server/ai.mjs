@@ -1,0 +1,253 @@
+import { randomUUID } from 'node:crypto';
+import {validMasterTone,validMasterMetrics,masterTargets} from '../src/mix-plan.mjs';
+import { check, text } from './projects.mjs';
+import { configuredProvider,openaiPolicy,verifiedOpenaiUser } from './provider.mjs';
+import { freePolicy,verifiedFreeUser } from './free-providers.mjs';
+import { safeBrief } from './brief.mjs';
+import { actionSnapshot, validateActions } from './action-protocol.mjs';
+import { mixModels, qwenModels, paidConsent, mixSnapshot, validateMix, validateBlueprint } from '../src/mix-plan.mjs';
+
+const uuid = v => typeof v === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v);
+const stale = 'Проєкт змінився. Підготуйте новий план.';
+const day = 86400000;
+
+export function assistant({db,clock,daily,env={},provider = configuredProvider(env),timeout = 30000}) {
+  const local = !!provider?.installed;
+  const paid = provider?.openaiModels;
+  const free = provider?.free===true;
+  const localTimeout=free&&/^[1-9]\d{3,5}$/.test(env.STUDIO_FREE_LOCAL_TIMEOUT_MS||'')?Math.max(timeout,Math.min(120000,Number(env.STUDIO_FREE_LOCAL_TIMEOUT_MS))):timeout;
+  const freeConfig=freePolicy(env);
+  const freeConfigured=free&&!!freeConfig&&JSON.stringify(provider.policy)===JSON.stringify(freeConfig);
+  const owner = typeof env.STUDIO_AI_OWNER_EMAIL==='string'?env.STUDIO_AI_OWNER_EMAIL.trim().normalize('NFKC').toLowerCase():undefined;
+  const policy = openaiPolicy(env);
+  const paidConfigured = !!paid && !!policy && JSON.stringify(paid)===JSON.stringify(policy.models);
+  const previews = new Map();
+  db.exec(`CREATE TABLE IF NOT EXISTS google_sessions(
+      hash TEXT PRIMARY KEY REFERENCES sessions(hash) ON DELETE CASCADE,email TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS mix_requests(
+      owner INTEGER, request TEXT, started INTEGER, state TEXT, PRIMARY KEY(owner,request));
+    CREATE UNIQUE INDEX IF NOT EXISTS single_mix ON mix_requests(owner) WHERE state='pending';
+    CREATE TABLE IF NOT EXISTS openai_daily_dispatch(period INTEGER PRIMARY KEY, attempts INTEGER NOT NULL CHECK(attempts>=0));
+    CREATE TABLE IF NOT EXISTS free_daily_dispatch(period INTEGER,provider TEXT CHECK(provider IN ('ollama','openrouter','groq','gemini')), attempts INTEGER NOT NULL CHECK(attempts>=0),PRIMARY KEY(period,provider));`);
+
+  function access(user) {
+    if(free || env.STUDIO_AI_PROVIDER==='free') {
+      if(!freeConfigured)return 'Free AI is disabled or not configured.';
+      if(!verifiedFreeUser(freeConfig,user))return 'Verified Google access is required.';
+      return '';
+    }
+    if(paid || env.STUDIO_AI_PROVIDER==='openai') {
+      if(!paidConfigured) return 'Платний GPT API не налаштовано або вимкнено.';
+      if(!verifiedOpenaiUser(policy,user)) return 'GPT доступний лише дозволеним підтвердженим обліковим записам Google.';
+      return '';
+    }
+    const verified = !!owner && user.google === owner && user.email === owner;
+    const reason = !owner ? 'ШІ вимкнено адміністратором.' :
+      !verified ? 'ШІ доступний лише власнику через Google.' :
+      !provider ? 'Сервіс ШІ не налаштовано або вимкнено.' : '';
+    return reason;
+  }
+  function dispatchStatus(now) {
+    const period=Math.floor(now/day);
+    const attempts=db.prepare('SELECT attempts FROM openai_daily_dispatch WHERE period=?').get(period)?.attempts??0;
+    return {sharedRemaining:Math.max(0,policy.limit-attempts),sharedLimit:policy.limit,sharedReset:(period+1)*day};
+  }
+  function freeDispatchStatus(now) {
+    const period=Math.floor(now/day),reset=(period+1)*day;
+    const rows=db.prepare('SELECT provider,attempts FROM free_daily_dispatch WHERE period=?').all(period);
+    const used=Object.fromEntries(rows.map(row=>[row.provider,row.attempts]));
+    const sharedRemaining=Math.max(0,freeConfig.limit-rows.reduce((sum,row)=>sum+row.attempts,0));
+    const per=Object.fromEntries(Object.entries(freeConfig.limits).map(([id,limit])=>[id,{limit,remaining:Math.max(0,limit-(used[id]??0)),reset}]));
+    return {sharedRemaining,sharedLimit:freeConfig.limit,sharedReset:reset,per};
+  }
+  async function status(user) {
+    const reason = access(user);
+    if (reason) return {reason,models:[],provider:null};
+    if(free) {
+      const current=await provider.engines(),{per,...shared}=freeDispatchStatus(clock());
+      const engines=current.map(e=>{
+        const quota=per[e.id],exhaustion=!shared.sharedRemaining?'Shared daily dispatch limit reached.':
+          !quota.remaining?'Daily provider dispatch limit reached.':'';
+        return {...e,...quota,available:e.available&&!exhaustion,models:exhaustion?[]:e.models,
+          reason:e.reason||exhaustion};
+      });
+      const modelInfo=engines.flatMap(e=>e.models);
+      return {provider:'free',access:freeConfig.mode,models:modelInfo.map(m=>m.id),modelInfo,engines,...shared,
+        reason:modelInfo.length?'':!shared.sharedRemaining?'Shared daily dispatch limit reached.':'No free AI engine is ready.'};
+    }
+    if (paid) {
+      const summary=dispatchStatus(clock()),exhausted=summary.sharedRemaining===0;
+      return {reason:exhausted?'Спільний денний ліміт GPT вичерпано.':'',models:exhausted?[]:paid,provider:'openai',
+        ...(policy.mode==='owner'?{}:{access:policy.mode,...summary})};
+    }
+    if (!local) return {reason:'',models:mixModels,provider:'compatible'};
+    try {
+      const models = await provider.installed();
+      return {provider:'ollama',models,reason:models.length?'':'Ollama: дозволені моделі не встановлено.'};
+    } catch {
+      return {provider:'ollama',models:[],reason:'Ollama: список моделей недоступний.'};
+    }
+  }
+
+  function transaction(fn) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = fn();
+      db.exec('COMMIT');
+      return result;
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+  }
+
+  function settle(id,request,started,success) {
+    const changed = db.prepare(`UPDATE mix_requests SET state=?
+      WHERE owner=? AND request=? AND state='pending'`).run(success?'done':'failed',id,request);
+    if (!success && changed.changes)
+      db.prepare('UPDATE users SET spent=spent-1 WHERE id=? AND period=? AND spent>0')
+        .run(id,Math.floor(started/day));
+    return changed.changes;
+  }
+
+  // Recover a reservation left by a terminated process, even at zero balance.
+  function recover(id,now) {
+    const pending = db.prepare(`SELECT request,started FROM mix_requests
+      WHERE owner=? AND state='pending' AND started<?`) .get(id,now-Math.max(60000,localTimeout+15000));
+    if (pending) return transaction(()=>settle(id,pending.request,pending.started,false));
+  }
+
+  function reserve(id,request,now,engine) {
+    const period = Math.floor(now/day);
+    recover(id,now);
+    transaction(()=>{
+      db.prepare("DELETE FROM mix_requests WHERE started<? AND state!='pending'").run(now-day);
+      const recent = db.prepare('SELECT count(*) n FROM mix_requests WHERE owner=? AND started>?').get(id,now-60000);
+      check(recent.n < 6,429,'До 6 запитів на хвилину');
+      if(free) {
+        check(freeConfigured&&Object.hasOwn(freeConfig.limits,engine),403,'Free AI is disabled or not configured.');
+        const quota=freeDispatchStatus(now);
+        check(quota.sharedRemaining>0,429,'Shared daily dispatch limit reached.');
+        check(quota.per[engine].remaining>0,429,'Daily provider dispatch limit reached.');
+        db.prepare('INSERT OR IGNORE INTO free_daily_dispatch(period,provider,attempts) VALUES(?,?,0)').run(period,engine);
+        check(db.prepare('UPDATE free_daily_dispatch SET attempts=attempts+1 WHERE period=? AND provider=? AND attempts<?')
+          .run(period,engine,freeConfig.limits[engine]).changes,429,'Daily provider dispatch limit reached.');
+      }
+      if(paid) {
+        // Count each successfully reserved dispatch up front in the SAME write
+        // transaction as the user credit. Never refund this shared budget on
+        // errors, timeouts, abandoned requests or invalid model output.
+        check(paidConfigured,403,'Платний GPT API вимкнено.');
+        db.prepare('INSERT OR IGNORE INTO openai_daily_dispatch(period,attempts) VALUES(?,0)').run(period);
+        const allocated=db.prepare('UPDATE openai_daily_dispatch SET attempts=attempts+1 WHERE period=? AND attempts<?')
+          .run(period,policy.limit).changes;
+        check(allocated,429,'Спільний денний ліміт GPT вичерпано.');
+      }
+      check(db.prepare("INSERT OR IGNORE INTO mix_requests VALUES(?,?,?,'pending')").run(id,request,now).changes,
+        409,'Повторний або паралельний запит');
+      check(db.prepare(`UPDATE users SET spent=CASE WHEN period=? THEN spent+1 ELSE 1 END,period=?
+        WHERE id=? AND ? > CASE WHEN period=? THEN spent ELSE 0 END`).run(period,period,id,daily,period).changes,
+        429,'Кредити на сьогодні вичерпано');
+    });
+  }
+
+  async function route(path,body,session,hash) {
+    const user = session();
+    check(user && !access(user),403,'ШІ недоступний для цього сеансу');
+    if(path==='/api/mastering'){
+      check((free||local)&&!paid&&Object.keys(body).length===5&&body.model===qwenModels[1]&&
+        uuid(body.request)&&body.consent===true&&Object.hasOwn(masterTargets,body.target)&&validMasterMetrics(body.metrics),400);
+      const models=await status(user);
+      check(models.models.includes(body.model)&&(!free||provider.known(body.model)?.provider==='ollama'),503,'Local Qwen 4B is unavailable.');
+      check(session()?.id===user.id,401);
+      const now=clock();reserve(user.id,body.request,now,free?'ollama':undefined);
+      const controller=new AbortController();let timer,success=false;
+      try{
+        const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error());},localTimeout);});
+        let plan;try{
+          const raw=await Promise.race([deadline,provider({model:body.model,prompt:'Target '+body.target+' '+masterTargets[body.target]+' LUFS',metadata:body.metrics,mastering:true,signal:controller.signal})]);
+          if(typeof raw!=='string'||Buffer.byteLength(raw)>4096)throw Error();
+          plan=JSON.parse(raw);if(!validMasterTone(plan))throw Error();
+        }catch{check(false,502,'Local mastering model failed. Credit returned.');}
+        check(session()?.id===user.id&&!access(session()),401);
+        success=!!transaction(()=>settle(user.id,body.request,now,true));
+        check(success,409);return {model:body.model,plan};
+      }finally{clearTimeout(timer);controller.abort();if(!success)transaction(()=>settle(user.id,body.request,now,false));}
+    }
+    const original = path.startsWith('/api/blueprint');
+    const actions = path.startsWith('/api/actions');
+    check(!actions || paid || local || free,403,'GPT API для команд не підключено');
+    check(!original || local || paid || free,403,'Цей сервіс не підтримує план аранжування');
+    const validate = actions ? validateActions : original ? validateBlueprint : validateMix;
+    let now = clock();
+    for (const [k,v] of previews) if (v.until <= now) previews.delete(k);
+    const read = () => {
+      const row = db.prepare('SELECT data,version FROM projects WHERE owner=? AND id=?').get(user.id,body.id);
+      check(row,404,'Проєкт недоступний');
+      check(row.version === body.version,409,stale);
+      return JSON.parse(row.data);
+    };
+    check(uuid(body.id) && Number.isSafeInteger(body.version));
+    if (path.endsWith('/approve')) {
+      check(Object.keys(body).length === 4 && uuid(body.token));
+      const preview = previews.get(body.token);
+      check(preview?.hash === hash && preview.owner===user.id && preview.original===original && preview.actions===actions && preview.id === body.id && preview.version === body.version &&
+        JSON.stringify(body.plan) === preview.json,409,stale);
+      validate(body.plan,read());
+      previews.delete(body.token);
+      return {plan:body.plan};
+    }
+    const choice=free?provider.known(body.model):null;
+    check(Object.keys(body).length === 6 && body.consent === (free?choice?.consent:paid?paidConsent:true) &&
+      (free?!!choice:(paid ?? (local?qwenModels:mixModels)).includes(body.model)) &&
+      uuid(body.request) && text(body.prompt,400) &&
+      !/[@:/\\]|\bwww\.|[\p{L}\d-]+\.[\p{L}]{2,}/iu.test(body.prompt),
+      400,'Потрібні модель, згода та короткий запит без посилань, адрес і файлів.');
+    check(safeBrief(actions ? body.prompt.replace(/\bcopy\b|скопіювати|скопіюй|копіювати/giu,'duplicate') : body.prompt,original),400,'Лише загальний опис без копіювання, назв та виконавців. Перевірте словник запиту.');
+    const project = read();
+    const context = original ? {original:true} : actions ? {actions:true,metadata:actionSnapshot(project)} : {metadata:mixSnapshot(project)};
+    check(original || actions || context.metadata.tracks.length,409,'Усі доріжки захищено');
+    if(free) {
+      check(choice.tasks.includes(actions?'actions':original?'blueprint':'mix'),400,'Selected free model does not support this task.');
+      check(await provider.available(body.model),503,'Selected free AI engine is unavailable.');
+      const current=session();check(current?.id===user.id,401);check(!access(current),403,'Verified Google access is required.');
+    }
+    if (local) {
+      check((await status(user)).models.includes(body.model),503,'Модель Ollama недоступна');
+      check(session()?.id===user.id,401);
+    }
+    now=clock();
+    reserve(user.id,body.request,now,choice?.provider);
+    const controller = new AbortController();
+    let timer,success = false;
+    try {
+      let plan;
+      try {
+        const deadline = new Promise((_,reject)=>{
+          timer = setTimeout(()=>{ controller.abort(); reject(Error()); },choice?.provider==='ollama'?localTimeout:timeout);
+        });
+        const raw = await Promise.race([deadline,provider({
+          model:body.model,prompt:body.prompt,...context,signal:controller.signal,
+        })]);
+        if (typeof raw !== 'string' || Buffer.byteLength(raw)>4096) throw Error();
+        plan = JSON.parse(raw);
+      } catch {
+        check(false,controller.signal.aborted?504:502,controller.signal.aborted?
+          'Час очікування минув. Кредит повернено.':'Сервіс не надав план. Кредит повернено.');
+      }
+      const current=session();
+      check(current?.id === user.id,401);
+      check(!access(current),403,'GPT недоступний для цього сеансу.');
+      const x = read();
+      try { validate(plan,x); }
+      catch { check(false,502,'Неприпустимі зміни. Кредит повернено.'); }
+      const token = randomUUID();
+      check(transaction(()=>settle(user.id,body.request,now,true)),409,stale);
+      success = true;
+      previews.set(token,{original,actions,hash,owner:user.id,id:body.id,version:body.version,json:JSON.stringify(plan),until:clock()+300000});
+      return {token,plan,model:body.model};
+    } finally {
+      clearTimeout(timer);
+      controller.abort();
+      if (!success) transaction(()=>settle(user.id,body.request,now,false));
+    }
+  }
+  return {status,route,recover};
+}
