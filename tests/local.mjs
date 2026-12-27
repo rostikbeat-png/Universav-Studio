@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { studio } from '../server/main.mjs';
+import { studio } from '../server/main.ts';
 import { project } from './project.mjs';
 
 const dir = mkdtempSync(resolve('tests/local-'));

@@ -23,9 +23,9 @@ npm test
 
 tsconfig.server.json задає NodeNext і noEmitOnError. Відносні імпорти .ts переписуються в .js, чинні .mjs зберігають розширення. Скрипт stage-server.mjs додає до .server-build/ локальний package.json з type=module, готовий dist/Studio.html і server/render_vst.py. Шлях до src/mix-plan.mjs зберігається. Зміни браузерного коду потребують npm run build перед збіркою сервера.
 
-## Запуск після перенесення brief.ts
+## Запуск сервера 0.18
 
-Локально npm start спочатку компілює сервер, потім запускає .server-build/server/main.mjs. Модуль data-root.mjs зберігає розташування локальної БД і .vst-env у корені проєкту. Явний STUDIO_DB_PATH має пріоритет. Запуск із вихідного дерева через node server/main.mjs залишається режимом розробки на Node 24 з підтримкою TypeScript.
+Локально npm start спочатку компілює сервер, потім запускає .server-build/server/main.js. Модуль data-root.mjs зберігає розташування локальної БД і .vst-env у корені проєкту. Явний STUDIO_DB_PATH має пріоритет. Запуск із вихідного дерева через node server/main.ts залишається режимом розробки на Node 24 з підтримкою TypeScript.
 
 Команда npm run test:server запускає серверні тести з .server-build із вимкненою підтримкою TypeScript у Node. Базова перевірка verify додатково тестує вихідні модулі.
 

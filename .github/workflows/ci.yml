@@ -25,8 +25,8 @@ jobs:
       - run: git diff --exit-code --quiet -- dist/Studio.html
       - run: python -B build.py
       - run: git diff --exit-code --quiet -- dist/Studio.html
-      - run: node --check server/main.mjs
-      - run: node --check server/ai.mjs
+      - run: node --check server/main.ts
+      - run: node --check server/ai.ts
       - run: npm run test:compiled
 
   tests:

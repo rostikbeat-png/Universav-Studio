@@ -35,7 +35,9 @@ The code runs in sloppy mode, because the `"use strict"` lines are not at the st
 
 ## Project format
 
-Version field `v: 2`. Times are in sixteenth notes: `s` start, `d` length, `n` MIDI pitch, `v` velocity 0 to 1. One bar is 16. A project has at least 6 tracks with fixed roles. Built-in sounds have ids like `v284`. User sounds start with `u` and are stored in `assets` as base64. The exact rules are in `validate()` in `server/projects.mjs`.
+Version field `v: 2`. Times are in sixteenth notes: `s` start, `d` length, `n` MIDI pitch, `v` velocity 0 to 1. One bar is 16. A project has at least 6 tracks with fixed roles. Built-in sounds have ids like `v284`. User sounds start with `u` and are stored in `assets` as base64. The exact rules are in `validate()` in `server/projects.ts`.
+
+The server entry point is `server/main.ts`. Run `npm start` to compile and start `.server-build/server/main.js`. Docker runs the compiled `server/main.js`.
 
 ## Storage
 
@@ -56,4 +58,4 @@ Offline data belongs to the page address. If the file moves or the address chang
 - It imports `src/mix-plan.mjs`, so it does not run without `src/`.
 - VST3 works only on Windows with files in `.vst-env`.
 - `STUDIO_HTTPS_ORIGIN` switches on public mode: secure cookies, no password registration, no free AI engines.
-- AI is off until it is configured. Every provider has its own conditions in `provider.mjs` and `free-providers.mjs`.
+- AI is off until it is configured. Every provider has its own conditions in `provider.ts` and `free-providers.ts`.

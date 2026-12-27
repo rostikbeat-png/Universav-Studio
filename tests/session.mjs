@@ -129,7 +129,7 @@ for (const scheme of [2,3]) {
   assert.deepEqual(reopened.tracks[3].notes,run('p.tracks[3].notes'));
 }
 console.log('PASS short MIDI import, two approved scheme changes and JSON reopen');
-const {normalizeJob}=await import('../server/vst.mjs');
+const {normalizeJob}=await import('../server/vst.ts');
 const job={kind:'instrument',notes:[[69,0,1,.65]],duration:2};
 assert.deepEqual(normalizeJob(job),job);
 assert.throws(()=>normalizeJob({...job,duration:145}));

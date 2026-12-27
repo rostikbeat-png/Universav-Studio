@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {randomUUID} from 'node:crypto';
-import {assistant} from '../server/ai.mjs';
-import { openai } from '../server/provider.mjs';
+import {assistant} from '../server/ai.ts';
+import { openai } from '../server/provider.ts';
 import {validateActions,actionSnapshot} from '../server/action-protocol.ts';
 import {paidConsent} from '../src/mix-plan.mjs';
 import {project} from './project.mjs';

@@ -17,5 +17,5 @@ $env:STUDIO_DB_PATH=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..\U
 $env:STUDIO_AI_OWNER_EMAIL='rostikbeat@gmail.com'
 . (Join-Path $PSScriptRoot 'Load-Free-Keys.ps1')
 if(Get-NetTCPConnection -LocalPort 8767 -State Listen -ErrorAction SilentlyContinue){throw 'Studio already running; close or stop the existing local server after saving.'}
-& node.exe server/main.mjs 8
+& npm.cmd start
 if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}

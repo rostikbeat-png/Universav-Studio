@@ -3,5 +3,5 @@
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath (Join-Path $PSScriptRoot '..')
 . (Join-Path $PSScriptRoot 'Load-Free-Keys.ps1')
-& node.exe server/main.mjs 8
+& npm.cmd start
 if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}

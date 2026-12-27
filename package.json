@@ -19,8 +19,8 @@
     "test:audio": "node --test --test-concurrency=1 tests/audio-tools.mjs tests/sound-browser.mjs",
     "test:full": "npm test && npm run test:browser && npm run test:audio",
     "prestart": "npm run build:server",
-    "start": "node .server-build/server/main.mjs 8",
-    "start:docker": "node server/main.mjs 8"
+    "start": "node .server-build/server/main.js 8",
+    "start:docker": "node server/main.js 8"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",

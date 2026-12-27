@@ -1,8 +1,16 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { DatabaseSync } from 'node:sqlite';
+import type { ProviderName } from './oidc.ts';
 import { randomBytes } from 'node:crypto';
 import { check, text } from './projects.ts';
-import { authorization, exchangeTokens, providers } from './oidc.mjs';
+import { authorization, exchangeTokens, providers } from './oidc.ts';
 
-export function trustedOrigin(value) {
+type Login = {
+  name: ProviderName; state: string; nonce: string; browser: string; verifier: string; until: number;
+};
+type SignIn = (owner: number | bigint, email: string | null) => void;
+
+export function trustedOrigin(value: string | undefined) {
   if (!value) return;
   const url = new URL(value);
   check(value === url.origin && url.protocol === 'https:' && !url.port &&
@@ -11,16 +19,16 @@ export function trustedOrigin(value) {
   return value;
 }
 
-export function normalizeEmail(raw) {
+export function normalizeEmail(raw: unknown) {
   const email = typeof raw === 'string' ? raw.trim().normalize('NFKC').toLowerCase() : '';
   check(text(email,254) && /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email));
   return email;
 }
 
-function identity(db,provider,{sub,email:raw}) {
+function identity(db: DatabaseSync,provider: ProviderName,{sub,email:raw}: {sub:string;email:string}) {
   const email = normalizeEmail(raw);
   const found = db.prepare('SELECT owner FROM identities WHERE provider=? AND sub=?').get(provider,sub);
-  if (found) return found.owner;
+  if (found) return found.owner as number;
   const added = db.prepare('INSERT OR IGNORE INTO users(email,name) VALUES(?,?)')
     .run(email,provider === 'google' ? 'Профіль Google' : 'Профіль Apple');
   if (!added.changes) return null;
@@ -28,9 +36,9 @@ function identity(db,provider,{sub,email:raw}) {
   return added.lastInsertRowid;
 }
 
-async function appleForm(req) {
+async function appleForm(req: IncomingMessage) {
   check(req.headers.origin === 'https://appleid.apple.com' &&
-    /^application\/x-www-form-urlencoded(?:;\s*charset=utf-8)?$/i.test(req.headers['content-type']),403);
+    /^application\/x-www-form-urlencoded(?:;\s*charset=utf-8)?$/i.test(req.headers['content-type'] ?? ''),403);
   let length = 0;
   const chunks = [];
   for await (const chunk of req) {
@@ -45,20 +53,20 @@ async function appleForm(req) {
 }
 
 const random = () => randomBytes(32).toString('base64url');
-export function oauth(db,env,origin,clock) {
+export function oauth(db: DatabaseSync,env: NodeJS.ProcessEnv,origin: string,clock: () => number) {
   const clients = providers(env,origin), exchange = exchangeTokens(clock);
-  const pending = new Map(), secure = origin.startsWith('https:');
-  let starts = [], busy = 0;
-  return async (req,res,session)=>{
-    const path = req.url;
+  const pending = new Map<string, Login>(), secure = origin.startsWith('https:');
+  let starts: number[] = [], busy = 0;
+  return async (req: IncomingMessage,res: ServerResponse,session: SignIn)=>{
+    const path = req.url ?? '';
     if (path === '/api/auth/providers' && req.method === 'GET')
       return {google:!!clients.google,apple:!!clients.apple};
     const match = /^\/api\/auth\/(google|apple)\/(start|callback)(\?.*)?$/.exec(path);
     check(match,404);
-    const [,name,action,query] = match, client = clients[name], apple = name === 'apple';
+    const [,provider,action,query] = match, name = provider as ProviderName, client = clients[name], apple = name === 'apple';
     check(client,404);
     const cookie = (secure?'__Host-':'')+'us05_'+name;
-    function bind(value,age) {
+    function bind(value: string,age: number) {
       res.appendHeader('Set-Cookie',`${cookie}=${value}; Path=${secure?'/':`/api/auth/${name}/callback`}; `+
         `HttpOnly; SameSite=${apple?'None':'Lax'}; Max-Age=${age}${secure?'; Secure':''}`);
     }
@@ -76,19 +84,19 @@ export function oauth(db,env,origin,clock) {
     }
     check(apple ? req.method === 'POST' && !query : req.method === 'GET' && query,403);
     const form = apple ? await appleForm(req) : new URLSearchParams(query);
-    const state = form.get('state'), tx = pending.get(state);
-    function finish(status) {
+    const state = form.get('state'), tx = state === null ? undefined : pending.get(state);
+    function finish(status: 'failed' | 'ok' | 'collision') {
       res.writeHead(303,{Location:'/#auth-'+status});
       res.end();
     }
     const cookies = (req.headers.cookie || '').split(/;\s*/).filter(c=>c.startsWith(cookie+'='));
-    if (!tx || tx.name !== name || tx.until <= clock() || cookies.length !== 1 ||
+    if (state === null || !tx || tx.name !== name || tx.until <= clock() || cookies.length !== 1 ||
         cookies[0] !== cookie+'='+tx.browser || form.getAll('state').length !== 1) return finish('failed');
     pending.delete(state);
     bind('',0);
     const code = form.get('code');
     if (form.has('error') || form.has('error_description') || form.getAll('code').length !== 1 ||
-        !text(code,4096) || busy >= 4) return finish('failed');
+        code === null || !text(code,4096) || busy >= 4) return finish('failed');
     busy++;
     try {
       const claims = await exchange(name,client,code,tx);

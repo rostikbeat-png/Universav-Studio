@@ -46,8 +46,8 @@ The owner can change a decision. Then change this table first.
 ## Phase 2. Server to TypeScript (skill `migrate-to-typescript`, part A)
 
 - [x] **2.1** Install `typescript` and `@types/node`, add `tsconfig.json`. Check: `typecheck` appears in `verify`.
-- [ ] **2.2** One file per step, in the order from the skill:
-  brief [x], action-protocol [x], projects [x], library [ ], vst [ ], oidc [ ], oauth [ ], free-providers [ ], provider [ ], sounds [ ], ai [ ], main [ ].
+- [x] **2.2** One file per step, in the order from the skill:
+  brief [x], action-protocol [x], projects [x], library [x], vst [x], oidc [x], oauth [x], free-providers [x], provider [x], sounds [x], ai [x], main [x].
 
 ## Phase 3. Pure browser logic to TypeScript (same skill, part B)
 

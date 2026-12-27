@@ -5,9 +5,9 @@ import {DatabaseSync} from 'node:sqlite';
 import {randomUUID,randomBytes,createHash} from 'node:crypto';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {resolve,sep} from 'node:path';
-import {studio} from '../server/main.mjs';
-import {freeEngine,configuredProvider} from '../server/provider.mjs';
-import {freePolicy,verifiedFreeUser,freeModelInfo,externalFreeConsent} from '../server/free-providers.mjs';
+import {studio} from '../server/main.ts';
+import {freeEngine,configuredProvider} from '../server/provider.ts';
+import {freePolicy,verifiedFreeUser,freeModelInfo,externalFreeConsent} from '../server/free-providers.ts';
 import {qwenModels} from '../src/mix-plan.mjs';
 import {owner,fixture,plan,blueprint} from './ai-fixture.mjs';
 import {project} from './project.mjs';
@@ -74,6 +74,7 @@ async function fakeSend(url,o) {
     body={model:native,usage:{cost:0,is_byok:false,cost_details:{upstream_inference_cost:0}},
       choices:[{finish_reason:'stop',message:{role:'assistant',content:JSON.stringify(payloadResult(schema))}}]};
     if(mode==='cost')body.usage.cost=.01;
+    if(mode==='null-response')body=null;
     if(mode==='absent-cost')delete body.usage;
     if(mode==='byok')body.usage.is_byok=true;
     if(mode==='paid-model')body.model='vendor/paid';
@@ -145,7 +146,7 @@ try {
   for(const id of ['openrouter/z-ai/glm-5.3:free','openrouter/nvidia/nemotron-3.5-super-vl:free'])assert.deepEqual(JSON.parse(await engine(input(id))),plan);
   assert.deepEqual(JSON.parse(await engine({...input(groq20),actions:true})),actionPlan);
   assert.deepEqual(JSON.parse(await engine({...input(gemini),prompt:'ambient 80 BPM D minor 24 bars',original:true})),blueprint);
-  for(const failure of ['cost','absent-cost','byok','paid-model']){
+  for(const failure of ['cost','null-response','absent-cost','byok','paid-model']){
     mode=failure;engine=freeEngine(config,fakeSend);
     await assert.rejects(engine(input(router)));
     assert.equal(await engine.available(router),false);

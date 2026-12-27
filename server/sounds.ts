@@ -5,6 +5,15 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { check } from './projects.ts';
 
+type Fields = Record<string,unknown>;
+type Source = keyof typeof catalogs;
+type PinnedEntry = NonNullable<ReturnType<typeof githubEntry>>;
+type LinkEntry = NonNullable<ReturnType<typeof openverseEntry>>;
+type Entry = PinnedEntry | LinkEntry;
+type CatalogState = {items?: PinnedEntry[]; promise?: Promise<PinnedEntry[]>; retryAfter?: number};
+type Results = {items: LinkEntry[]; page:number; pages:number; total:number; notice:string};
+type Token = {owner:number; entry:Entry; expires:number};
+const record = (value: unknown): value is Fields => !!value && typeof value==='object' && !Array.isArray(value);
 const CC0 = 'https://creativecommons.org/publicdomain/zero/1.0/';
 const PAGE = 24, OV_PAGE = 20, MAX_AUDIO = 12 * 1024 * 1024, MAX_SECONDS = 30;
 const MINUTE = 60000, DAY = 1440*MINUTE, TTL = 15*MINUTE;
@@ -12,11 +21,11 @@ const catalogs = Object.freeze({
   vcsl: {repo:'sgossner/VCSL', commit:'c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e'},
   stargate: {repo:'stargatedaw/stargate-sample-pack', commit:'dbfd6ec52d4ed53b60bdbea5fc6adf295127c027'}
 });
-const treeUrl = c => 'https://api.github.com/repos/'+c.repo+'/git/trees/'+c.commit+'?recursive=1';
-const encPath = p => p.split('/').map(encodeURIComponent).join('/');
-const clean = s => typeof s === 'string' && s.length > 0 && s.length <= 240 &&
+const treeUrl = (c: typeof catalogs[Source]) => 'https://api.github.com/repos/'+c.repo+'/git/trees/'+c.commit+'?recursive=1';
+const encPath = (p: string) => p.split('/').map(encodeURIComponent).join('/');
+const clean = (s: unknown): s is string => typeof s === 'string' && s.length > 0 && s.length <= 240 &&
   !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069<>]/u.test(s);
-const safePath = p => typeof p === 'string' && p.length <= 400 && p.split('/').every(
+const safePath = (p: unknown): p is string => typeof p === 'string' && p.length <= 400 && p.split('/').every(
   s=>s.length>0 && s!=='.' && s!=='..' && /^[A-Za-z0-9 #(),.'!_+-]+$/.test(s));
 const isPassage = /(?:^|[\s_./-])(?:loops?|demo[s]?|songs?|music|rhythms?|beats?|riffs?|vocals?|voices?|speeches|speech|melod(?:y|ies)|chords?|phrases?|scales?|arpeggios?|licks?|themes?|sequences?|glissandos?|gliss|bpm)(?=$|[\s_./-]|\d)/i;
 // VCSL folder families reviewed at the fixed upstream commit. Only individual notes
@@ -44,14 +53,14 @@ const percussion = new Set([
   'Snare Drum, Modern 3','Snare Drum, Rope Tension','Timpani 1','Timpani 2','Tom 1','Tom 2'
 ]);
 const families = new Set(['Aerophones','Chordophones','Electrophones','Idiophones','Membranophones']);
-const rootNote = s => {
+const rootNote = (s: string) => {
   const matches = [...s.matchAll(/(?:^|[-_ ()])([A-G])([#b]?)(-?[0-8])(?=$|[-_ .()])/g)];
   if (matches.length!==1) return null;
   const [,letter,acc,oct] = matches[0], note = (Number(oct)+1)*12+
-    ({C:0,D:2,E:4,F:5,G:7,A:9,B:11}[letter])+(acc==='#'?1:acc==='b'?-1:0);
+    ({C:0,D:2,E:4,F:5,G:7,A:9,B:11}[letter]!)+(acc==='#'?1:acc==='b'?-1:0);
   return note>=0 && note<=127 ? note : null;
 };
-const aliases = [
+const aliases: [RegExp,string][] = [
   [/piano|harpsichord|clavisynth/i,'keys piano клавіші піаніно фортепіано'],
   [/recorder|ocarina|saxophone|saxello|harmonica|organ|didgeridoo|whistle/i,'wind woodwind духові флейта'],
   [/sax/i,'saxophone саксофон'], [/harp|psaltery|strumstick|dan tranh/i,'strings plucked струни арфа'],
@@ -63,13 +72,14 @@ const aliases = [
   [/found-sounds|snippet/i,'foley fx sound effect ефект'],
   [/electrophones|fugue-state-audio|stargate\/(?:hats|kicks)/i,'electronic synth електронні']
 ];
-const displayName = p => p.split('/').at(-1).replace(/\.wav$/i,'');
-const normalize = s => s.toLowerCase().normalize('NFKC').replace(/[-_.,()]+/g,' ').replace(/\s+/g,' ').trim();
-const searchTerms = s => normalize(s).split(' ').filter(Boolean);
-function githubEntry(source, entry) {
+const displayName = (p: string) => p.split('/').at(-1)!.replace(/\.wav$/i,'');
+const normalize = (s: string) => s.toLowerCase().normalize('NFKC').replace(/[-_.,()]+/g,' ').replace(/\s+/g,' ').trim();
+const searchTerms = (s: string) => normalize(s).split(' ').filter(Boolean);
+function githubEntry(source: Source, entry: unknown) {
+  if(!record(entry))return null;
   const {path,size,sha} = entry;
   if (entry.type!=='blob' || entry.mode!=='100644' || !safePath(path) || !/\.wav$/i.test(path) ||
-      !Number.isSafeInteger(size) || size<44 || size>MAX_AUDIO || !/^[0-9a-f]{40}$/.test(sha) || isPassage.test(path)) return null;
+      typeof size!=='number' || typeof sha!=='string' || !Number.isSafeInteger(size) || size<44 || size>MAX_AUDIO || !/^[0-9a-f]{40}$/.test(sha) || isPassage.test(path)) return null;
   const parts=path.split('/'), leaf=displayName(path), c=catalogs[source];
   let label, category, creator, n=null;
   if (source==='vcsl') {
@@ -109,12 +119,12 @@ function githubEntry(source, entry) {
 }
 const musicMeta = /(?:^|[\s_./-])(?:music(?:al)?|songs?|loops?|beats?|riffs?|melod(?:y|ies)|chords?|soundtracks?|tracks?|radio|concerts?|artists?|albums?|vocals?|voices?|speech|podcasts?|audiobooks?|remix(?:es)?|samples?[- ]pack)(?:$|[\s_./-]|\d)/i;
 const soundMeta = /(?:^|[\s_./-])(?:foley|sfx|sound[- ]effect|door|creak|click|clap|footsteps?|rain|thunder|wind|water|waves?|ocean|bird|birds|animal|dog|cat|nature|ambience|ambient|field[- ]recording|noise|impact|slam|crack|pop|beep|bell|whistle|whoosh|swoosh|bump|drip|rustle|swish|scrape|clink|glass|tap|knock|rattle|thud)(?:$|[\s_./-]|\d)/i;
-function openverseEntry(r) {
-  if (!r || r.source!=='freesound' || r.provider!=='freesound' || r.category!=='sound_effect' ||
+function openverseEntry(r: unknown) {
+  if (!record(r) || typeof r.id!=='string' || typeof r.foreign_landing_url!=='string' || r.source!=='freesound' || r.provider!=='freesound' || r.category!=='sound_effect' ||
       r.license!=='cc0' || r.license_version!=='1.0' || r.license_url!==CC0 || r.mature!==false ||
       !clean(r.title) || !clean(r.creator) || /^(unknown|anonymous)$/i.test(r.creator) ||
-      !Number.isInteger(r.duration) || r.duration<1 || r.duration>MAX_SECONDS*1000 ||
-      !Array.isArray(r.tags) || r.tags.length>100 || !r.tags.every(t=>clean(t?.name)) ||
+      typeof r.duration!=='number' || !Number.isInteger(r.duration) || r.duration<1 || r.duration>MAX_SECONDS*1000 ||
+      !Array.isArray(r.tags) || r.tags.length>100 || !r.tags.every((t: unknown): t is {name:string}=>record(t)&&clean(t.name)) ||
       (r.genres!=null && (!Array.isArray(r.genres)||r.genres.length)) ||
       r.audio_set!=null || (r.unstable__sensitivity!=null && r.unstable__sensitivity!==false) ||
       !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(r.id||'')) return null;
@@ -126,13 +136,13 @@ function openverseEntry(r) {
   if (!soundMeta.test(words) || musicMeta.test(words) || isPassage.test(words)) return null;
   return {key:r.id,data:{name:r.title,source:'openverse',creator:r.creator,license:'CC0',licenseUrl:CC0,
     sourceUrl:r.foreign_landing_url,category:'Sound effect',duration:r.duration/1000,n:null,
-    format:/^(wav|mp3|ogg|flac)$/.test(r.filetype||'')?r.filetype:null,
-    size:Number.isSafeInteger(r.filesize)&&r.filesize>0?r.filesize:null,available:false}};
+    format:typeof r.filetype==='string' && /^(wav|mp3|ogg|flac)$/.test(r.filetype||'')?r.filetype:null,
+    size:typeof r.filesize==='number' && Number.isSafeInteger(r.filesize)&&r.filesize>0?r.filesize:null,available:false}};
 }
 
 // Bounded response bodies. Redirects, mismatched response URLs, HTML, and
 // credential-bearing requests are rejected; only callers below construct URLs.
-async function retrieve(fetcher,url,{cap,accept,types,timeout=15000}) {
+async function retrieve(fetcher: typeof fetch,url: string,{cap,accept,types,timeout=15000}: {cap:number;accept:string;types:string[];timeout?:number}) {
   const signal=AbortSignal.timeout(timeout);
   try {
     const response=await fetcher(url,{redirect:'error',credentials:'omit',cache:'no-store',
@@ -158,21 +168,21 @@ async function retrieve(fetcher,url,{cap,accept,types,timeout=15000}) {
     } finally { reader.cancel().catch(()=>{}); reader.releaseLock(); }
     return Buffer.concat(chunks,size);
   } catch (e) {
-    if (Number.isInteger(e?.status)) throw e;
+    if (record(e) && Number.isInteger(e.status)) throw e;
     check(false,502,'Network sample provider unavailable');
   }
 }
-async function fetchJSON(fetcher,url,cap) {
+async function fetchJSON(fetcher: typeof fetch,url: string,cap: number) {
   const bytes=await retrieve(fetcher,url,{cap,accept:'application/json',types:['application/json','application/vnd.github+json']});
-  let x;
+  let x: unknown;
   try { x=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)); }
   catch { check(false,502,'Invalid sample provider metadata'); }
-  check(x && typeof x==='object' && !Array.isArray(x),502,'Invalid sample provider metadata');
+  check(record(x),502,'Invalid sample provider metadata');
   return x;
 }
 // Verify RIFF/WAVE structure and duration, not merely file extension or MIME.
 // Supports normal PCM, float PCM and WAVE_FORMAT_EXTENSIBLE.
-function validWav(b) {
+function validWav(b: Buffer) {
   if (b.length<44 || b.toString('ascii',0,4)!=='RIFF' || b.toString('ascii',8,12)!=='WAVE' ||
       b.readUInt32LE(4)+8!==b.length) return false;
   let fmt, data, p=12, chunks=0;
@@ -200,30 +210,31 @@ function validWav(b) {
   return p===b.length && !!fmt && !!data && data%fmt.align===0 && data/fmt.byteRate<=MAX_SECONDS;
 }
 export function soundLibrary({fetcher=globalThis.fetch,clock=Date.now}={}) {
-  const pinned=new Map(), queries=new Map(), tokens=new Map(), userLimits=new Map();
-  let active=0, globalCalls=[], openverseCalls=[], openversePause=0;
-  async function remote(fn) {
+  const pinned=new Map<Source,CatalogState>(), queries=new Map<string,{result:Results;expires:number}>(),
+    tokens=new Map<string,Token>(), userLimits=new Map<string,number[]>();
+  let active=0, globalCalls: number[]=[], openverseCalls: number[]=[], openversePause=0;
+  async function remote<T>(fn: () => Promise<T>) {
     check(active<4,429,'Too many concurrent sample requests');
     active++;
     try { return await fn(); } finally { active--; }
   }
-  function limit(owner, kind) {
+  function limit(owner: number, kind: 'search' | 'audio') {
     const now=clock(), key=String(owner)+':'+kind;
-    for (const [k,v] of userLimits) if (v.at(-1)<=now-MINUTE) userLimits.delete(k);
+    for (const [k,v] of userLimits) if (v.at(-1)!<=now-MINUTE) userLimits.delete(k);
     let list=(userLimits.get(key)||[]).filter(t=>t>now-MINUTE);
     globalCalls=globalCalls.filter(t=>t>now-MINUTE);
     check(list.length<(kind==='audio'?16:24) && globalCalls.length<80 && (userLimits.has(key)||userLimits.size<2000),429,'Too many sample requests');
     list.push(now); globalCalls.push(now); userLimits.set(key,list);
   }
-  function publicItem(owner, entry) {
+  function publicItem(owner: number, entry: Entry) {
     const now=clock();
     for (const [id,t] of tokens) if (t.expires<=now) tokens.delete(id);
-    while(tokens.size>=3000) tokens.delete(tokens.keys().next().value);
+    while(tokens.size>=3000) tokens.delete(tokens.keys().next().value!);
     const id=randomBytes(24).toString('base64url');
     tokens.set(id,{owner,entry,expires:now+TTL});
     return {id,...entry.data};
   }
-  async function loadPinned(source) {
+  async function loadPinned(source: Source) {
     let state=pinned.get(source);
     if (state?.items) return state.items;
     if (state?.promise) return state.promise;
@@ -232,7 +243,7 @@ export function soundLibrary({fetcher=globalThis.fetch,clock=Date.now}={}) {
     const promise=remote(async ()=>{
       const tree=await fetchJSON(fetcher,treeUrl(c),4*1024*1024);
       check(tree.sha===c.commit && tree.truncated===false && Array.isArray(tree.tree) && tree.tree.length<=25000,502,'Unexpected pinned sample catalog');
-      const items=tree.tree.map(x=>githubEntry(source,x)).filter(Boolean);
+      const items=tree.tree.map(x=>githubEntry(source,x)).filter(x=>x!==null);
       check(items.length>0,502,'Empty verified sample catalog');
       items.sort((a,b)=>a.key.localeCompare(b.key,'en'));
       pinned.set(source,{items});
@@ -242,7 +253,7 @@ export function soundLibrary({fetcher=globalThis.fetch,clock=Date.now}={}) {
     try { return await promise; }
     catch (e) { pinned.set(source,{retryAfter:clock()+MINUTE}); throw e; }
   }
-  async function findOpenverse(q,page) {
+  async function findOpenverse(q: string,page: number) {
     let now=clock(), key=q+'\0'+page;
     for (const [k,v] of queries) if(v.expires<=now) queries.delete(k);
     const cached=queries.get(key);
@@ -257,26 +268,27 @@ export function soundLibrary({fetcher=globalThis.fetch,clock=Date.now}={}) {
     let result;
     try {
       const data=await remote(()=>fetchJSON(fetcher,url.href,512*1024));
-      check(Array.isArray(data.results)&&data.results.length<=OV_PAGE && Number.isSafeInteger(data.page_count)&&
+      check(Array.isArray(data.results)&&data.results.length<=OV_PAGE && typeof data.page_count==='number' && typeof data.result_count==='number' && Number.isSafeInteger(data.page_count)&&
         data.page_count>=0 && Number.isSafeInteger(data.result_count)&&data.result_count>=0 &&
         data.page===page,502,'Invalid Openverse results');
-      const items=data.results.map(openverseEntry).filter(Boolean);
+      const items=data.results.map(openverseEntry).filter(x=>x!==null);
       result={items,page,pages:Math.min(data.page_count,5),total:data.result_count,
         notice:'Uses Openverse; not endorsed or certified by Openverse. Only short CC0 sound-effect results with verified metadata are shown. The provider count is before extra safety filtering. Verify license on the source; preview/import is unavailable for Openverse.'};
     } catch (e) {
-      if(e.status===503) openversePause=clock()+15*MINUTE;
+      if(record(e) && e.status===503) openversePause=clock()+15*MINUTE;
       throw e;
     }
-    if(queries.size>=100) queries.delete(queries.keys().next().value);
+    if(queries.size>=100) queries.delete(queries.keys().next().value!);
     queries.set(key,{result,expires:clock()+3*MINUTE});
     return result;
   }
   return {
-    async search(owner, body) {
+    async search(owner: number, body: unknown) {
+      check(record(body),400,'Invalid online sound search');
       const {q,source,page}=body;
       check(Object.keys(body).length===3 && typeof q==='string' && q.length<=80 &&
-        /^[\p{L}\p{N}\p{Zs}#.,_()'-]*$/u.test(q) && ['vcsl','stargate','openverse'].includes(source) &&
-        Number.isSafeInteger(page) && page>=1 && page<=(source==='openverse'?5:200),400,'Invalid online sound search');
+        /^[\p{L}\p{N}\p{Zs}#.,_()'-]*$/u.test(q) && (source==='vcsl'||source==='stargate'||source==='openverse') &&
+        typeof page==='number' && Number.isSafeInteger(page) && page>=1 && page<=(source==='openverse'?5:200),400,'Invalid online sound search');
       const query=q.trim();
       check(source!=='openverse'||query.length>0,400,'Enter a sound-effect search term');
       limit(owner,'search');
@@ -290,14 +302,15 @@ export function soundLibrary({fetcher=globalThis.fetch,clock=Date.now}={}) {
       return {items:matches.slice((page-1)*PAGE,page*PAGE).map(x=>publicItem(owner,x)),
         page,pages:Math.ceil(matches.length/PAGE),total:matches.length};
     },
-    async audio(owner,body) {
+    async audio(owner: number,body: unknown) {
+      check(record(body),400,'Invalid sample ID');
       const {id}=body;
       check(Object.keys(body).length===1 && typeof id==='string' && /^[A-Za-z0-9_-]{32}$/.test(id),400,'Invalid sample ID');
       limit(owner,'audio');
       const token=tokens.get(id);
       check(token && token.owner===owner && token.expires>clock(),404,'Sample ID expired or unavailable. Search again.');
       const entry=token.entry;
-      check(entry.data.available && entry.url,409,'Source-link only; preview or import unavailable');
+      check('url' in entry && entry.data.available && entry.url,409,'Source-link only; preview or import unavailable');
       const bytes=await remote(()=>retrieve(fetcher,entry.url,{cap:Math.min(entry.data.size,MAX_AUDIO),accept:'audio/wav,application/octet-stream',
         types:['audio/wav','audio/x-wav','audio/wave','audio/vnd.wave','application/octet-stream']}));
       check(bytes.length===entry.data.size && validWav(bytes),502,'Unsafe or unsupported WAV sample');

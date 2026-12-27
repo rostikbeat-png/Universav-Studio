@@ -1,7 +1,7 @@
 import {createServer} from 'node:http';
 import {once} from 'node:events';
 import assert from 'node:assert/strict';
-import {compatible} from '../server/provider.mjs';
+import {compatible} from '../server/provider.ts';
 import {model,plan} from './ai-fixture.mjs';
 
 let target = model, size = 0, received;
