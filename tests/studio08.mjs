@@ -76,12 +76,17 @@ export async function checkDesk(E,send,wait,size) {
   assert.equal(await E('current().regions.length'),3);
   assert.ok(await E(`fromJSON(JSON.parse(projectFile(p))).then(x=>x.tracks[3].regions.length===3)`));
   await E(`$('soundSearch').value='piano';$('soundSearch').dispatchEvent(new Event('input'))`);
+  assert.ok(await E(`(()=>{
+    const item=document.querySelector('.soundItem'), dataTransfer=new DataTransfer();
+    item.dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer}));
+    return soundFilter==='piano' && dataTransfer.getData('application/x-studio-sound')===item.dataset.id;
+  })()`));
   await click('.soundItem button:nth-child(3)');
   assert.equal(await E("current().inst"),"sample");
   await E(`newTrack("audio","Input")`);
   await click('.soundItem button:last-child');
   await wait(`current().notes.length===1 && $('clips')`);
-  await E(`newTrack('synth','MIDI');navTo('projects');document.querySelector('button[onclick="blank()"]').click()`);
+  await E(`newTrack('synth','MIDI');navTo('projects');document.querySelector('#newLocal').click()`);
   assert.ok(await E(blank));
   await E(`soundFilter='';commit('Synthetic fixture',()=>{
     p.name='Signal test';
@@ -169,6 +174,32 @@ export async function checkOffline(E,send,wait,size) {
   await E(`document.querySelector('.sessionOpen').click()`);
   await wait(`$('play') && $('save').textContent==='Saved'`);
   assert.equal(await E('document.title'),'Universal Studio 0.18 · Offline');
+  assert.ok(await E(`(()=>{
+    const saved=shelfRows;
+    const host=document.createElement('div');
+    try {
+      host.innerHTML=shelf([{id:'fixture',name:'<test>',tracks:1,bars:1,bpm:120,updated:0,
+        shared:true,preview:{key:0,mode:'minor',lanes:[[0,'110011']]}}]);
+      document.body.append(host);
+      return host.querySelector('.sessionOpen b').innerHTML==='↗ &lt;test&gt;' &&
+        host.querySelectorAll('.arrPreview svg rect').length===2 &&
+        host.querySelectorAll('.cardControls button').length===3;
+    } finally { host.remove(); shelfRows=saved; }
+  })()`));
+  assert.ok(await E(`(()=>{
+    const before=JSON.stringify(p);
+    commit('Earlier <test>',()=>p.name='Earlier fixture');
+    commit('Later',()=>p.name='Later fixture');
+    navTo('projects');
+    const panel=document.querySelector('studio-project-history details');
+    panel.open=true;
+    const rows=panel.querySelectorAll('.row .grow');
+    if(rows[0].textContent!=='Later' || rows[1].textContent!=='Earlier <test>' ||
+       !panel.querySelector('details > .pre').textContent.includes('Earlier <test>'))return false;
+    rows[1].nextElementSibling.click();
+    navTo('studio');
+    return JSON.stringify(p)===before;
+  })()`),'restore the requested history entry across reversed display order');
   await E(`commit("Test",()=>{p.name='User title';p.tracks[0].name='Студія <img>';p.lyrics[0]='Зберегти'});
     coProducer.setTask(true);$('mixPrompt').value='Приспів <img>';$('mixPrompt').dispatchEvent(new Event('input'));$('language').click();$('language').click()`);
   assert.ok(await E(`document.querySelector('.projectTitle').textContent==='User title' &&
@@ -185,7 +216,7 @@ export async function checkProjectHome(E,send,wait){
   assert.equal(before.rows.length,1);
   // Real home is a different screen, not an old editor under a project list.
   await E(`document.querySelector('[data-nav="projects"]').click()`);
-  assert.ok(await E(`tab==='projects' && editorSession && $('newLocal') && !$('play') && !$('mixModel') && !$('arr') && document.querySelector('.homeReturn')`));
+  assert.ok(await E(`tab==='projects' && editorSession && $('newLocal') && !$('play') && !$('mixModel') && !$('arr') && !!document.querySelector('.homeReturn')`));
   const {data}=await send('Page.captureScreenshot',{format:'png'});
   mkdirSync('evidence',{recursive:true});
   writeFileSync('evidence/project-home-hosted.png',Buffer.from(data,'base64'));
@@ -200,7 +231,22 @@ export async function checkProjectHome(E,send,wait){
   assert.equal(current.rows.length,2);
   assert.equal(current.old.project.bpm,127);
   // Both projects are present on dashboard, and selecting old restores actual data.
-  await E(`navTo('projects');localDesk.open('${before.id}')`);
+  await E("navTo('projects')");
+  await wait("document.querySelectorAll('.sessionRow').length===2");
+  assert.ok(await E(`(()=>{
+    const sort=document.querySelector('.shelfFilter select');
+    sort.value='bpm';
+    sort.dispatchEvent(new Event('change',{bubbles:true}));
+    const toggle=document.querySelector('.shelfFilter button');
+    toggle.click();
+    if(!$('shelf').classList.contains('list'))return false;
+    toggle.click();
+    const first=Array.from(document.querySelectorAll('.sessionRow')).find(el=>el.style.order==='1');
+    if(!first || shelfRows[+first.dataset.index].id!=='${before.id}')return false;
+    first.querySelector('.sessionOpen').click();
+    return true;
+  })()`));
+  await wait("tab==='studio' && p.bpm===127");
   assert.equal(await E('p.bpm'),127);
   await E(`commit('restore fixture',()=>p.bpm=JSON.parse(${JSON.stringify(before.x)}).bpm);localDesk.flush()`);
   // Delete only the newly created disposable fixture to preserve original test sequence.

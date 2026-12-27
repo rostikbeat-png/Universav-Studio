@@ -176,10 +176,21 @@ try {
   assert.deepEqual(await E(`[p.name,p.bpm,p.tracks.length,JSON.parse(projectFile(p)).assets.length]`),['Impulse session',117,8,1]);
   assert.ok(await E(`decode(p.tracks.at(-1).notes[0].src).then(b=>b.duration>.09)`));
   assert.ok(await E(`(async()=>{
-    const original=download, before=copy(p.sections);
+    const original=download, before=copy(p.sections), previousNotes=p.tracks[3].notes;
     try {
       p.sections=[{id:'v',start:0,bars:1}];
+      p.tracks[3].notes=[{n:64,s:0,d:1,v:.5}];
       exportsPanel();
+      const panel=document.querySelector('studio-export-dialog');
+      if(!panel || $('wavBits').value!=='24')return false;
+      const downloads=[];
+      download=(name,data)=>downloads.push({name,data});
+      const buttons=panel.querySelectorAll('.row:first-child > button');
+      buttons[2].click();
+      buttons[3].click();
+      if(downloads[0].name!==p.name+'.mid'||!readMidi(downloads[0].data).out.some(t=>t.notes.some(n=>n.n===64))||
+         downloads[1].data!==projectFile(p))return false;
+      p.tracks[3].notes=previousNotes;
       $('wavBits').value='16';
       const files=[];
       download=(name,data)=>files.push(data);
@@ -197,7 +208,7 @@ try {
         new Int16Array(files[0],44).some(v=>v!==0) &&
         Object.keys(archive).some(n=>n.endsWith('.wav')&&archive[n].length>44) &&
         !!archive['Credits.txt'];
-    } finally {download=original;p.sections=before;$('modal').close()}
+    } finally {download=original;p.tracks[3].notes=previousNotes;p.sections=before;$('modal').close()}
   })()`));
   await E(`$('masterBtn').click()`);
   assert.ok(await E(`document.querySelectorAll('.channel').length>=8`));

@@ -2,7 +2,17 @@ import { useSyncExternalStore } from 'react';
 
 import type { Project } from '../src/core/project.d.ts';
 
+interface ReferenceAnalysis {
+  name: string;
+  bpm: number;
+  key: Project['key'];
+  mode: Project['mode'];
+  chords: string[];
+  sections: { bar: number; level: string }[];
+}
+
 export interface Snapshot {
+  analysisResult: ReferenceAnalysis | null;
   project: Project | null | undefined;
   rev: number;
   sel: number;
@@ -10,6 +20,7 @@ export interface Snapshot {
   tab: string;
   language: 'uk' | 'en';
   hosted: boolean;
+  colors: readonly string[];
 }
 export interface StudioBridge {
   subscribe(fn: () => void): () => void;
@@ -17,7 +28,96 @@ export interface StudioBridge {
   notify(): void;
   commit(label: string, fn: (project: Project) => void, keep?: boolean): void;
   tr(key: string): string;
-  actions: Record<string, never>;
+  actions: {
+    projectHistory(): { name: string; log: string; labels: string[] };
+    saveProject(): void;
+    snapshot(): void;
+    duplicate(): void;
+    restoreHistory(index: number): void;
+    projectCards(): {
+      compact: boolean;
+      rows: {
+        id: string; name: string; tracks: number; lanes: [number, string][];
+        current: boolean; shared: boolean; unsaved: boolean;
+        key: string; bpm: number; duration: string; updated: string;
+      }[];
+    };
+    newProject(): void;
+    projectAction(index: number, action: 'open' | 'preview' | 'copy' | 'json' | 'rename' | 'trash'): void;
+    homeFilters(): { search: string; sort: string };
+    searchProjects(value: string): void;
+    sortProjects(value: string): void;
+    switchProjectView(): void;
+    refreshProjects(): void;
+    hasEditor(): boolean;
+    returnToEditor(): void;
+    openStems(): void;
+    stopPreview(): void;
+    showBin(): void;
+    importFiles(): void;
+    openLibrary(): void;
+    toggleBrowser(): void;
+    browserSounds(): {
+      soundFilter: string; soundGroup: string; page: number; pages: number; total: number;
+      synths: { key: string; name: string }[];
+      items: { id: string; name: string; meta: string }[];
+    };
+    browseSounds(page: number, field?: 'search' | 'group', value?: string): void;
+    useInstrument(key: string): void;
+    insertSound(id: string, keys: boolean): void;
+    soundMode(): 'local' | 'online';
+    setSoundMode(mode: 'local' | 'online'): void;
+    onlineView(): {
+      source: 'vcsl' | 'stargate' | 'openverse'; draft: string; q: string;
+      page: number; pages: number; total: number | null; importing: boolean;
+      busy: boolean; done: boolean; error: string; notice: string;
+      items: {
+        id: string; name: string; source: string; creator: string; details: string;
+        sourceUrl: string; licenseUrl: string; license: string;
+        available: boolean; active: boolean; loading: boolean;
+      }[];
+    };
+    selectSource(source: string): void;
+    onlineDraft(value: string): void;
+    quickSearch(query: string): void;
+    searchOnline(page?: number): void;
+    previewOnline(index: number): void;
+    importOnline(index: number, keys: boolean): void;
+    soundResults(): {
+      page: number; pages: number; total: number;
+      items: { id: string; name: string; category: string; note: string; tempo: string; color: string; favorite: boolean }[];
+    };
+    soundPage(index: number): void;
+    hearSound(id: string): void;
+    favorite(id: string): void;
+    place(id: string): void;
+    assign(id: string): void;
+    info(id: string): void;
+    soundFilters(): {
+      query: string; cat: string; filterKey: string; filterTempo: string;
+      favOnly: boolean; loopMood: number | ''; categories: string[]; keys: string[];
+    };
+    filterSounds(field: 'cat' | 'query' | 'filterKey' | 'filterTempo', value: string): void;
+    toggleFavorites(): void;
+    selectMood(index?: number): void;
+    soundTarget(index: number): void;
+    stopSound(): void;
+    analyzeFile(input: HTMLInputElement): Promise<void>;
+    tonality(result: ReferenceAnalysis): string;
+    applyReference(result: ReferenceAnalysis): void;
+    adjust(index: number, field: 'vol' | 'pan', value: number): void;
+    flip(index: number, field: 'mute' | 'solo' | 'lock'): void;
+    decibels(value: number): string;
+    mastering(): void;
+    effects(index: number): void;
+    mountIcon(element: HTMLElement, name: 'open' | 'lock' | 'mix' | 'heart' | 'left' | 'right' | 'play' | 'stop' | 'keys' | 'plus' | 'lib' | 'close' | 'drum' | 'studio' | 'upload' | 'layers' | 'trash' | 'loop' | 'copy' | 'export' | 'pen', size?: number): void;
+    renderFile(index: number, test?: boolean): Promise<void>;
+    stems(): Promise<void>;
+    midi(index?: number): void;
+    projectFile(): void;
+    credits(): string;
+    saveCredits(): void;
+  };
 }
 declare global { interface Window { studioBridge: StudioBridge } }
 

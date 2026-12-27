@@ -62,11 +62,11 @@ Small and independent pieces first.
 
 - [x] **4.0** Setup, no visible change
 - [x] **4.1** Help dialog: `helpPanel` in `desktop.js`
-- [ ] **4.2** Export dialog: `exportsPanel` in `panels.js`
-- [ ] **4.3** Mixer: `mixing.js`
-- [ ] **4.4** Reference page: `referencePanel` in `analysis.js`
-- [ ] **4.5** Library and online sounds: `panels.js`, `online.js`, `desk.js`
-- [ ] **4.6** Project home page: `session.js`
+- [x] **4.2** Export dialog: `exportsPanel` in `panels.js`
+- [x] **4.3** Mixer: `mixing.js`
+- [x] **4.4** Reference page: `referencePanel` in `analysis.js`
+- [x] **4.5** Library and online sounds: `panels.js`, `online.js`, `desk.js`
+- [x] **4.6** Project home page: `session.js`
 - [ ] **4.7** Sign-in and account screens: `account.js`
 - [ ] **4.8** CoProducer panel: `coproducer.js` (largest file, split it into several steps)
 - [ ] **4.9** Header and transport

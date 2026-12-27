@@ -38,16 +38,6 @@ function showMaster(l, r) {
   }
 }
 function mixPanel() {
-  $("body").innerHTML = `<div class="masteringEntry">${btn(language==="en"?"AI Mastering":"ШІ мастеринг","mastering.open()","primary",'id="masteringBtn"')}${p.master.processing?.enabled?'<small>'+ (language==='en'?'Mastering · ON':'Мастеринг · УВІМК.') +'</small>':''}</div><div id="mix">${[...p.tracks, p.master]
-    .map((t, j) => {
-      const master = t === p.master,
-        i = master ? -1 : j,
-        name = esc(t.name || tr("Майстер"));
-      return `<div class="channel ${master ? "master" : ""}" style="--c:${colors[t.kind] || "#b9a1ff"}"><b>${name}</b>
- ${master ? `<small>${tr("Вихід · L / R")}</small>` : `<input type="range" min="-1" max="1" step=".01" value="${t.pan}" title="${tr("Панорама")}" aria-label="${tr("Панорама ·")} ${name}" ondblclick="adjust(${i},'pan',0);this.value=0" onchange="adjust(${i},'pan',+this.value)">`}
- <div class="fader"><input type="range" min="0" max="1.35" step=".01" value="${t.vol}" oninput="this.parentNode.nextElementSibling.textContent=dbText(+this.value)" onchange="adjust(${i},'vol',+this.value)" aria-label="${tr("Гучність ·")} ${name}"><div class="tinyLevel"><i id="mixLevel${i}"></i></div></div>
- <output class="mono">${dbText(t.vol)}</output><div class="flex laneActions">${master ? tr("Стерео") : controls(t, i)}</div>
- ${tool("mix", "masterEdit=" + master + ";" + (!master ? "sel=" + i + ";resetPick();" : "") + "pane='fx';render()", tr("Ефекти"), "fxBtn")}</div>`;
-    })
-    .join("")}</div>`;
+  studioBridge.notify();
+  $("body").innerHTML = '<studio-mixer style="display:contents"></studio-mixer>';
 }

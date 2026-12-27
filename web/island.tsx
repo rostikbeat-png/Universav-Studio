@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import type { ComponentType } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
@@ -15,7 +16,11 @@ export function defineIsland(tag: `studio-${string}`, Component: ComponentType) 
       this.dialog = this.closest('dialog');
       this.dialog?.addEventListener('close', this.onClose);
       this.root ??= createRoot(this);
-      this.root.render(<Component />);
+      // Legacy callers read dialog controls immediately after opening.
+      this.refresh();
+    }
+    refresh() {
+      flushSync(() => this.root?.render(<Component />));
     }
     disconnectedCallback() {
       this.dialog?.removeEventListener('close', this.onClose);

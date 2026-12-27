@@ -364,7 +364,7 @@ const localDesk = (() => {
     const used = rows.filter(r=>!r.shared).reduce((n,r) => n+r.bytes,0);
     const search=$("projectSearch")?.value??shelfSearch;
     $("main").innerHTML = `<div class="hub projectHome padded v">
-      ${homeHero('id="newLocal"')}
+      ${homeHero()}
       <div class="homeAccount"><div><b>${esc(user.name)}</b><small>${esc(user.email)}</small></div>
       ${btn(tr("Вийти"),"localDesk.logout().catch(fail)","ghost",'id="logout"')}</div>
       ${[...pending.values()].map((x,i)=>`<div class="row warn"><b class="grow">${tr("Не збережено ·")} ${esc(x.name)}</b>
@@ -377,13 +377,8 @@ const localDesk = (() => {
       ${meter()}</div></details>
       ${listState==="loading"?'<small role="status">'+(language==="en"?"Loading projects…":"Завантажую проєкти…")+'</small>':listState==="error"?'<p class="warn" role="alert">'+(language==="en"?"Could not refresh projects. Previous list is retained. Try Refresh.":"Не вдалося оновити список. Попередні дані збережено. Натисни Оновити.")+'</p>':""}
       ${shelf(rows)}
-      ${editorSession?`<details class="homeDetails"><summary>${tr("У редакторі ·")} ${esc(p.name)}</summary>
-      <div class="row">${btn(tr("Зберегти"),"save();localDesk.flush().catch(fail)","primary")}
-      ${btn(tr("Копія JSON"),"download(p.name+'.json',projectFile(p),'application/json')")}
-      ${btn(tr("Знімок"),"snapshot()")}${btn(tr("Перевірити схожість"),"duplicate()")}</div>
-      <small>${tr("Історія діє в поточному сеансі редагування. До проєкту додаються лише використані звуки.")}</small>
-      ${history.map((h,i)=>`<div class="row"><span class="grow">${esc(h.label)}</span>${btn(tr("Відновити"),`recall(${i})`)}</div>`).reverse().join("")}
-      <details><summary>${tr("Журнал змін")}</summary><div class="pre">${esc(p.log.join("\n"))}</div></details></details>`:""}</div>`;
+      ${editorSession ? '<studio-project-history style="display:contents"></studio-project-history>' : ""}
+</div>`;
     {$("projectSearch").value=search;filter(search);}
   }
   const filter=filterHome;

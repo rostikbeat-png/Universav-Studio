@@ -1,0 +1,24 @@
+import { bridge } from '../bridge';
+
+const { actions, tr } = bridge;
+
+export function ProjectHistory() {
+  const { hosted } = bridge.getSnapshot();
+  const { name, log, labels } = actions.projectHistory();
+  return <details className="homeDetails">
+    <summary>{tr("У редакторі ·") + ' ' + name}</summary>
+    <div className="row">
+      {hosted && <button className="primary" onClick={actions.saveProject}>{tr("Зберегти")}</button>}
+      <button onClick={actions.projectFile}>{hosted ? tr("Копія JSON") : tr("Зберегти JSON")}</button>
+      <button onClick={actions.snapshot}>{tr("Знімок")}</button>
+      <button onClick={actions.duplicate}>{tr("Перевірити схожість")}</button>
+    </div>
+    {hosted && <small>{tr("Історія діє в поточному сеансі редагування. До проєкту додаються лише використані звуки.")}</small>}
+    {!hosted && !labels.length && tr("Історія поки порожня")}
+    {labels.map((label, index) => <div className="row" key={index}>
+      <span className={hosted ? 'grow' : 'grow pre'}>{label}</span>
+      <button onClick={() => actions.restoreHistory(index)}>{tr("Відновити")}</button>
+    </div>).reverse()}
+    <details><summary>{tr("Журнал змін")}</summary><div className="pre">{log}</div></details>
+  </details>;
+}

@@ -1,11 +1,7 @@
 const txt=(uk,en)=>language==='en'?en:uk;
 let archived=[],shelfSort='updated',shelfSearch='',shelfRows=[],compactCards=false;
-function homeHero(){
-  return `<div class="shelfTop"><h1>${tr('Мої проєкти')}</h1>
-   <div class="shelfTools">${editorSession?tool('studio',"navTo('studio')",tr("Повернутися до редактора"),"homeReturn"):""}
-   ${tool("upload","$('files').click()",tr('Імпорт'),'ghost')}${tool("layers","openStems()",txt("Стеми","Stems"),"ghost")}
-   ${ib('stop',tr('Зупинити прослуховування'),'stop();stopSound()')}
-   ${ib('trash',txt('Кошик','Trash'),'showBin().catch(fail)')}</div></div>`;
+function homeHero() {
+  return '<studio-home-tools style="display:contents"></studio-home-tools>';
 }
 function shelfMap(r){
   const lanes=r.preview?.lanes||r.x?.tracks.slice(0,20).map(t=>{
@@ -14,38 +10,31 @@ function shelfMap(r){
     return [t.kind,bits.join('')];
   })||[];
   const x=r.x||r.preview;
-  const h=140/Math.max(7,lanes.length);
-  return `<span class="arrPreview"><svg viewBox="0 0 512 144" preserveAspectRatio="none" aria-hidden="true">${lanes.map(([k,bits],i)=>
-    [...bits.matchAll(/1+/g)].map(m=>`<rect x="${2+m.index*3.97}" width="${Math.max(2,m[0].length*3.97-2)}" y="${2+i*h}" height="${h-2}" rx="2" fill="${colors[k]}" fill-opacity=".29" stroke="${colors[k]}" stroke-width=".8"/>`).join('')).join('')}</svg>
-   <span class="tags">${x?`<i>${keys[x.key]} ${x.mode==='minor'?'min':'maj'}</i>`:''}<i>4/4</i><i>${+r.bpm.toFixed(2)} BPM</i><i>${timerLabel(r.bars*240/r.bpm)}</i></span></span>`;
+  return {
+    id: r.id, name: r.name, tracks: r.tracks, lanes,
+    current: editorSession && (hosted ? localDesk.active()?.id : p.id) === r.id,
+    shared: !!r.shared, unsaved: offlineFailures.has(r.id),
+    key: x ? keys[x.key] + (x.mode === 'minor' ? ' min' : ' maj') : '',
+    bpm: +r.bpm.toFixed(2), duration: timerLabel(r.bars * 240 / r.bpm),
+    updated: new Date(r.updated || 0).toLocaleString(locale(), {dateStyle:'short', timeStyle:'short'}),
+  };
 }
 function shelf(rows){
   shelfRows=rows||projects.map(({x,updated})=>({x,id:x.id,name:x.name,bpm:x.bpm,bars:bars(x),tracks:x.tracks.length,updated}));
-  return `<div class="shelfFilter">
-    <input id="projectSearch" type="search" aria-label="${tr('Знайти проєкт')}" value="${esc(shelfSearch)}" placeholder="${tr('Знайти проєкт…')}" oninput="filterHome(this.value)">
-    ${choose({updated:txt('Останні','Recent'),name:tr('Назва'),bpm:'BPM',tracks:txt('Доріжки','Tracks')},shelfSort,'shelfSort=this.value;filterHome(shelfSearch)',txt('Сортувати','Sort'))}
-    ${ib('layers',txt('Змінити вигляд','Switch view'),"compactCards=!compactCards;$('shelf').classList.toggle('list',compactCards)")}
-    ${hosted?ib("loop",tr("Оновити"),"localDesk.refresh().catch(fail)"):""}
-    <small id="found"></small></div>
-    <div id="shelf" class="${compactCards?'list':''}"><button id="newLocal" onclick="blank()"><span>${icon('plus',33)}</span><b>${tr('Новий проєкт')}</b><small>${txt('Почати з нуля','Start from scratch')}</small></button>
-    ${shelfRows.map((r,i)=>{
-      const action=a=>`shelfDo(${i},'${a}').catch(fail)`;
-      return `<article class="sessionRow ${editorSession&&(hosted?localDesk.active()?.id:p.id)===r.id?'current':''}" data-index="${i}">
-        <button class="sessionOpen" onclick="${action('open')}">${shelfMap(r)}<b>${r.shared?'↗ ':''}${esc(r.name)}</b><small>${r.tracks} ${txt('дор.','tracks')} · ${new Date(r.updated||0).toLocaleString(locale(),{dateStyle:'short',timeStyle:'short'})}</small></button>
-        <div class="cardControls">${ib('play',tr('Прослухати'),action('preview'))}${ib('copy',tr('Зробити копію'),action('copy'))}${ib('export',tr('Копія JSON'),action('json'))}${r.shared?'':ib('pen',tr('Перейменувати'),action('rename'))+ib('trash',tr('Видалити'),action('trash'))}</div>
-        ${offlineFailures.has(r.id)?'<small class="warn">'+txt('Не збережено','Unsaved')+'</small>':''}</article>`;
-    }).join('')}</div>`;
+  return `<studio-home-filters style="display:contents"></studio-home-filters>
+    <studio-project-cards style="display:contents"></studio-project-cards>`;
 }
 function filterHome(query){
   shelfSearch=query;
   const term=query.trim().toLowerCase();
   const order=shelfRows.map((r,i)=>i).sort((a,b)=>shelfSort==='name'?shelfRows[a].name.localeCompare(shelfRows[b].name,locale()):shelfRows[b][shelfSort]-shelfRows[a][shelfSort]);
+  const positions = new Map(order.map((index, rank) => [index, rank + 1]));
   let count=0;
   for(const el of document.querySelectorAll('.sessionRow')){
     const i=+el.dataset.index;
     const match=shelfRows[i].name.toLowerCase().includes(term);
     el.style.display=match?'':'none';
-    el.style.order=order.indexOf(i)+1;
+    el.style.order=positions.get(i);
     count+=Number(match);
   }
   if($('found'))$('found').textContent=count+' / '+order.length;

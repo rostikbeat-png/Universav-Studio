@@ -1,0 +1,78 @@
+﻿import { useRef, type CSSProperties } from 'react';
+import { StudioIcon } from '../StudioIcon';
+import { bridge, useStudio } from '../bridge';
+import type { Track } from '../../src/core/project.d.ts';
+
+const { actions, tr } = bridge;
+
+// Preview the level on input. Commit once on the native change event.
+function slider(index: number, field: 'vol' | 'pan') {
+  return (input: HTMLInputElement | null) => {
+    if (!input) return;
+    const commit = () => actions.adjust(index, field, input.valueAsNumber);
+    input.addEventListener('change', commit);
+    return () => input.removeEventListener('change', commit);
+  };
+}
+
+function Channel({ index, track, volume, color }: {
+  index: number;
+  track?: Track;
+  volume: number;
+  color: string;
+}) {
+  const name = track?.name || tr("Майстер");
+  const level = useRef<HTMLOutputElement>(null);
+  const lockTitle = tr("Захист від продюсера і редагування");
+  return (
+    <div className={track ? "channel" : "channel master"} style={{ '--c': color } as CSSProperties}>
+      <b>{name}</b>
+      {track ? (
+        <input type="range" min="-1" max="1" step=".01" defaultValue={track.pan}
+          ref={slider(index, 'pan')} title={tr("Панорама")} aria-label={tr("Панорама ·") + " " + name}
+          onDoubleClick={event => {
+            event.currentTarget.value = '0';
+            actions.adjust(index, 'pan', 0);
+          }} />
+      ) : <small>{tr("Вихід · L / R")}</small>}
+      <div className="fader">
+        <input type="range" min="0" max="1.35" step=".01" defaultValue={volume}
+          ref={slider(index, 'vol')} aria-label={tr("Гучність ·") + " " + name}
+          onInput={event => {
+            if (level.current) level.current.textContent = actions.decibels(event.currentTarget.valueAsNumber);
+          }} />
+        <div className="tinyLevel"><i id={'mixLevel' + index} /></div>
+      </div>
+      <output ref={level} className="mono">{actions.decibels(volume)}</output>
+      <div className="flex laneActions">
+        {track ? <>
+          <button title={tr("Вимкнути звук")} className={track.mute ? "tiny muted" : "tiny"}
+            onClick={() => actions.flip(index, 'mute')}>M</button>
+          <button title={tr("Соло")} className={track.solo ? "tiny solo" : "tiny"}
+            onClick={() => actions.flip(index, 'solo')}>S</button>
+          <button title={lockTitle} aria-label={lockTitle} className={track.lock ? "square tiny on" : "square tiny"}
+            onClick={() => actions.flip(index, 'lock')}><StudioIcon name={track.lock ? 'lock' : 'open'} /></button>
+        </> : tr("Стерео")}
+      </div>
+      <button className="fxBtn" onClick={() => actions.effects(index)}>
+        <StudioIcon name="mix" /><span>{tr("Ефекти")}</span>
+      </button>
+    </div>
+  );
+}
+
+export function Mixer() {
+  const { project, colors } = useStudio();
+  if (!project) return null;
+  return <>
+    <div className="masteringEntry">
+      <button className="primary" id="masteringBtn" onClick={actions.mastering}>{tr("ШІ мастеринг")}</button>
+      {project.master.processing?.enabled && <small>{tr("Мастеринг · УВІМК.")}</small>}
+    </div>
+    <div id="mix">
+      {project.tracks.map((track, i) => <Channel key={i} index={i} track={track}
+        volume={track.vol} color={colors[track.kind] || '#b9a1ff'} />)}
+      <Channel index={-1} volume={project.master.vol} color="#b9a1ff" />
+    </div>
+  </>;
+}

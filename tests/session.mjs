@@ -15,7 +15,7 @@ run(`p=blankProject(16);sel=3;editorSession=true;tab="studio";save=()=>{};render
 p.tracks[3].notes=[{n:70,s:0,d:6,v:.7},{n:72,s:16,d:4,v:.62}];
 p.tracks[3].rack=[{id:'eq8',v:1,on:true,gains:[1,0,3,-2,0,2,1,-1]}];p.memo='моя нотатка';p.name='<test>';p.sections[0].title='Verse';
 projects=[{x:p,id:p.id,updated:Date.now()}];`);
-assert.ok(run("shelf().includes('&lt;test&gt;')&&shelf().includes('<rect')"));
+assert.ok(run("shelf().includes('<studio-project-cards') && shelfMap(shelfRows[0]).name==='<test>' && shelfMap(shelfRows[0]).lanes[3][1].includes('1')"));
 run(`const root={innerHTML:""};document.getElementById=k=>['main','body'].includes(k)?root:null;wireTimeline=()=>{};`);
 for(const expr of ['(arrange(),root.innerHTML)','(fxPanel(),root.innerHTML)','masthead()','homeMasthead()','homeHero()','transport()','shelf()','arrangementTools()','fxRail(current(),3)','clipControls()','producerTools()','coProducer.selector()','eqPanel(current().rack[0],0)']){
   for(const lang of ['en','uk']){

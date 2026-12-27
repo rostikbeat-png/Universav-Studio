@@ -100,6 +100,20 @@ export async function checkOnlineOffline(E) {
   assert.ok(await E(`!!document.querySelector('.onlineOffline')&&!$('remoteSearch')&&document.querySelector('.onlineOffline').innerText.includes('Start-Local.cmd')`));
   await E(`document.querySelector('.onlineOffline button').click()`);
   assert.ok(await E(`soundMode==='local'&&PACK.length===559&&$('list')`));
+  assert.ok(await E(`(()=>{
+    const input=document.querySelector('studio-sound-filters input[type=search]');
+    const first=()=>document.querySelector('#list [data-sound]')?.dataset.sound;
+    const id=first();
+    document.querySelector('#list .row button:last-child').click();
+    if(!id || !first() || first()===id)return false;
+    input.focus();
+    input.value='__missing_sound_018__';
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+    if(first() || document.activeElement!==input || page!==0)return false;
+    input.value='';
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+    return first()===id && document.querySelectorAll('#list .card').length===24;
+  })()`));
   await E(`navTo('studio')`);
   console.log('PASS offline library fallback: no online request and 559 built-in sounds retained');
 }

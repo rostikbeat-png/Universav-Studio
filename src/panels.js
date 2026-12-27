@@ -7,21 +7,14 @@ let loopMood = "",
   favOnly = false,
   page = 0;
 function library() {
-  const head=`<div class="row spread"><h2>${tr("Бібліотека звуків")}</h2>${btn(tr("+ Аудіо або ZIP"),"$('files').click()")}</div>${soundTabs()}`;
+  const head = '<studio-library-head style="display:contents"></studio-library-head><studio-sound-tabs style="display:contents"></studio-sound-tabs>';
   if(soundMode==="online"){
     $("main").innerHTML=`<div class="padded v onlineLibrary">${head}${onlinePanel(false)}</div>`;
-    paintOnlineSounds();return;
+    return;
   }
   $("main").innerHTML =
     `<div class="padded v">${head}<small>${PACK.length} ${tr("файлів VSCO 2 CE · записи та обробки CC0 · джерела в описах звуків")}</small>
- <div class="row"><input type="search" class="grow" style="min-width:min(170px,100%)" placeholder="${tr("Звук або тег…")}" value="${esc(query)}" oninput="query=this.value;results(0)">${choose(Object.fromEntries(["", ...categories, "Власні"].map((c) => [c, tr(c) || tr("Усі категорії")])), cat, "cat=this.value;loopMood='';page=0;library()")}${choose({ "": tr("Нота"), ...Object.fromEntries(keys.map((k) => [k, k])) }, filterKey, "filterKey=this.value;results(0)")}<input type="number" placeholder="BPM" value="${esc(filterTempo)}" oninput="filterTempo=this.value;results(0)">${ib("heart", tr("Улюблені"), "favOnly=!favOnly;library()", favOnly ? "on" : "ghost")}${btn(tr("Скинути"), "loopMood=cat=query=filterTempo=filterKey='';favOnly=false;page=0;library()", "ghost")}</div>
- <div class="row"><small>${tr("Луп-набори")}</small>${[tr("Темний"), tr("Епічний"), tr("Теплий"), tr("Нічне місто")].map((m, i) => btn(m, "selectMood(" + i + ")", "suggestion " + (loopMood === i ? "on" : ""))).join("")}</div>
- <div class="row"><label class="flex">${tr("Доріжка")} ${choose(
-   p.tracks.map((t) => t.name),
-   sel,
-   "sel=+this.value;resetPick();clipIndex=0;masterEdit=false",
-   tr("Ціль для звуку"),
-  )}</label>${btn(tr("Стоп"), "stopSound()", "ghost")}</div>
+ <studio-sound-filters style="display:contents"></studio-sound-filters>
  <div id="list" class="v"></div></div>`;
   results(page);
 }
@@ -55,6 +48,7 @@ function inSet(e) {
         ))
   );
 }
+let soundResults;
 function results(k) {
   let a = Object.values(bank).filter(
     (e) =>
@@ -68,31 +62,17 @@ function results(k) {
         .includes(query.toLowerCase()),
   );
   page = clamp(k, 0, Math.max(0, Math.ceil(a.length / 24) - 1));
-  $("list").innerHTML =
-    '<div class="row"><span class="grow">' +
-    a.length +
-    ` ${tr("збігів")}</span>` +
-    ib("left", tr("Назад"), "results(page-1)", "ghost", page ? "" : "disabled") +
-    (page + 1) +
-    " / " +
-    Math.max(1, Math.ceil(a.length / 24)) +
-    ib(
-      "right",
-      tr("Далі"),
-      "results(page+1)",
-      "ghost",
-      page * 24 + 24 >= a.length ? "disabled" : "",
-    ) +
-    '</div><div class="grid">' +
-    a
-      .slice(page * 24, page * 24 + 24)
-      .map((e) => {
-        let id = "'" + e.id + "'";
-        return `<div class="card v"><div class="flex">${ib("play", tr("Слухати"), "hearSound(" + id + ").catch(fail)")}<div class="grow"><b>${esc(tr(e.cat))}</b><br><small>${e.n != null ? pitch(e.n) : tr("Без ноти")} · ${e.bpm ? e.bpm + " BPM" : tr("Один звук")}</small></div>${ib("heart", tr("Улюблені"), "favorite(" + id + ")", favs.includes(e.id) ? "on" : "ghost")}</div><div class="art sample" data-sound="${esc(e.id)}" style="--c:${colors[(e.name.length + e.cat.length) % 7]}"></div><div>${esc(soundName(e))}</div>
- <div class="row bottom">${btn(tr("+ Кліп"), "place(" + id + ").catch(fail)")}${btn(tr("На клавіші"), "assign(" + id + ")", "ghost")}${btn(tr("Деталі"), "info(" + id + ")", "ghost")}</div></div>`;
-      })
-      .join("") +
-    "</div>";
+  soundResults = {
+    page, total: a.length, pages: Math.max(1, Math.ceil(a.length / 24)),
+    items: a.slice(page * 24, page * 24 + 24).map(e => ({
+      id: e.id, name: soundName(e), category: tr(e.cat),
+      note: e.n != null ? pitch(e.n) : tr("Без ноти"),
+      tempo: e.bpm ? e.bpm + " BPM" : tr("Один звук"),
+      color: colors[(e.name.length + e.cat.length) % 7],
+      favorite: favs.includes(e.id),
+    })),
+  };
+  $("list").innerHTML = '<studio-sound-results style="display:contents"></studio-sound-results>';
   waveCards();
 }
 function favorite(id) {
@@ -165,10 +145,7 @@ function projectPanel() {
   const search=$("projectSearch")?.value??shelfSearch;
   $("main").innerHTML=`<div class="hub projectHome padded v">${homeHero()}
     ${shelf()}
-    ${editorSession?`<details class="homeDetails"><summary>${tr("У редакторі ·")} ${esc(p.name)}</summary>
-    <div class="row">${btn(tr("Зберегти JSON"),"download(p.name+'.json',projectFile(p),'application/json')")}${btn(tr("Знімок"),"snapshot()")}${btn(tr("Перевірити схожість"),"duplicate()")}</div>
-    ${history.map((h,i)=>'<div class="row"><span class="grow pre">'+esc(h.label)+'</span>'+btn(tr("Відновити"),"recall("+i+")")+'</div>').reverse().join("")||tr("Історія поки порожня")}
-    <details><summary>${tr("Журнал змін")}</summary><div class="pre">${esc(p.log.join("\n"))}</div></details></details>`:""}
+    ${editorSession ? '<studio-project-history style="display:contents"></studio-project-history>' : ""}
     <small>${tr("Дані зберігаються у браузері на цьому пристрої. Для переносу проєкту чи резервної копії використовуйте JSON.")}</small></div>`;
   {$("projectSearch").value=search;filterHome(search);}
 }
@@ -209,20 +186,8 @@ function duplicate() {
   switchTo(x);
 }
 function exportsPanel() {
-  modal(
-    tr("Експорт"),
-    `<div class="row">${btn(tr("Мікс WAV"), "renderFile(-1).catch(fail)", "primary")}${btn(tr("Усі стеми ZIP"), "stems().catch(fail)")}${btn("MIDI", "download(p.name+'.mid',midi(p),'audio/midi')")}${btn(tr("Проєкт JSON"), "download(p.name+'.json',projectFile(p),'application/json')")}</div>
- <div class="row">${btn(tr("Перевірити мікс"), "renderFile(-1,true).catch(fail)")}<label>WAV · 48 kHz · Stereo <select id="wavBits"><option value="16">16-bit PCM</option><option value="24" selected>24-bit PCM</option><option value="32">32-bit Float</option></select></label></div><div id="qc" class="pre"></div>
- <p>${tr("Порожні доріжки ·")} ${esc(
-   p.tracks
-     .filter((t) => !t.notes.length)
-     .map((t) => t.name)
-     .join(", ") || tr("немає"),
- )}</p>
- ${p.tracks.map((t, i) => (t.notes.length ? '<div class="row"><span class="grow">' + esc(t.name) + "</span>" + (t.inst !== "audio" ? btn("MIDI", "download(p.tracks[" + i + "].name+'.mid',midi(p," + i + "),'audio/midi')") : "") + btn("WAV", "renderFile(" + i + ").catch(fail)") + "</div>" : "")).join("")}
- <details><summary>${tr("Автори й джерела")}</summary><div class="small pre">${esc(credits(p))}</div></details>${btn(tr("Зберегти список авторів"), "download('Credits.txt',credits(p),'text/plain')")}
- <small>${txt("Експорт WAV по доріжках без окремої стадії мастерингу. Сума може відрізнятися від міксу.","Track WAV files exclude dedicated mastering. Their sum may differ from the mix.")}</small>`,
-  );
+  studioBridge.notify();
+  modal(tr("Експорт"), "<studio-export-dialog style='display:contents'></studio-export-dialog>");
 }
 function qcText(b) {
   let a = analyzeMix(b);

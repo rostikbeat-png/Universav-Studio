@@ -38,47 +38,26 @@ async function hearSound(id) {
   if (ticket === previewTicket) preview(b);
 }
 function paintBrowser() {
-  const head=`<div class="flex"><b class="grow">${tr("Звуки")}</b>
-    ${ib("lib",tr("Бібліотека звуків"),"navTo('library')")}
-    ${ib("stop",tr("Зупинити прослуховування"),"stopSound()")}
-    ${ib("close",tr("Згорнути"),"toggleBrowser()")}</div>
-    ${soundTabs()}<small class="destination">${sel+1} · ${esc(current().name)} · ${tr("Такт ")}${bar+1}</small>`;
-  if(soundMode==="online"){
-    $("browser").innerHTML=head+onlinePanel(true);
-    paintOnlineSounds();return;
-  }
-  const options = {"":tr("Усі категорії"),...Object.fromEntries([...categories,"Власні"].map(c=>[c,tr(c)]))};
-  $("browser").innerHTML = head+`
-    <input id="soundSearch" type="search" placeholder="${tr("Звук або тег…")}" value="${esc(soundFilter)}"
-      oninput="soundFilter=this.value;listSounds(0)">
-    <div class="flex">${choose(options,soundGroup,"soundGroup=this.value;listSounds(0)",tr("Усі категорії"))}</div>
-    <div id="sounds"></div><div class="flex spread" id="soundPages"></div>`;
-  listSounds(soundPage);
+  $("browser").innerHTML = '<studio-browser-head style="display:contents"></studio-browser-head>' +
+    '<studio-sound-tabs style="display:contents"></studio-sound-tabs>' +
+    '<small class="destination">' + (sel + 1) + ' · ' + esc(current().name) + ' · ' + tr("Такт ") + (bar + 1) + '</small>' +
+    (soundMode === "online" ? onlinePanel(true) : '<studio-browser-sounds style="display:contents"></studio-browser-sounds>');
 }
-function listSounds(page) {
+function browserSounds() {
   const matches = text => text.toLowerCase().includes(soundFilter.trim().toLowerCase());
   const items = Object.values(bank).filter(e=>(!soundGroup || soundGroup===e.cat) &&
     matches([soundName(e),e.name,e.cat,english[e.cat],e.tags,e.path,e.bpm,e.n!=null?pitch(e.n):""].join(" ")));
   const pages = Math.max(1,Math.ceil(items.length/32));
-  soundPage = clamp(page,0,pages-1);
+  soundPage = clamp(soundPage,0,pages-1);
   const synths = ["synth","fm","drum"].filter(k=>matches(instruments[k]));
-  $("sounds").innerHTML = (!soundGroup && synths.length && !soundPage ?
-    `<small>${tr("Інструмент")}</small>` + synths.map(k=>tool(k==="drum"?"drum":"keys",
-      `useInstrument('${k}')`,esc(instruments[k]),"instrument ghost",`title="${tr("На клавіші")}"`)).join("") : "") +
-    `<small> ${items.length} ${tr("збігів")}</small>` +
-    items.slice(soundPage*32,soundPage*32+32).map(e=>{
-      const meta = [tr(e.cat),e.n!=null?pitch(e.n):"",e.bpm?e.bpm+" BPM":""].filter(Boolean).join(" · ");
-      return `<div class="soundItem" draggable="true" data-id="${esc(e.id)}"
-        ondragstart="event.dataTransfer.setData('application/x-studio-sound',this.dataset.id)">
-        ${ib("play",tr("Слухати"),"hearSound(this.parentNode.dataset.id).catch(fail)")}
-        <button class="soundName ghost" title="${esc(soundName(e))}" onclick="info(this.parentNode.dataset.id)">
-          ${esc(soundName(e))}<small>${esc(meta)}</small></button>
-        ${ib("keys",tr("На клавіші"),"insertSound(this.parentNode.dataset.id,true)")}
-        ${ib("plus",tr("+ Кліп"),"insertSound(this.parentNode.dataset.id,false)")}</div>`;
-    }).join("");
-  $("sounds").scrollTop = 0;
-  $("soundPages").innerHTML = ib("left",tr("Назад"),"listSounds(soundPage-1)","ghost",soundPage?"":"disabled")+
-    `${soundPage+1} / ${pages}`+ib("right",tr("Далі"),"listSounds(soundPage+1)","ghost",soundPage+1<pages?"":"disabled");
+  return {
+    soundFilter, soundGroup, page: soundPage, pages, total: items.length,
+    synths: soundGroup || soundPage ? [] : synths.map(key => ({ key, name: instruments[key] })),
+    items: items.slice(soundPage * 32, soundPage * 32 + 32).map(e => ({
+      id: e.id, name: soundName(e),
+      meta: [tr(e.cat), e.n != null ? pitch(e.n) : "", e.bpm ? e.bpm + " BPM" : ""].filter(Boolean).join(" · "),
+    })),
+  };
 }
 function useInstrument(k) {
   if (!guard()) return;

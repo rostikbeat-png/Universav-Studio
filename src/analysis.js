@@ -130,10 +130,8 @@ function analyzeRef(buf) {
   };
 }
 function referencePanel() {
-  let a = analysisResult;
-  $("main").innerHTML =
-    `<div class="v padded"><h2>${tr("Аналіз референсу")}</h2><div class="card v"><label>${tr("Обрати WAV / MP3")} <input type="file" accept="audio/*" onchange="analyzeFile(this).catch(fail)"></label><p class="mutedText">${tr("Локальна оцінка перших 150 секунд за атаками, частотами нот і змінами гучності. Для стабільного 4/4. Можливі подвійний або половинний темп, плутанина паралельних тональностей і неточні межі.")}</p><div id="reading"></div></div>
- ${a ? `<div class="card v"><h3>${esc(a.name)} · ≈ ${a.bpm} BPM · ${ton(a)}</h3><b>${tr("Ймовірні акорди за тактами")}</b><p>${a.chords.join(" / ")}</p><b>${tr("Межі за енергією · номер такту")}</b><p>${a.sections.map(z=>z.bar+" · "+tr(z.level)).join(", ")}</p>${btn(tr("Застосувати темп і тональність"), "commit(tr('Референс'),()=>{p.bpm=analysisResult.bpm;transpose(p,analysisResult.key,analysisResult.mode)})")}</div>` : ""}</div>`;
+  studioBridge.notify();
+  $("main").innerHTML = '<studio-reference class="v padded"></studio-reference>';
 }
 async function analyzeFile(el) {
   let file = el.files[0];

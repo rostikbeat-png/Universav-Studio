@@ -24,12 +24,6 @@ function cleanOnlineSound(e, source) {
     size:Number.isFinite(e.size)&&e.size>0?e.size:null,
     available:e.available===true};
 }
-function soundTabs() {
-  return `<div class="soundModes" aria-label="${tr('Джерело бібліотеки')}">
-    ${btn(tr("Локальні"),"setSoundMode('local')",soundMode==="local"?"on":"ghost",`data-sound-mode="local" aria-pressed="${soundMode==="local"}"`)}
-    ${btn(tr("Онлайн"),"setSoundMode('online')",soundMode==="online"?"on":"ghost",`data-sound-mode="online" aria-pressed="${soundMode==="online"}"`)}
-    </div>`;
-}
 function setSoundMode(mode) {
   if(mode===soundMode)return;
   stopSound();
@@ -37,21 +31,8 @@ function setSoundMode(mode) {
   render();
 }
 function onlinePanel(rail) {
-  if(!hosted) return `<div id="sounds" class="onlineOffline"><b>${tr("Онлайн-бібліотека потребує локального сервера")}</b>
-    <p>${tr("Запустіть Start-Local.cmd і увійдіть у профіль. Локальні звуки та імпорт файлів працюють без інтернету.")}</p>${btn(tr("Локальні звуки"),"setSoundMode('local')")}</div>`;
-  const s=onlineState();
-  return `<div class="onlineControls ${rail?"railOnline":""}">
-    ${choose({...onlineSources,vcsl:"VCSL · "+tr("Інструменти"),stargate:"Stargate · "+tr("Барабани та FX"),openverse:"Openverse · "+tr("Звукові ефекти")},onlineSource,"selectOnlineSource(this.value)",tr("Онлайн-каталог"))}
-    <form class="onlineSearch" onsubmit="event.preventDefault();searchOnlineSounds(1,true)">
-      <input id="remoteSearch" aria-label="${tr("Пошук звуків в інтернеті")}" type="search" maxlength="80" placeholder="${onlineSource==="openverse"?"rain, wind, footsteps":onlineSource==="stargate"?"kick, snare, noise":"piano, clap, cello"}" value="${esc(s.draft)}" oninput="onlineState().draft=this.value">
-      <button id="remoteSubmit" class="primary" ${s.busy?"disabled":""}>${tr("Знайти")}</button>
-    </form>
-    <div class="remoteQuick">${(onlineSource==="vcsl"?["piano","strings","winds","clap"]:onlineSource==="stargate"?["kick","snare","hihat","fx"]:["rain","wind","footsteps"]).map(q=>btn(q,`quickOnlineSearch('${q}')`,"tiny")).join("")}</div>
-    <small class="catalogAbout">${onlineSource==="openverse"?tr("Індекс Openverse: лише позначені CC0 звуки. Перевіряйте ліцензію на оригінальній сторінці. Студія використовує Openverse, але не схвалена та не сертифікована ним."):tr("Віддалені семпли CC0. Аудіо завантажується лише для прослуховування або додавання.")}</small>
-    ${!rail?`<div class="row"><label class="flex">${tr("Призначення")} ${choose(p.tracks.map(t=>t.name),sel,"sel=+this.value;resetPick();clipIndex=0;masterEdit=false",tr("Трек для звуку"))}</label>${ib("stop",tr("Зупинити прослуховування"),"stopSound()")}</div>`:""}
-  </div>
-  <div id="sounds" class="onlineSounds" aria-live="polite"></div>
-  <div id="remotePages" class="onlinePages"></div>`;
+  const tag = rail ? 'studio-online-rail' : 'studio-online';
+  return '<' + tag + ' style="display:contents"></' + tag + '>';
 }
 function selectOnlineSource(source) {
   if(!Object.hasOwn(onlineSources,source)||source===onlineSource)return;
@@ -92,33 +73,24 @@ async function searchOnlineSounds(page, fresh) {
   finally{s.busy=false;if(source===onlineSource)paintOnlineSounds(true);}
 }
 function paintOnlineSounds(reset=false) {
-  const list=$("sounds"), pages=$("remotePages"), s=onlineState();
-  if(soundMode!=="online"||!hosted||!pages||!list)return;
-  const submit=$("remoteSubmit");if(submit)submit.disabled=s.busy;
-  const scroll=list.scrollTop;
-  const state=s.busy?`<div class="onlineMessage" role="status">${tr("Пошук звуків…")}</div>`:
-    !s.done&&!s.error?`<div class="onlineMessage"><b>${tr("Знайдіть свій звук")}</b><small>${onlineSource==="openverse"?tr("Наприклад: rain, thunder, footsteps"):tr("Введіть інструмент або натисніть «Знайти», щоб переглянути каталог.")}</small></div>`:
-    s.done&&!s.items.length&&!s.error?`<div class="onlineMessage">${tr("Нічого не знайдено. Спробуйте інший запит або каталог.")}</div>`:"";
-  list.innerHTML=(onlineImporting?`<div class="onlineMessage" role="status">${tr("Додавання аудіо до проєкту…")}</div>`:"")+state+(s.error?`<div role="alert" class="onlineMessage error">${tr(s.error)}</div>`:"")+
-    (s.notice?`<small class="remoteNotice">${onlineSource==="openverse"?tr("Лише короткі звукові ефекти CC0 з перевіреними метаданими. Лічильник провайдера не враховує додаткову фільтрацію. Перегляд і додавання в Openverse недоступні."):esc(s.notice)}</small>`:"")+
-    (s.done?`<div class="remoteCount">${onlineSource==="openverse"?`${tr("За даними провайдера:")} `:""}${s.total??s.items.length} ${tr("результатів")}${s.q?` · ${esc(s.q)}`:""}</div>`:"")+
-    `<div class="remoteGrid">${s.items.map((e,i)=>onlineCard(e,i,s.busy)).join("")}</div>`;
-  list.scrollTop=reset?0:scroll;
-  pages.innerHTML=s.done?ib("left",tr("Назад"),`searchOnlineSounds(${s.page-1},false)`,"ghost",s.busy||s.page<=1?"disabled":"")+
-    `<span>${s.page} / ${s.pages}</span>`+ib("right",tr("Далі"),`searchOnlineSounds(${s.page+1},false)`,"ghost",s.busy||s.page>=s.pages?"disabled":""):"";
+  if (soundMode !== "online" || !hosted) return;
+  const panel = document.querySelector("studio-online, studio-online-rail");
+  if (!panel) return;
+  panel.refresh();
+  if (reset) $("sounds").scrollTop = 0;
 }
-function onlineCard(e,index,busy) {
-  const active=onlinePreview?.key===`${e.source}:${e.id}`;
-  const details=[e.category,e.n!==null?pitch(e.n):"",e.duration!==null?`${e.duration.toFixed(e.duration<10?2:1)} s`:"",e.format,e.size!==null?`${(e.size/1048576).toFixed(2)} MiB`:""].filter(Boolean).join(" · ");
-  const valid=e.available&&!busy;
-  const link=`<a href="${esc(e.sourceUrl)}" target="_blank" rel="noopener noreferrer" title="${tr("Оригінальна сторінка")}">${tr("Джерело")}</a>`;
-  const license=e.licenseUrl?`<a href="${esc(e.licenseUrl)}" target="_blank" rel="noopener noreferrer">${e.license}</a>`:e.license;
-  return `<article class="remoteSound"><div class="remoteTop"><span class="remoteBadge">${esc(e.source.toUpperCase())}</span><b title="${esc(e.name)}">${esc(e.name)}</b></div>
-    ${details?`<small>${esc(details)}</small>`:""}<small class="remoteCredit">${esc(e.creator||tr("Автор не вказаний"))} · ${license} · ${link}</small>
-    <div class="remoteActions">${ib(active?"stop":"play",active?tr("Зупинити прослуховування"):tr("Прослухати"),active?"stopSound()":`previewOnlineSound(${index})`,"ghost remotePreview",valid||active?"":"disabled")}
-    ${tool("keys",`importOnlineSound(${index},true)`,tr("Семплер"),"ghost remoteKeys",valid&&!onlineImporting?"":"disabled")}
-    ${tool("plus",`importOnlineSound(${index},false)`,tr("Кліп"),"remoteClip",valid&&!onlineImporting?"":"disabled")}</div>
-    ${!e.available?`<small>${tr("Лише сторінка джерела")}</small>`:active&&onlinePreview.loading?`<small>${tr("Завантаження аудіо…")}</small>`:""}</article>`;
+function onlineView() {
+  const s = onlineState();
+  return {
+    ...s, source: onlineSource, importing: onlineImporting,
+    items: s.items.map(e => {
+      const active = onlinePreview?.key === e.source + ":" + e.id;
+      const details = [e.category, e.n !== null ? pitch(e.n) : "",
+        e.duration !== null ? e.duration.toFixed(e.duration < 10 ? 2 : 1) + " s" : "",
+        e.format, e.size !== null ? (e.size / 1048576).toFixed(2) + " MiB" : ""];
+      return { ...e, active, loading: active && onlinePreview.loading, details: details.filter(Boolean).join(" · ") };
+    }),
+  };
 }
 function cancelOnlinePreview() {
   if(!onlinePreview)return;
