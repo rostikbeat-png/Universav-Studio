@@ -66,7 +66,7 @@ const localDesk = (() => {
     const publicSite=location.protocol==='https:';
     if(publicSite)register=false;
     $("app").innerHTML = `<div class="gate"><section>
-      <div class="row spread"><div class="signature">UNIVERSAL / STUDIO <span>0.17 LOCAL</span></div>${languageButton()}</div>
+      <div class="row spread"><div class="signature">UNIVERSAL / STUDIO <span>0.18 LOCAL</span></div>${languageButton()}</div>
       <div class="gateArt">${soundArt()}</div>
       <h1>${register ? tr("Новий профіль") : tr("Вхід у студію")}</h1>
       <form id="access" class="v">
@@ -76,7 +76,7 @@ const localDesk = (() => {
       <div id="authError" role="alert"></div>
       <button class="primary">${register ? tr("Створити профіль") : tr("Увійти")}</button></form>
       <button id="mode" class="ghost" ${publicSite?'hidden disabled':''}>${register ? tr("Уже є профіль? Увійти") : tr("Зареєструватися")}</button>
-      ${publicSite?`<small>${tr("На публічному сайті нові профілі створюються через підтверджені Google або Apple. Доступ до ШІ визначає адміністратор; безкоштовні рушії 0.17 працюють лише локально.")}</small>`:''}
+      ${publicSite?`<small>${txt("На публічному сайті нові профілі створюються через підтверджені Google або Apple. Доступ до ШІ визначає адміністратор; безкоштовні рушії 0.18 працюють лише локально.","On the public site, new profiles require a verified Google or Apple account. The administrator controls AI access. Free engines in 0.18 run locally only.")}</small>`:''}
       ${publicSite?"":'<a class="offlineEntry" href="/offline">'+txt("Відкрити без акаунта","Continue without an account")+'</a>'}
       <div class="providers">
         <button id="google" disabled aria-describedby="googleHint">${tr("Продовжити з Google")}</button>

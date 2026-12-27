@@ -136,7 +136,7 @@ export async function checkAuth(E,send,wait,size) {
   await E('window.previousDocument=true');
   await reload(send,wait);
   await wait(`$('googleHint')?.textContent.includes('redirect URL')`);
-  assert.equal(await E('document.title'),'Universal Studio 0.17 · Local');
+  assert.equal(await E('document.title'),'Universal Studio 0.18 · Local');
   assert.equal(await E(`document.querySelector('.gate h1').textContent`),'Sign in to Studio');
 }
 
@@ -168,7 +168,7 @@ export async function checkOffline(E,send,wait,size) {
   await wait(`$('newLocal') && !$('play') && document.querySelector('.sessionOpen')`);
   await E(`document.querySelector('.sessionOpen').click()`);
   await wait(`$('play') && $('save').textContent==='Saved'`);
-  assert.equal(await E('document.title'),'Universal Studio 0.17 · Offline');
+  assert.equal(await E('document.title'),'Universal Studio 0.18 · Offline');
   await E(`commit("Test",()=>{p.name='User title';p.tracks[0].name='Студія <img>';p.lyrics[0]='Зберегти'});
     coProducer.setTask(true);$('mixPrompt').value='Приспів <img>';$('mixPrompt').dispatchEvent(new Event('input'));$('language').click();$('language').click()`);
   assert.ok(await E(`document.querySelector('.projectTitle').textContent==='User title' &&

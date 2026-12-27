@@ -1,3 +1,4 @@
+import { CHROME_PATH as chromeExe } from './chrome.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, existsSync } from 'node:fs';
@@ -102,7 +103,6 @@ export async function checkAudioTools(E,send,wait,size) {
 // disposable; no original project or accounts are opened.
 if(import.meta.main) {
   const dir=mkdtempSync(resolve('tests/audio-chrome-'));
-  const chromeExe='C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
   assert.ok(existsSync(chromeExe),'Chrome installed');
   const chrome=spawn(chromeExe,['--headless=new','--remote-debugging-pipe','--no-first-run','--disable-sync',
     '--disable-background-networking','--disable-component-update','--disable-default-apps','--disable-extensions',

@@ -43,7 +43,7 @@ export function studio({file, daily = 8, clock = Date.now, env = {}, provider, t
   const html = Buffer.from(standalone
     .replace('<html lang="uk">','<html lang="uk" data-local="true">')
     .replace("connect-src 'none'", "connect-src 'self'")
-    .replace('Universal Studio 0.17 · Offline','Universal Studio 0.17 · Local'));
+    .replace('Universal Studio 0.18 · Offline','Universal Studio 0.18 · Local'));
   const db = new DatabaseSync(file);
   db.exec(`PRAGMA foreign_keys=ON;
     PRAGMA journal_mode=WAL;
@@ -227,7 +227,7 @@ if (import.meta.main) {
   server.on('error',e=>{console.error(e.code==='EADDRINUSE'?'Port 8767 is in use. Close the other local Studio server first.':e.message);process.exitCode=1;});
   server.listen(8767,process.env.STUDIO_HOST || '127.0.0.1',()=>{
     const url='http://127.0.0.1:8767/';
-    console.log('Universal Studio 0.17 · '+url+' · Ctrl+C to stop');
+    console.log('Universal Studio 0.18 · '+url+' · Ctrl+C to stop');
     if(process.platform==='win32'&&process.argv.includes('--open'))
       execFile('rundll32.exe',['url.dll,FileProtocolHandler',url],{windowsHide:true},err=>{if(err)console.log('Open '+url);});
   });

@@ -1,7 +1,7 @@
 <!doctype html><html lang="uk"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; base-uri 'none'">
-<meta name="theme-color" content="#151b25"><title>Universal Studio 0.17 · Offline</title>
+<meta name="theme-color" content="#151b25"><title>Universal Studio 0.18 · Offline</title>
 <style>
 /* manrope-cyrillic-ext-wght-normal */
 @font-face {
@@ -7405,7 +7405,7 @@ function assign(id, target=current(), pad) {
   });
 }
 function homeMasthead(){
-  return `<header class="homeHeader"><div class="brand"><span class="homeLogo">${icon("logo",28)}</span><strong>Universal <span>Studio</span> <small>0.17 ${hosted?"LOCAL":"OFFLINE"}</small></strong></div>
+  return `<header class="homeHeader"><div class="brand"><span class="homeLogo">${icon("logo",28)}</span><strong>Universal <span>Studio</span> <small>0.18 ${hosted?"LOCAL":"OFFLINE"}</small></strong></div>
   <div class="homeTopActions">${languageButton()}${ib("circle-question-mark",tr("Довідка"),"helpPanel()","ghost helpBtn")}</div></header>`;
 }
 function projectPanel() {
@@ -7778,7 +7778,7 @@ function helpPanel() {
  ]
    .map(([key, l]) => "<span>" + l + "</span><kbd>" + key + "</kbd>")
    .join("")}</div>
- <p class="mutedText">${txt("Версія 0.17 ·","Version 0.17 ·")} ${hosted ? tr("Локальний сервер · SQLite") : tr("Автономно · сховище браузера")}${tr(". Для перенесення на інший пристрій експортуйте JSON.")}</p></div>`,
+ <p class="mutedText">${txt("Версія 0.18 ·","Version 0.18 ·")} ${hosted ? tr("Локальний сервер · SQLite") : tr("Автономно · сховище браузера")}${tr(". Для перенесення на інший пристрій експортуйте JSON.")}</p></div>`,
   );
 }
 function masthead() {
@@ -11851,7 +11851,7 @@ const localDesk = (() => {
     const publicSite=location.protocol==='https:';
     if(publicSite)register=false;
     $("app").innerHTML = `<div class="gate"><section>
-      <div class="row spread"><div class="signature">UNIVERSAL / STUDIO <span>0.17 LOCAL</span></div>${languageButton()}</div>
+      <div class="row spread"><div class="signature">UNIVERSAL / STUDIO <span>0.18 LOCAL</span></div>${languageButton()}</div>
       <div class="gateArt">${soundArt()}</div>
       <h1>${register ? tr("Новий профіль") : tr("Вхід у студію")}</h1>
       <form id="access" class="v">
@@ -11861,7 +11861,7 @@ const localDesk = (() => {
       <div id="authError" role="alert"></div>
       <button class="primary">${register ? tr("Створити профіль") : tr("Увійти")}</button></form>
       <button id="mode" class="ghost" ${publicSite?'hidden disabled':''}>${register ? tr("Уже є профіль? Увійти") : tr("Зареєструватися")}</button>
-      ${publicSite?`<small>${tr("На публічному сайті нові профілі створюються через підтверджені Google або Apple. Доступ до ШІ визначає адміністратор; безкоштовні рушії 0.17 працюють лише локально.")}</small>`:''}
+      ${publicSite?`<small>${txt("На публічному сайті нові профілі створюються через підтверджені Google або Apple. Доступ до ШІ визначає адміністратор; безкоштовні рушії 0.18 працюють лише локально.","On the public site, new profiles require a verified Google or Apple account. The administrator controls AI access. Free engines in 0.18 run locally only.")}</small>`:''}
       ${publicSite?"":'<a class="offlineEntry" href="/offline">'+txt("Відкрити без акаунта","Continue without an account")+'</a>'}
       <div class="providers">
         <button id="google" disabled aria-describedby="googleHint">${tr("Продовжити з Google")}</button>

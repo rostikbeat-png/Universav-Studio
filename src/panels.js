@@ -157,7 +157,7 @@ function assign(id, target=current(), pad) {
   });
 }
 function homeMasthead(){
-  return `<header class="homeHeader"><div class="brand"><span class="homeLogo">${icon("logo",28)}</span><strong>Universal <span>Studio</span> <small>0.17 ${hosted?"LOCAL":"OFFLINE"}</small></strong></div>
+  return `<header class="homeHeader"><div class="brand"><span class="homeLogo">${icon("logo",28)}</span><strong>Universal <span>Studio</span> <small>0.18 ${hosted?"LOCAL":"OFFLINE"}</small></strong></div>
   <div class="homeTopActions">${languageButton()}${ib("circle-question-mark",tr("Довідка"),"helpPanel()","ghost helpBtn")}</div></header>`;
 }
 function projectPanel() {

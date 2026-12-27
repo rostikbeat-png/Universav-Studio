@@ -10,7 +10,7 @@ const parts = [
   `<!doctype html><html lang="uk"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; base-uri 'none'">
-<meta name="theme-color" content="#151b25"><title>Universal Studio 0.17 · Offline</title>
+<meta name="theme-color" content="#151b25"><title>Universal Studio 0.18 · Offline</title>
 <style>`,
   ...styles.map(name=>read(`src/${name}.css`)),
   `</style><body><div id="app"></div><div id="toast" role="status"></div>

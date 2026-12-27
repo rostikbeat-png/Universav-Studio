@@ -1,0 +1,15 @@
+node_modules/
+.env
+.env.*
+!.env.example
+*.sqlite*
+.vst-env/
+.DS_Store
+tests/local-*/
+tests/chrome-*/
+tests/audio-chrome-*/
+tests/sound-chrome-*/
+tests/ollama-*/
+tests/ai-*/
+tests/master-*/
+/evidence/*.png

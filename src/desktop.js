@@ -66,7 +66,7 @@ function helpPanel() {
  ]
    .map(([key, l]) => "<span>" + l + "</span><kbd>" + key + "</kbd>")
    .join("")}</div>
- <p class="mutedText">${txt("Версія 0.17 ·","Version 0.17 ·")} ${hosted ? tr("Локальний сервер · SQLite") : tr("Автономно · сховище браузера")}${tr(". Для перенесення на інший пристрій експортуйте JSON.")}</p></div>`,
+ <p class="mutedText">${txt("Версія 0.18 ·","Version 0.18 ·")} ${hosted ? tr("Локальний сервер · SQLite") : tr("Автономно · сховище браузера")}${tr(". Для перенесення на інший пристрій експортуйте JSON.")}</p></div>`,
   );
 }
 function masthead() {

@@ -37,7 +37,7 @@ try {
     const res=await fetch(origin+path);assert.equal(res.status,200);
     const html=await res.text();
     assert.equal(html.includes('<html lang="uk" data-local="true">'),local);
-    assert.ok(html.includes('Universal Studio 0.17'));
+    assert.ok(html.includes('Universal Studio 0.18'));
   }
   await call('projects','GET','',undefined,401);
   await call('projects','POST','us05='+'a'.repeat(64),{project},401);

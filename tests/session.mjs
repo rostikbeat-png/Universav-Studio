@@ -66,7 +66,7 @@ if(process.argv[2]){
   assert.equal(loaded.sections[0].bars,24);
   assert.equal(loaded.tracks[3].notes[0].s,24);
   assert.equal(loaded.tracks[3].notes[0].n,64);
-  console.log('PASS 0.16 synthetic project roundtrip into 0.17');
+  console.log('PASS Previous build synthetic project roundtrip into 0.18');
 }
 const {normalizeJob}=await import('../server/vst.mjs');
 const job={kind:'instrument',notes:[[69,0,1,.65]],duration:2};

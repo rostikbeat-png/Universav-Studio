@@ -1,3 +1,4 @@
+import { CHROME_PATH as chromeExe } from './chrome.mjs';
 import { spawn } from 'node:child_process';
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { once } from 'node:events';
@@ -28,7 +29,7 @@ app.listen(0,'127.0.0.1');
 await once(app,'listening');
 const origin = `http://127.0.0.1:${app.address().port}`;
 const testOrigins = new Set([origin]);
-const chrome = spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',[
+const chrome = spawn(chromeExe,[
   '--headless=new','--remote-debugging-pipe','--no-first-run','--disable-sync',
   '--disable-background-networking','--disable-component-update','--disable-default-apps',
   '--disable-extensions','--disable-breakpad','--disable-crash-reporter','--no-proxy-server',
@@ -261,7 +262,7 @@ try {
     assert.equal(await E("localDesk.api('projects').then(rows=>rows.length)"),2);
     console.log('PASS Chrome installed Qwen selector, blueprint preview, auto-open and no duplicate on edit, old intact');
     await checkHandoff(E,wait,true);
-  } finally { qapp.close(); await once(qapp,'close'); }
+  } finally { qapp.close(); qapp.closeAllConnections(); await once(qapp,'close'); }
   const gfile=resolve(dir,'gpt.sqlite');
   const env={STUDIO_AI_OWNER_EMAIL:owner,STUDIO_AI_PROVIDER:'openai',STUDIO_OPENAI_PAID:'1',
     STUDIO_OPENAI_API_KEY:'fake-only',STUDIO_OPENAI_MODELS:'gpt-6.2-sol',
@@ -302,7 +303,7 @@ try {
     assert.equal(await E('localDesk.profile().ai.sharedRemaining'),2);
     assert.equal(await E('localDesk.profile().quota.remaining'),6);
     console.log('PASS verified non-owner Google account GPT models, personal quota and shared cap UI');
-  } finally { gapp.close(); await once(gapp,'close'); }
+  } finally { gapp.close(); gapp.closeAllConnections(); await once(gapp,'close'); }
   const ffile=resolve(dir,'free.sqlite');
   const fenv={STUDIO_AI_PROVIDER:'free',STUDIO_FREE_ACCESS:'verified-google',STUDIO_FREE_GLOBAL_DAILY_LIMIT:'10',
     STUDIO_AI_PORT:'11555',STUDIO_OPENROUTER_API_KEY:'synthetic-only'};
@@ -324,7 +325,7 @@ try {
     await E("$('newLocal').click();localDesk.flush()");
     await checkFreeEngineUI(E,wait);
     assert.equal(freeCalls,3);
-  }finally{fapp.close();await once(fapp,'close');}
+  }finally{fapp.close(); fapp.closeAllConnections();await once(fapp,'close');}
   await send('Page.navigate',{url:pathToFileURL(resolve('dist/Studio.html')).href});
   await wait(`location.protocol==='file:' && $('newLocal') && !$('play')`);
   await E(`$('newLocal').click()`);
@@ -383,7 +384,7 @@ try {
     await closed;
     clearTimeout(kill);
   }
-  app.close();
+  app.close(); app.closeAllConnections();
   await once(app,'close');
   rmSync(dir,{recursive:true,force:true,maxRetries:10,retryDelay:200});
 }

@@ -1,4 +1,6 @@
-# Universal Studio 0.17
+# Universal Studio 0.18
+
+Use Node.js 24 or newer. Run `npm test` for the build, selected Node checks and Chrome smoke test. Smoke can be skipped if Chrome is missing. Run `npm run test:full` for the additional browser and audio suites, which require Chrome. Set `CHROME_PATH` to its executable if detection fails. CI checks Docker separately.
 
 [Запуск, нові функції та обмеження](README-UA.md)
 
