@@ -23,163 +23,8 @@ function scheduleProjectWorker(item) {
     history: item.history,
   });
 }
-function midi(x, stem = -1) {
-  let be = (n, k) => range(k).map((i) => (n >>> ((k - i - 1) * 8)) & 255),
-    vl = (n) => {
-      let a = [n & 127];
-      while ((n >>= 7)) a.unshift((n & 127) | 128);
-      return a;
-    },
-    chunk = (a) => [77, 84, 114, 107, ...be(a.length, 4), ...a],
-    tempo = Math.round(60000000 / x.bpm),
-    ts = [
-      chunk([
-        0,
-        255,
-        81,
-        3,
-        ...be(tempo, 3),
-        0,
-        255,
-        88,
-        4,
-        4,
-        2,
-        24,
-        8,
-        0,
-        255,
-        47,
-        0,
-      ]),
-    ];
-  x.tracks.forEach((t, i) => {
-    if ((stem >= 0 && stem !== i) || t.inst === "audio") return;
-    let ch = t.inst === "drum" ? 9 : i % 9,
-      ev = [];
-    t.notes.forEach((n) => {
-      if(n.muted)return;
-      let s = Math.round(n.s * 120);
-      ev.push(
-        [s, 144 | ch, n.n, clamp(Math.round(n.v * 127), 1, 127)],
-        [s + Math.max(1, Math.round(n.d * 120)), 128 | ch, n.n, 0],
-      );
-    });
-    ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-    let last = 0,
-      title = [...new TextEncoder().encode(t.name)],
-      a = [0, 255, 3, ...vl(title.length), ...title];
-    ev.forEach((e) => {
-      a.push(...vl(e[0] - last), ...e.slice(1));
-      last = e[0];
-    });
-    ts.push(chunk([...a, 0, 255, 47, 0]));
-  });
-  return new Uint8Array([
-    77,
-    84,
-    104,
-    100,
-    0,
-    0,
-    0,
-    6,
-    0,
-    1,
-    ...be(ts.length, 2),
-    1,
-    224,
-    ...ts.flat(),
-  ]);
-}
 function readMidi(bytes) {
-  let v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength),
-    i = 0,
-    U = () => v.getUint8(i++),
-    D = () => {
-      let n = v.getUint32(i);
-      i += 4;
-      return n;
-    },
-    W = () => {
-      let n = v.getUint16(i);
-      i += 2;
-      return n;
-    },
-    vl = () => {
-      let n = 0,
-        c;
-      do {
-        c = U();
-        n = n * 128 + (c & 127);
-        if (n > 268435455) throw Error("MIDI VLQ");
-      } while (c >= 128);
-      return n;
-    };
-  if (D() !== 0x4d546864 || D() !== 6 || W() > 1)
-    throw Error(tr("Потрібен MIDI формату 0 або 1"));
-  let count = W(),
-    ppq = W(),
-    bpm = 0,
-    out = [],
-    length = 0;
-  if (ppq > 32767 || !ppq) throw Error(tr("Час SMPTE не підтримується"));
-  while (count--) {
-    if (D() !== 0x4d54726b) throw Error(tr("Пошкоджено MIDI"));
-    let size = D(),
-      end = i + size,
-      time = 0,
-      running,
-      title = "",
-      on = {},
-      groups = {};
-    while (i < end) {
-      time += vl();
-      let op = U();
-      if (op < 128) {
-        i--;
-        op = running;
-        if (!op) throw Error(tr("Статус MIDI"));
-      } else if (op < 240) running = op;
-      if (op === 255) {
-        let type = U(),
-          len = vl();
-        if (type === 81 && !bpm && len === 3)
-          bpm = 60000000 / (v.getUint16(i) * 256 + v.getUint8(i + 2));
-        if (type === 3)
-          title = new TextDecoder().decode(bytes.slice(i, i + len));
-        i += len;
-        continue;
-      }
-      if (op === 240 || op === 247) {
-        let len = vl();
-        i += len;
-        continue;
-      }
-      let ch = op & 15,
-        cmd = op >> 4,
-        n = U(),
-        vel = cmd === 12 || cmd === 13 ? 0 : U(),
-        key = ch * 128 + n;
-      if (cmd === 9 && vel)
-        (on[key] ??= []).push([(time * 4) / ppq, vel / 127]);
-      else if ((cmd === 8 || cmd === 9) && on[key]?.length) {
-        let [s, v] = on[key].shift(),
-          d = Math.max(0.025, (time * 4) / ppq - s);
-        (groups[ch] ??= []).push({ s, n, d, v });
-        length = Math.max(length, s + d);
-      }
-    }
-    for (let [ch, notes] of Object.entries(groups))
-      out.push({
-        dr: +ch === 9,
-        name: title || "MIDI " + (out.length + 1),
-        notes,
-      });
-  }
-  if (!out.length || length > 16 * 512)
-    throw Error(tr("MIDI порожній або довший за 512 тактів"));
-  return { bpm: bpm || 120, out, length };
+  return parseMidi(bytes, tr);
 }
 const hosted = document.documentElement.hasAttribute("data-local");
 let db,
@@ -380,103 +225,15 @@ function recall(i = history.length - 1, redo = false) {
   render();
 }
 function projectData(x) {
-  let ids = uniq(
-    x.tracks
-      .flatMap((t) => [
-        ...idsOf(t),
-        ...t.takes.map((n) => n.src),
-        ...Object.values(t.map),
-        t.sample,
-      ])
-      .filter((i) => i && i.startsWith("u")),
-  );
-  return { ...x, assets: ids.map((i) => bank[i]) };
+  return projectWithAssets(x, bank, idsOf);
 }
 function projectFile(x) {
   return JSON.stringify(projectData(x));
 }
-const isNote = (n) =>
-  n &&
-  Number.isInteger(n.n) &&
-  n.n >= 0 &&
-  n.n < 128 &&
-  Number.isFinite(n.s) &&
-  n.s >= 0 &&
-  n.s < 8192 &&
-  Number.isFinite(n.d) &&
-  n.d > 0 &&
-  n.d <= 8192 &&
-  Number.isFinite(n.v) &&
-  n.v > 0 &&
-  n.v <= 1;
 async function fromJSON(obj) {
-  if (
-    !Array.isArray(obj.tracks) ||
-    obj.tracks.length < 6 ||
-    obj.tracks.length > 80 ||
-    !(obj.mode in scale) ||
-    !Number.isInteger(obj.key) ||
-    obj.key < 0 ||
-    obj.key > 11 ||
-    !Number.isFinite(obj.bpm) ||
-    obj.bpm < 35 ||
-    obj.bpm > 300
-  )
-    throw Error(tr("Невірний проєкт"));
-  let old = !obj.v,
-    base = projectBase(num(obj.style, 0, 14) | 0, obj.seed >>> 0, false, {}),
-    x = {
-      ...base,
-      ...obj,
-      id: uid(),
-      name: String(obj.name).slice(0, 140) + tr(" · копія"),
-      v: 2,
-      log: [tr("Імпорт проєкту")],
-    };
-  delete x.assets;
-  delete x.history;
-  x.seed = base.seed;
-  x.style = base.style;
-  if (
-    ![x.harm, x.groove, x.scheme, x.form, x.kit, x.variant].every(
-      Number.isInteger,
-    ) ||
-    !Array.isArray(x.dna) ||
-    !x.dna.every(Number.isFinite) ||
-    !Array.isArray(x.log) ||
-    !Object.hasOwn(scale, x.mode)
-  )
-    throw Error(tr("Параметри проєкту"));
-  if (!Number.isFinite(x.swing)) x.swing = 0;
-  x.master.vol = num(x.master.vol, 0, 1.35, 0.86);
-  x.master.pan = 0;
-  x.master.cut = 20000;
-  for (let k of ["scheme", "style", "form", "variant", "harm", "groove", "kit"])
-    if (x[k] < 0 || x[k] > 100000) throw Error(tr("Параметри поза межами"));
-  if (
-    !styleNames[x.style] ||
-    !schemeNames[x.scheme] ||
-    !progress[x.harm] ||
-    !grooves[x.groove]
-  )
-    throw Error(tr("Невідома схема"));
-
-  let start = 0;
-  x.sections = obj.sections.map((z) => {
-    let id = old ? String(z.name)[0] : z.id;
-    if (
-      !Object.hasOwn(sectionNames, id) ||
-      !Number.isInteger(z.bars) ||
-      z.bars <= 0
-    )
-      throw Error(tr("Секції пошкоджено"));
-    let a = { id, start, bars: z.bars };
-    if (z.plain === true) a.plain = true;
-    if(typeof z.title==="string")a.title=z.title.slice(0,50);
-    start += z.bars;
-    return a;
+  const prepared = prepareProjectImport(obj, {
+    scale, sectionNames, styleNames, schemeNames, progress, grooves, projectBase, uid, num, tr,
   });
-  if (start < 1 || start > 512) throw Error(tr("Довжина поза межами"));
   let remap = {};
   for (let a of obj.assets || []) {
     if (!a || typeof a.audio !== "string") throw Error(tr("Пошкоджене аудіо"));
@@ -487,82 +244,10 @@ async function fromJSON(obj) {
     if (db) await put("audio", e);
     remap[a.id] = e.id;
   }
-  const ref = (id) => remap[id] || id;
-  function checkNote(n) {
-    if (!isNote(n) || n.s >= start * 16) throw Error(tr("Некоректна нота"));
-    if (n.src) {
-      for(const f of ["fadeIn","fadeOut"])if(n[f]!==undefined)n[f]=num(n[f],0,30);
-      n.shift = num(n.shift, -24, 24, 0);
-      n.src = ref(n.src);
-      if (!Object.hasOwn(bank, n.src)) throw Error(tr("Немає семпла"));
-    }
-    return n;
-  }
-  const rack = (r) =>
-    r
-      .filter((f) => Object.hasOwn(fxnames, f.id))
-      .map(f=>({
-        ...fx(f.id,num(f.v,f.id==='eq'?-12:0,f.id==='eq'?12:1)),
-        on:f.on!==false,
-        ...(f.id==='eq8'?{gains:Array.from({length:8},(_,i)=>num(f.gains?.[i],-12,12,0))}:{})
-      }));
-  x.tracks = obj.tracks.map((t, i) => {
-    let a = old
-      ? {
-          ...base.tracks[Math.min(i, 6)],
-          ...t,
-          inst: i === 0 ? "drum" : i === 5 ? "audio" : "synth",
-          rack: [
-            fx("eq", 0),
-            fx("drive", t.drive),
-            fx("verb", t.verb),
-            fx("delay", t.delay),
-          ],
-        }
-      : t;
-    if (
-      !Object.hasOwn(instruments, a.inst) ||
-      !waveforms.includes(a.wave) ||
-      !waveforms.includes(a.second) ||
-      !Number.isInteger(a.kind) ||
-      a.kind < 0 ||
-      a.kind > 7
-    )
-      throw Error(tr("Інструмент"));
-    a.name = String(t.name ?? (a.inst === "audio" ? tr("Аудіо") : a.name ?? instruments[a.inst]));
-    a.auto = Object.fromEntries(
-      Object.entries(a.auto || {}).map(([k, v]) => [k, num(v, 0, 1.5, 1)]),
-    );
-    a.vol = num(a.vol, 0, 1.35);
-    a.pan = num(a.pan, -1, 1);
-    a.cut = num(a.cut, 100, 20000);
-    a.detune = num(a.detune, 0, 35);
-    if(a.soundProfile!==undefined&&!soundProfiles.includes(a.soundProfile))delete a.soundProfile;
-    a.attack = num(a.attack, 0.001, 1);
-    a.release = num(a.release, 0.01, 4);
-    a.duck = num(a.duck, 0, 1);
-    if (a.inst === "drum") a.mix = num(a.mix, 0, 1, 0.6);
-    a.notes = a.notes.map(checkNote);
-    a.takes = (a.takes || []).map(checkNote);
-    a.rack = rack(a.rack);
-    for (let n in a.map) {
-      if (!/^\d+$/.test(n) || +n > 127) throw Error(tr("Мапа MIDI"));
-      a.map[n] = ref(a.map[n]);
-    }
-    if (a.sample) a.sample = ref(a.sample);
-    if (idsOf(a).some((id) => !Object.hasOwn(bank, id)))
-      throw Error(tr("Невідомий семпл"));
-    return a;
+  return finishProjectImport(prepared, remap, {
+    bank, num, tr, fx, fxnames, instruments, waveforms, soundProfiles,
+    idsOf, track, kit, validMasterProcessing,
   });
-  if (old) {
-    let t = track(5, tr("Перкусія"), "drum");
-    t.mix = 0.8;
-    t.map = kit(3);
-    x.tracks.splice(5, 0, t);
-  }
-  x.master.rack = rack(x.master.rack);
-  if(x.master.processing&&!validMasterProcessing(x.master.processing))delete x.master.processing;
-  return x;
 }
 function midiProject(data, name) {
   let { out, bpm, length } = readMidi(data),

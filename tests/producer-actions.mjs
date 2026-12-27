@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 import {webcrypto} from 'node:crypto';
+import * as comparison from '../src/core/project-similarity.ts';
+import * as composition from '../src/core/composition.ts';
+import * as musicTheory from '../src/core/music-theory.ts';
 import {bars,unit,secAt} from '../src/core/project-time.ts';
 
 // Test public commands against the actual music model, real commit/undo and
@@ -9,7 +12,7 @@ import {bars,unit,secAt} from '../src/core/project-time.ts';
 const source=name=>readFileSync(new URL('../src/'+name,import.meta.url),'utf8');
 const pack=source('pack.json');
 function fixture(hosted=false){
-  const c=createContext({console,structuredClone,crypto:webcrypto,bars,unit,secAt,
+  const c=createContext({...comparison,...composition,...musicTheory,console,structuredClone,crypto:webcrypto,bars,unit,secAt,
     document:{documentElement:{hasAttribute:()=>hosted},getElementById:id=>id==='pack'?{textContent:pack}:null,querySelector:()=>null},
     localStorage:{getItem:()=>null,setItem:()=>{}},language:'en',labels:x=>x,tr:x=>x,locale:()=> 'en-US',
     stop:()=>{},render:()=>{},resetPick:()=>{},updateUndo:()=>{},fail:e=>{throw e},

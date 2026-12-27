@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import vm from 'node:vm';
-const content=readFileSync(new URL('../src/audio.js',import.meta.url),'utf8');
-const x=vm.runInNewContext(content.slice(content.indexOf('function audioWav('),content.indexOf('async function bounce('))+';({audioWav,analyzeMix})',{clamp:(s,a,b)=>Math.max(a,Math.min(b,s)),avg:a=>a.reduce((s,n)=>s+n,0)/a.length});
+import * as x from '../src/core/audio-buffer.ts';
 const samples=[Float32Array.from([0,.5,-.5,1.3]),Float32Array.from([-.25,0,.25,-1.3])];
 const buf={length:4,sampleRate:48000,numberOfChannels:2,getChannelData:i=>samples[i]};
 for(const bits of [16,24,32]){
@@ -22,3 +19,35 @@ assert.throws(()=>x.audioWav(buf,8));
 const silent=new Float32Array(48000);
 assert.equal(x.analyzeMix({length:silent.length,getChannelData:()=>silent}).lufs,-Infinity);
 console.log('PASS WAV 16/24-bit PCM / 32-bit float headers, sample values, clipping semantics, silent QC');
+
+const mono = Float32Array.of(.25,NaN,Infinity,-Infinity);
+const wav = Buffer.from(x.audioWav({...buf,sampleRate:44100,numberOfChannels:1,getChannelData:i=>{
+  assert.equal(i,0);
+  return mono;
+}},32));
+assert.equal(wav.readUInt32LE(24),44100);
+assert.equal(wav.readUInt32LE(28),44100*8);
+assert.deepEqual(Array.from({length:8},(_,i)=>wav.readFloatLE(58+4*i)),[.25,.25,0,0,0,0,0,0]);
+assert.throws(()=>x.audioWav({...buf,length:2**30},32),/WAV length limit/);
+const tone = Float32Array.from(silent,(_,i)=>.5*Math.sin(2*Math.PI*1000*i/48000));
+const mix = {length:tone.length,getChannelData:()=>tone};
+const report = x.analyzeMix(mix);
+assert.ok(Math.abs(report.peak+6.0206)<.001);
+assert.equal(report.clip,0);
+assert.ok(Math.abs(report.lufs+6.02)<.1);
+tone[0]=1;
+assert.equal(x.analyzeMix(mix).clip,2);
+console.log('PASS mono conversion, non-finite samples, WAV size limit and stereo mix measurements');
+const masterBuffer = {...mix, sampleRate:48000, numberOfChannels:2};
+const noSignal = () => Error('Silent mix');
+assert.throws(()=>x.masteringMetrics({...masterBuffer,getChannelData:()=>silent},noSignal),/Silent mix/);
+tone[0]=0;
+const metrics = x.masteringMetrics(masterBuffer,noSignal);
+assert.equal(metrics.peak,-6.02);
+assert.equal(metrics.crest,3.01);
+assert.ok(Math.abs(metrics.low+metrics.mid+metrics.high-100)<.02);
+assert.equal(x.masteringRule({...metrics,crest:17},'dynamic').ratio,1);
+assert.equal(x.masteringRule({...metrics,crest:17},'stream').ratio,1.5);
+tone[100]=NaN;
+assert.throws(()=>x.masteringMetrics(masterBuffer,noSignal),/Non-finite signal/);
+console.log('PASS mastering levels, spectrum, compressor targets and invalid signal handling');

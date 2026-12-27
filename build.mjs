@@ -1,7 +1,7 @@
 // Node 26 equivalent of build.py. Keep the same asset order and HTML template.
 import { existsSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
-const typed = ['core/project-time', 'separate-signal'];
+const typed = ['core/project-time', 'core/midi', 'core/project-json', 'core/music-theory', 'core/composition', 'core/project-similarity', 'core/audio-buffer', 'core/signal-analysis', 'separate-signal'];
 const file = path => new URL(path,import.meta.url);
 const read = path => readFileSync(file(path),'utf8').replace(/\r\n?/g,'\n');
 const embed = (id,path) => `<script type="application/json" id="${id}">${read(path).replaceAll('</','<\\/')}</script>`;

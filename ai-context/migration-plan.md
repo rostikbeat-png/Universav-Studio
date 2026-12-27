@@ -45,16 +45,16 @@ The owner can change a decision. Then change this table first.
 
 ## Phase 2. Server to TypeScript (skill `migrate-to-typescript`, part A)
 
-- [ ] **2.1** Install `typescript` and `@types/node`, add `tsconfig.json`. Check: `typecheck` appears in `verify`.
+- [x] **2.1** Install `typescript` and `@types/node`, add `tsconfig.json`. Check: `typecheck` appears in `verify`.
 - [ ] **2.2** One file per step, in the order from the skill:
-  brief [ ], action-protocol [ ], projects [ ], library [ ], vst [ ], oidc [ ], oauth [ ], free-providers [ ], provider [ ], sounds [ ], ai [ ], main [ ].
+  brief [x], action-protocol [x], projects [x], library [ ], vst [ ], oidc [ ], oauth [ ], free-providers [ ], provider [ ], sounds [ ], ai [ ], main [ ].
 
 ## Phase 3. Pure browser logic to TypeScript (same skill, part B)
 
-- [ ] **3.1** `separateSignal`.
-- [ ] **3.2** MIDI and project JSON code from `io.js`.
-- [ ] **3.3** Music theory and composing from `music.js`.
-- [ ] **3.4** WAV and measurement code from `audio.js`, `mastering.js`, `audio-tools.js`.
+- [x] **3.1** `separateSignal`.
+- [x] **3.2** MIDI and project JSON code from `io.js`.
+- [x] **3.3** Music theory and composing from `music.js`.
+- [x] **3.4** WAV and measurement code from `audio.js`, `mastering.js`, `audio-tools.js`.
 
 ## Phase 4. UI to React (skill `migrate-ui-to-react`)
 

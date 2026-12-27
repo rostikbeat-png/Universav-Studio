@@ -2978,6 +2978,932 @@ const projectCycleRange = (
   return [bar * 16, (bar + 1) * 16];
 };
 
+function midi(x             , stem = -1) {
+  let be = (n        , k        ) => Array.from({ length: k }, (_, i) => (n >>> ((k - i - 1) * 8)) & 255),
+    vl = (n        ) => {
+      let a = [n & 127];
+      while ((n >>= 7)) a.unshift((n & 127) | 128);
+      return a;
+    },
+    chunk = (a          ) => [77, 84, 114, 107, ...be(a.length, 4), ...a],
+    tempo = Math.round(60000000 / x.bpm),
+    ts = [
+      chunk([
+        0,
+        255,
+        81,
+        3,
+        ...be(tempo, 3),
+        0,
+        255,
+        88,
+        4,
+        4,
+        2,
+        24,
+        8,
+        0,
+        255,
+        47,
+        0,
+      ]),
+    ];
+  x.tracks.forEach((t, i) => {
+    if ((stem >= 0 && stem !== i) || t.inst === "audio") return;
+    let ch = t.inst === "drum" ? 9 : i % 9,
+      ev             = [];
+    t.notes.forEach((n) => {
+      if(n.muted)return;
+      let s = Math.round(n.s * 120);
+      ev.push(
+        [s, 144 | ch, n.n, Math.max(1, Math.min(Math.round(n.v * 127), 127))],
+        [s + Math.max(1, Math.round(n.d * 120)), 128 | ch, n.n, 0],
+      );
+    });
+    ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    let last = 0,
+      title = [...new TextEncoder().encode(t.name)],
+      a = [0, 255, 3, ...vl(title.length), ...title];
+    ev.forEach((e) => {
+      a.push(...vl(e[0] - last), ...e.slice(1));
+      last = e[0];
+    });
+    ts.push(chunk([...a, 0, 255, 47, 0]));
+  });
+  return new Uint8Array([
+    77,
+    84,
+    104,
+    100,
+    0,
+    0,
+    0,
+    6,
+    0,
+    1,
+    ...be(ts.length, 2),
+    1,
+    224,
+    ...ts.flat(),
+  ]);
+}
+function parseMidi(bytes            , tr                             ) {
+  let v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+    i = 0,
+    U = () => v.getUint8(i++),
+    D = () => {
+      let n = v.getUint32(i);
+      i += 4;
+      return n;
+    },
+    W = () => {
+      let n = v.getUint16(i);
+      i += 2;
+      return n;
+    },
+    vl = () => {
+      let n = 0,
+        c;
+      do {
+        c = U();
+        n = n * 128 + (c & 127);
+        if (n > 268435455) throw Error("MIDI VLQ");
+      } while (c >= 128);
+      return n;
+    };
+  if (D() !== 0x4d546864 || D() !== 6 || W() > 1)
+    throw Error(tr("Потрібен MIDI формату 0 або 1"));
+  let count = W(),
+    ppq = W(),
+    bpm = 0,
+    out                                                     = [],
+    length = 0;
+  if (ppq > 32767 || !ppq) throw Error(tr("Час SMPTE не підтримується"));
+  while (count--) {
+    if (D() !== 0x4d54726b) throw Error(tr("Пошкоджено MIDI"));
+    let size = D(),
+      end = i + size,
+      time = 0,
+      running                    ,
+      title = "",
+      on                                     = {},
+      groups                             = {};
+    while (i < end) {
+      time += vl();
+      let op = U();
+      if (op < 128) {
+        i--;
+        op = running ?? 0;
+        if (!op) throw Error(tr("Статус MIDI"));
+      } else if (op < 240) running = op;
+      if (op === 255) {
+        let type = U(),
+          len = vl();
+        if (type === 81 && !bpm && len === 3)
+          bpm = 60000000 / (v.getUint16(i) * 256 + v.getUint8(i + 2));
+        if (type === 3)
+          title = new TextDecoder().decode(bytes.slice(i, i + len));
+        i += len;
+        continue;
+      }
+      if (op === 240 || op === 247) {
+        let len = vl();
+        i += len;
+        continue;
+      }
+      let ch = op & 15,
+        cmd = op >> 4,
+        n = U(),
+        vel = cmd === 12 || cmd === 13 ? 0 : U(),
+        key = ch * 128 + n;
+      if (cmd === 9 && vel)
+        (on[key] ??= []).push([(time * 4) / ppq, vel / 127]);
+      else if ((cmd === 8 || cmd === 9) && on[key]?.length) {
+        let [s, v] = on[key].shift() ,
+          d = Math.max(0.025, (time * 4) / ppq - s);
+        (groups[ch] ??= []).push({ s, n, d, v });
+        length = Math.max(length, s + d);
+      }
+    }
+    for (let [ch, notes] of Object.entries(groups))
+      out.push({
+        dr: +ch === 9,
+        name: title || "MIDI " + (out.length + 1),
+        notes,
+      });
+  }
+  if (!out.length || length > 16 * 512)
+    throw Error(tr("MIDI порожній або довший за 512 тактів"));
+  return { bpm: bpm || 120, out, length };
+}
+
+// Keep the editor's sample resolver and asset store outside the file format.
+function projectWithAssets                                   (
+  x   , bank                                       , idsOf                                ,
+) {
+  const ids = new Set(
+    x.tracks.flatMap((t) => [
+      ...idsOf(t),
+      ...t.takes.map((n) => n.src),
+      ...Object.values(t.map),
+      t.sample,
+    ]).filter((i)              => !!i && i.startsWith("u")),
+  );
+  return { ...x, assets: Array.from(ids, (i) => bank[i]) };
+}
+
+function isNote(value         )          {
+  if (!value || typeof value !== "object") return false;
+  const n = value                           ;
+  return typeof n.n === "number" && Number.isInteger(n.n) && n.n >= 0 && n.n < 128 &&
+    typeof n.s === "number" && Number.isFinite(n.s) && n.s >= 0 && n.s < 8192 &&
+    typeof n.d === "number" && Number.isFinite(n.d) && n.d > 0 && n.d <= 8192 &&
+    typeof n.v === "number" && Number.isFinite(n.v) && n.v > 0 && n.v <= 1;
+}
+
+function readProjectSections(
+  input         , old         , sectionNames        , tr                             ,
+) {
+  let start = 0;
+  if (!Array.isArray(input)) throw Error(tr("Секції пошкоджено"));
+  const sections = input.map((value         ) => {
+    if (!value || typeof value !== "object") throw Error(tr("Секції пошкоджено"));
+    const z = value                           ;
+    const id = old ? String(z.name)[0] : z.id;
+    if (!Object.hasOwn(sectionNames, id               ) ||
+        typeof z.bars !== "number" || !Number.isInteger(z.bars) || z.bars <= 0)
+      throw Error(tr("Секції пошкоджено"));
+    const a              = { id: id                     , start, bars: z.bars };
+    if (z.plain === true) a.plain = true;
+    if (typeof z.title === "string") a.title = z.title.slice(0, 50);
+    start += z.bars;
+    return a;
+  });
+  if (start < 1 || start > 512) throw Error(tr("Довжина поза межами"));
+  return { sections, bars: start };
+}
+
+// Check project settings before the editor imports any embedded audio.
+function prepareProjectImport(input         , defaults                 ) {
+  const { scale, sectionNames, styleNames, schemeNames, progress, grooves, projectBase, uid, num, tr } = defaults;
+  const obj = input                           ;
+  if (
+    !Array.isArray(obj.tracks) ||
+    obj.tracks.length < 6 ||
+    obj.tracks.length > 80 ||
+    !((obj.mode               ) in scale) ||
+    typeof obj.key !== "number" || !Number.isInteger(obj.key) ||
+    obj.key < 0 ||
+    obj.key > 11 ||
+    typeof obj.bpm !== "number" || !Number.isFinite(obj.bpm) ||
+    obj.bpm < 35 ||
+    obj.bpm > 300
+  )
+    throw Error(tr("Невірний проєкт"));
+  let old = !obj.v,
+    base = projectBase(num(obj.style, 0, 14) | 0, Number(obj.seed) >>> 0, false, {}),
+    x                                                        = {
+      ...base,
+      ...obj,
+      id: uid(),
+      name: String(obj.name).slice(0, 140) + tr(" · копія"),
+      v: 2,
+      log: [tr("Імпорт проєкту")],
+    };
+  delete x.assets;
+  delete x.history;
+  x.seed = base.seed;
+  x.style = base.style;
+  if (
+    ![x.harm, x.groove, x.scheme, x.form, x.kit, x.variant].every(
+      Number.isInteger,
+    ) ||
+    !Array.isArray(x.dna) ||
+    !x.dna.every(Number.isFinite) ||
+    !Array.isArray(x.log) ||
+    !Object.hasOwn(scale, x.mode)
+  )
+    throw Error(tr("Параметри проєкту"));
+  if (!Number.isFinite(x.swing)) x.swing = 0;
+  x.master.vol = num(x.master.vol, 0, 1.35, 0.86);
+  x.master.pan = 0;
+  x.master.cut = 20000;
+  for (let k of ["scheme", "style", "form", "variant", "harm", "groove", "kit"]         )
+    if (x[k] < 0 || x[k] > 100000) throw Error(tr("Параметри поза межами"));
+  if (
+    !styleNames[x.style] ||
+    !schemeNames[x.scheme] ||
+    !progress[x.harm] ||
+    !grooves[x.groove]
+  )
+    throw Error(tr("Невідома схема"));
+
+  const { sections, bars: start } = readProjectSections(obj.sections, old, sectionNames, tr);
+  x.sections = sections;
+  return { x, base, old, bars: start };
+}
+
+// Resolve references only after the editor has assigned local sample IDs.
+function finishProjectImport(
+  prepared                                         ,
+  remap                        ,
+  tools             ,
+) {
+  const { x, base, old, bars: start } = prepared;
+  const { bank, num, tr, fx, fxnames, instruments, waveforms, soundProfiles,
+    idsOf, track, kit, validMasterProcessing } = tools;
+  const ref = (id        ) => remap[id] || id;
+  function checkNote(n          ) {
+    if (!isNote(n) || n.s >= start * 16) throw Error(tr("Некоректна нота"));
+    if (n.src) {
+      for(const f of ["fadeIn","fadeOut"]         )if(n[f]!==undefined)n[f]=num(n[f],0,30);
+      n.shift = num(n.shift, -24, 24, 0);
+      n.src = ref(n.src);
+      if (!Object.hasOwn(bank, n.src)) throw Error(tr("Немає семпла"));
+    }
+    return n;
+  }
+  const rack = (r                   ) =>
+    r
+      .filter((f) => Object.hasOwn(fxnames, f.id))
+      .map(f=>({
+        ...fx(f.id,num(f.v,f.id==='eq'?-12:0,f.id==='eq'?12:1)),
+        on:f.on!==false,
+        ...(f.id==='eq8'?{gains:Array.from({length:8},(_,i)=>num(f.gains?.[i],-12,12,0))}:{})
+      }));
+  x.tracks = x.tracks.map((t                                                               , i) => {
+    let a            = old
+      ? {
+          ...base.tracks[Math.min(i, 6)],
+          ...t,
+          inst: i === 0 ? "drum" : i === 5 ? "audio" : "synth",
+          rack: [
+            fx("eq", 0),
+            fx("drive", t.drive),
+            fx("verb", t.verb),
+            fx("delay", t.delay),
+          ],
+        }
+      : t;
+    if (
+      !Object.hasOwn(instruments, a.inst) ||
+      !waveforms.includes(a.wave) ||
+      !waveforms.includes(a.second) ||
+      !Number.isInteger(a.kind) ||
+      a.kind < 0 ||
+      a.kind > 7
+    )
+      throw Error(tr("Інструмент"));
+    a.name = String(t.name ?? (a.inst === "audio" ? tr("Аудіо") : a.name ?? instruments[a.inst]));
+    a.auto = Object.fromEntries(
+      Object.entries(a.auto || {}).map(([k, v]) => [k, num(v, 0, 1.5, 1)]),
+    );
+    a.vol = num(a.vol, 0, 1.35);
+    a.pan = num(a.pan, -1, 1);
+    a.cut = num(a.cut, 100, 20000);
+    a.detune = num(a.detune, 0, 35);
+    if(a.soundProfile!==undefined&&!soundProfiles.includes(a.soundProfile))delete a.soundProfile;
+    a.attack = num(a.attack, 0.001, 1);
+    a.release = num(a.release, 0.01, 4);
+    a.duck = num(a.duck, 0, 1);
+    if (a.inst === "drum") a.mix = num(a.mix, 0, 1, 0.6);
+    a.notes = a.notes.map(checkNote);
+    a.takes = (a.takes || []).map(checkNote);
+    a.rack = rack(a.rack);
+    for (let n in a.map) {
+      if (!/^\d+$/.test(n) || +n > 127) throw Error(tr("Мапа MIDI"));
+      a.map[n] = ref(a.map[n]);
+    }
+    if (a.sample) a.sample = ref(a.sample);
+    if (idsOf(a).some((id) => !Object.hasOwn(bank, id)))
+      throw Error(tr("Невідомий семпл"));
+    return a;
+  });
+  if (old) {
+    let t = track(5, tr("Перкусія"), "drum");
+    t.mix = 0.8;
+    t.map = kit(3);
+    x.tracks.splice(5, 0, t);
+  }
+  x.master.rack = rack(x.master.rack);
+  if(x.master.processing&&!validMasterProcessing(x.master.processing))delete x.master.processing;
+  return x;
+}
+
+const keys = "C C# D D# E F F# G G# A A# B".split(" ");
+const pitch = (n        ) => keys[n % 12] + (Math.floor(n / 12) - 1);
+const scale = { minor: [0, 2, 3, 5, 7, 8, 10], major: [0, 2, 4, 5, 7, 9, 11] };
+
+const schemes = [
+    "hivhbf",
+    "ivhvhf",
+    "hvbhvf",
+    "ibdvdif",
+    "ivhbdhf",
+    "ivbhvf",
+    "ivhvdhf",
+  ];
+
+function sections(s        , len        )                 {
+  // Keep the sections that fit. Each needs at least one full bar.
+  let a = schemes[s].slice(0, len).split("")                        ,
+    w = a.map((c)         =>
+      c === "v" ? 4 : c === "h" || c === "d" ? 3 : c === "b" ? 2 : 1,
+    ),
+    total = w.reduce((x, y) => x + y),
+    start = 0;
+  return a.map((id, i) => {
+    let end =
+      i === a.length - 1
+        ? len
+        : Math.max(start + 1, Math.min(
+            Math.round(
+              (w.slice(0, i + 1).reduce((x, y) => x + y) * len) / total,
+            ),
+            len - a.length + i + 1,
+          ));
+    let t = { id, start, bars: end - start };
+    start = end;
+    return t;
+  });
+}
+
+// Scale degrees are zero-based and can extend below the root.
+const mid = (x          , d        , base = 48) =>
+  base + x.key + scale[x.mode][(d + 700) % 7] + 12 * Math.floor(d / 7);
+
+// Ascending MIDI order breaks equal-distance ties toward the lower pitch.
+function nearest(n        , key        , mode                  ) {
+  return Array.from({ length: 128 }, (_, i) => i)
+    .filter((m) => scale[mode].includes((m + 120 - key) % 12))
+    .sort((a, b) => Math.abs(a - n) - Math.abs(b - n))[0];
+}
+
+const pick =    (a              , r              ) => a[Math.floor(r() * a.length)];
+
+function rand(s        ) {
+  return () => {
+    s |= 0;
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const grooves = [
+  [0, 6, 10, 15],
+  [0, 7, 10, 14],
+  [0, 3, 8, 11],
+  [0, 4, 7, 10, 12],
+  [0, 6, 8, 13],
+  [0, 5, 10],
+  [0, 6, 8, 12],
+  [0, 10],
+  [0, 4, 8, 12],
+  [0, 10, 13],
+  [0, 4, 8, 12],
+  [0, 7, 8, 10],
+  [0, 7, 11],
+  [0, 3, 7, 10, 14],
+  [0],
+];
+
+const progress = [
+  [0, 5, 2, 6],
+  [0, 3, 6, 0],
+  [0, 5, 3, 4],
+  [0, 2, 5, 3],
+  [0, 6, 5, 4],
+  [0, 2, 3, 5],
+];
+
+// The editor and CoProducer share this generator. Random draw order affects saved seeds.
+function createComposer({ bars, secAt, mid, clamp, range, uniq }                  ) {
+  return function compose(x             , s        ) {
+    const r = rand(s),
+      [dark, en, de, odd, space] = x.dna.map((v) => v / 100),
+      g = x.groove,
+      h = x.harm,
+      f = x.form;
+    let pattern = grooves[g].slice(),
+      variant = x.variant;
+    if (variant % 3 === 1) pattern.push([2, 5, 9, 11, 15][variant % 5]);
+    if (variant % 3 === 2)
+      pattern = pattern.map((k, j) => (j === 1 ? (k + 1) % 16 : k));
+    pattern = uniq(pattern).sort((a, b) => a - b);
+    let motif = range(5).map((_, i) =>
+      f === 4
+        ? i
+        : f === 3 && i < 3
+          ? 2
+          : f === 2
+            ? pick([0, 5, 7, 9], r)
+            : Math.floor(r() * 7),
+    );
+    motif[0] = pick([0, 2, 4], r);
+    x.tracks.slice(0, 6).forEach((t) => {
+      if (!t.lock) t.notes = [];
+    });
+    function add(i        , s        , n        , d        , v        , other                     = {}) {
+      if (!x.tracks[i].lock)
+        x.tracks[i].notes.push({
+          s,
+          n: clamp(n, 0, 127),
+          d: Math.min(d, bars(x) * 16 - s),
+          v: clamp(+v.toFixed(3), 0.015, 1),
+          ...other,
+        });
+    }
+    for (let b = 0; b < bars(x); b++) {
+      let a = b * 16,
+        z = secAt(x, b) ,
+        j = b - z.start,
+        id = z.id,
+        hot = "hd".includes(id) || (id === "f" && x.scheme === 6),
+        quiet = id === "i" || id === "b",
+        end = j === z.bars - 1,
+        deg = progress[h][b % 4],
+        half = (x.scheme === 4 && id === "d") || [0, 1, 2, 3, 7].includes(g),
+        root = mid(x, deg),
+        ch = [root, mid(x, deg + 2), mid(x, deg + 4)],
+        pulse = hot ? 1 : id === "v" ? 0.76 : 0.56;
+      if (h === 1 && b % 4 === 1) ch[1] = root + 4;
+      if (h === 2 && b % 4 === 3) ch[1] = root + (x.mode === "minor" ? 4 : 3);
+      if (h === 5 && id === "b") ch = [root + 1, root + 5, root + 8];
+      if (id !== "d" || j % 2 === 0)
+        ch.forEach((n, i) => {
+          add(2, a + i * 0.07, n, hot ? 6 : 11, 0.51 * pulse);
+          if (hot) add(2, a + 9 + i * 0.05, n, 4, 0.34);
+        });
+      if (quiet || hot || id === "f")
+        ch.slice(0, 2).forEach((n) => add(4, a, n + 12, 15.7, 0.34));
+      if (!quiet || (id === "b" && x.scheme !== 5 && j % 2 === 1)) {
+        let kicks = pattern.filter((k) => !k || r() < 0.72 + de * 0.45);
+        if (end && id !== "f") kicks = kicks.filter((k) => k < 13);
+        if (g === 14 || (id === "f" && !hot)) kicks = [0];
+        for (let k of kicks) add(0, a + k, 36, 1.3, 0.74 + en * 0.21);
+        if (g !== 14 && !(id === "f" && !hot)) {
+          for (let k of half ? [8] : [4, 12])
+            add(0, a + k, 38, 1, 0.69 + en * 0.18);
+          for (
+            let k = 0;
+            k < 16;
+            k += g === 9 || (g === 3 && hot) || de > 0.78 ? 1 : 2
+          )
+            if (r() < 0.48 + en * 0.55)
+              add(
+                0,
+                a + k,
+                k % 4 === 2 && g === 8 ? 46 : 42,
+                0.7,
+                (k % 4 ? 0.32 : 0.49) * (0.65 + r() * 0.48),
+              );
+          if (end)
+            for (let k of [13, 14.5, 15, 15.5])
+              add(0, a + k, 38, 0.4, 0.22 + 0.08 * (k - 13));
+        }
+        let bass =
+          h === 3 ? 24 + x.key : h === 4 ? 36 + x.key - (b % 4) : ch[0] - 24;
+        if (bass < 28) bass += 12;
+        if (bass > 42) bass -= 12;
+        kicks.forEach((k, i) => {
+          let d = (kicks[i + 1] ?? 16) - k;
+          add(
+            1,
+            a + k,
+            bass + (k >= 10 && r() < 0.22 ? 12 : 0),
+            d * (0.66 + r() * 0.31),
+            0.69 + r() * 0.2,
+            { glide: k >= 10 && r() < 0.36 ? 5 : 0 },
+          );
+        });
+      }
+      let steps = [
+        [0, 3, 6, 11, 14],
+        [1, 4, 7, 10, 13],
+        [0, 2, 6, 9, 12],
+        [0, 3, 6, 10, 14],
+        [0, 4, 7, 10, 13],
+      ][f];
+      if (id !== "b" || j % 2 === 0)
+        steps.forEach((k, i) => {
+          if (
+            i &&
+            r() > (hot ? 0.96 : quiet ? 0.44 : 0.7) + de * 0.36 - space * 0.43
+          )
+            return;
+          let v =
+            motif[(i + (f === 0 && j % 2 ? 2 : 0)) % 5] +
+            (j % 4 === 2 ? 2 : 0) +
+            (r() < odd * 0.1 ? 7 : 0);
+          if (id === "f" || (end && i >= 3)) v = 0;
+          add(
+            3,
+            a + k,
+            mid(x, v, 60) - (dark > 0.8 ? 12 : 0),
+            Math.min(16 - k, 1.2 + r() * 2),
+            (0.44 + r() * 0.23) * pulse,
+          );
+        });
+      if (!quiet)
+        for (let k of [3, 7, 11, 15])
+          if (r() < 0.16 + de * 0.52) add(5, a + k, 42, 0.7, 0.14 + r() * 0.18);
+      if (end) add(5, a + 12, 49, 4, 0.42);
+      if (!j) add(5, a, 46, 5, 0.3);
+    }
+  };
+}
+
+const timbre = (t                 ) =>
+  [
+    t.inst,
+    t.wave,
+    t.second,
+    Math.round(Number(t.cut) / 180),
+    t.detune,
+    t.sample,
+    ...Object.values(t.map),
+  ].join("/");
+// The editor stores this tuple alongside recent projects. Preserve field order and labels.
+function projectFingerprint(x                   , keys                   )                     {
+  const seq = (i        ) =>
+      x.tracks[i].notes.slice().sort((a, b) => a.s - b.s || a.n - b.n),
+    mel = seq(3);
+  return [
+    x.bpm,
+    keys[x.key] + (x.mode === "minor" ? " мінор" : " мажор"),
+    x.sections.map((s) => s.id + s.bars).join(""),
+    seq(2).map((n) => n.n % 12),
+    mel.map((n, i) => n.n - (mel[i - 1] || n).n),
+    seq(0).map((n) => (n.s % 16) + "-" + n.n),
+    x.tracks.slice(0, 6).map(timbre),
+    x.tracks.slice(0, 6).map((t) => JSON.stringify(t.rack)),
+  ];
+}
+function similarity(a                    , b                    ) {
+  const weights = [6, 6, 17, 14, 16, 15, 16, 10];
+  return Math.round(a.reduce        ((sum, value, i) => {
+    const other = b[i];
+    if (!Array.isArray(value) || !Array.isArray(other))
+      return sum + weights[i] * Number(value === other);
+    const length = Math.max(value.length, other.length);
+    const matches = value.filter((item, j) => item === other[j]).length;
+    return sum + weights[i] * (length ? matches / length : 1);
+  }, 0));
+}
+
+// Stereo WAV output. Duplicate mono input and retain float headroom.
+function audioWav(buf           , bits = 16) {
+  if (![16,24,32].includes(bits)) throw Error("Unsupported WAV bit depth");
+  const width=bits/8, n=buf.length, format=bits===32?3:1;
+  if(n*width*2>0x7ffffff0)throw Error("WAV length limit");
+  const head=format===3?58:44, b=new ArrayBuffer(head+n*width*2),v=new DataView(b);
+  const put=(offset        ,s        )=>[...s].forEach((a,i)=>v.setUint8(offset+i,a.charCodeAt(0)));
+  put(0,"RIFF");put(8,"WAVEfmt ");put(head-8,"data");
+  if(format===3){v.setUint16(36,0,true);put(38,"fact");v.setUint32(42,4,true);v.setUint32(46,n,true);}
+  for(const [k,d] of [[4,b.byteLength-8],[16,format===3?18:16],[24,buf.sampleRate],[28,width*2*buf.sampleRate],[head-4,n*width*2]]) v.setUint32(k,d,true);
+  for(const [k,d] of [[20,format],[22,2],[32,width*2],[34,bits]]) v.setUint16(k,d,true);
+  for(let j=0;j<2;j++){
+    const a=buf.getChannelData(buf.numberOfChannels===1?0:j);
+    for(let i=0;i<n;i++){
+      const offset=head+(i*2+j)*width, sample=Number.isFinite(a[i])?a[i]:0;
+      if(bits===32)v.setFloat32(offset,sample,true);
+      else if(bits===16)v.setInt16(offset,Math.round(Math.max(-1,Math.min(1,sample))*32767),true);
+      else{
+        const s=Math.round(Math.max(-1,Math.min(1,sample))*8388607);
+        v.setUint8(offset,s&255);v.setUint8(offset+1,(s>>8)&255);v.setUint8(offset+2,(s>>16)&255);
+      }
+    }
+  }
+  return b;
+}
+// K weighting for 48 kHz, stereo block energies, absolute and relative gates
+function analyzeMix(buf                                              ) {
+  const avg = (values          ) => values.reduce((x, y) => x + y, 0) / Math.max(1, values.length);
+  let peak = 0,
+    clip = 0,
+    h = 4800,
+    E = new Float64Array(Math.ceil(buf.length / h));
+  for (let j = 0; j < 2; j++) {
+    let a = buf.getChannelData(j),
+      v = 0,
+      w = 0,
+      u = 0,
+      z = 0;
+    for (let i = 0; i < a.length; i++) {
+      let n = a[i];
+      peak = Math.max(peak, Math.abs(n));
+      if (Math.abs(n) >= 1) clip++;
+      let y = 1.53512485958697 * n + v;
+      v = -2.69169618940638 * n + 1.69065929318241 * y + w;
+      w = 1.19839281085285 * n - 0.73248077421585 * y;
+      let t = y + u;
+      u = -2 * y + 1.99004745483398 * t + z;
+      z = y - 0.99007225036621 * t;
+      E[Math.floor(i / h)] += t * t;
+    }
+  }
+  let blocks           = [];
+  for (let i = 3; i < Math.floor(buf.length / h); i++)
+    blocks.push((E[i] + E[i - 1] + E[i - 2] + E[i - 3]) / (4 * h));
+  let db = (n        ) => -0.691 + 10 * Math.log10(n);
+  blocks = blocks.filter((a) => db(a) > -70);
+  let gate = avg(blocks) / 10;
+  return {
+    peak: 20 * Math.log10(peak),
+    clip,
+    lufs: blocks.length ? db(avg(blocks.filter((a) => a >= gate))) : -Infinity,
+  };
+}
+
+const roundMasterValue = (x        ) => Math.round(x * 100) / 100;
+
+function masteringMetrics(b           , noSignal             ) {
+  const db = (v        ) => 20 * Math.log10(Math.max(v, 1e-12));
+  const round = roundMasterValue;
+  const basic=analyzeMix(b), sr=b.sampleRate, n=b.length;
+  let powers=[0,0,0],sum=0,blocks          =[],block=Math.round(sr*.4);
+  const a=1-Math.exp(-2*Math.PI*180/sr),z=1-Math.exp(-2*Math.PI*3500/sr);
+  for(let c=0;c<b.numberOfChannels;c++){
+    let lo=0,hi=0,energy=0;const data=b.getChannelData(c);
+    for(let i=0;i<n;i++){
+      let v=data[i];if(!Number.isFinite(v))throw Error('Non-finite signal');
+      lo+=a*(v-lo);hi+=z*(v-hi);
+      powers[0]+=lo*lo;powers[1]+=(hi-lo)**2;powers[2]+=(v-hi)**2;sum+=v*v;energy+=v*v;
+      if((i+1)%block===0){if(c===0)blocks.push(energy/block);else blocks[(i+1)/block-1]+=energy/block;energy=0;}
+    }
+  }
+  const total=powers.reduce((x,y)=>x+y,0),levels=blocks.map(x=>db(Math.sqrt(x/2))).filter(x=>x>-65).sort((a,b)=>a-b);
+  if(!Number.isFinite(basic.lufs)||basic.lufs< -65||!total)throw noSignal();
+  return {lufs:round(basic.lufs),peak:round(basic.peak),crest:round(Math.max(0,basic.peak-db(Math.sqrt(sum/(n*b.numberOfChannels))))),
+   low:round(powers[0]/total*100),mid:round(powers[1]/total*100),high:round(powers[2]/total*100),
+   dynamic:round(levels.length?Math.max(0,levels[Math.floor((levels.length-1)*.9)]-levels[Math.floor((levels.length-1)*.1)]):0)};
+}
+function masteringRule(
+  m                                     , target                                ,
+) {
+  // Broad conservative correction only for pronounced imbalance; preserve intentional style.
+  return {low:m.low>78?-1:m.low<5?.5:0,mid:m.mid>85?-.6:0,high:m.high>60?-1:m.high<4?.5:0,
+   ratio:m.crest>16&&target!=='dynamic'?1.5:1,threshold:-18};
+}
+
+// Analysis runs at the decoded clip rate. Confidence scores are heuristic.
+const signalAnalysis = (() => {
+  const NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+  const FULL_SCALE=.9999;
+  const round=(n        ,d=3)=>Number.isFinite(n)?Number(n.toFixed(d)):null;
+  const cap=(n        ,a        ,b        )=>Math.max(a,Math.min(b,n));
+  const db=(v        )=>v>0?round(20*Math.log10(v),2):null;
+  const mean=(a          )=>a.length?a.reduce((s,n)=>s+n,0)/a.length:0;
+  const median=(a          )=>{const b=[...a].sort((a,b)=>a-b);return b.length?(b[(b.length-1)>>1]+b[b.length>>1])/2:null;};
+  function signalStats(buffer              ,length        ) {
+    const channels=buffer.numberOfChannels,sr=buffer.sampleRate;
+    let peak=0,power=0,clippedSamples=0,bestPower=-1,dominant=0;
+    for(let ch=0;ch<channels;ch++){
+      const a=buffer.getChannelData(ch);let e=0;
+      for(let i=0;i<length;i++){
+        const v=Number.isFinite(a[i])?a[i]:0,abs=Math.abs(v);
+        peak=Math.max(peak,abs);e+=v*v;
+        if(abs>=FULL_SCALE)clippedSamples++;
+      }
+      power+=e;
+      if(e>bestPower){bestPower=e;dominant=ch;}
+    }
+    const rms=Math.sqrt(power/(Math.max(1,length)*channels));
+    return {duration:round(length/sr),sampleRate:sr,channels,peak:round(peak,5),peakDb:db(peak),
+      rms:round(rms,5),rmsDb:db(rms),clippedSamples,clipPercent:round(100*clippedSamples/(Math.max(1,length)*channels),4),dominant};
+  }
+  // Anti-aliasing via local averaging before analysis. No playback/resampling edit.
+  function reduceRate(a              ,sr        ,target=16000) {
+    if(sr<=target)return {a,sr};
+    const rate=sr/target,len=Math.floor(a.length/rate),out=new Float32Array(len);
+    for(let i=0;i<len;i++){
+      const begin=Math.floor(i*rate),end=Math.max(begin+1,Math.floor((i+1)*rate));
+      let sum=0;for(let j=begin;j<end;j++)sum+=a[j];
+      out[i]=sum/(end-begin);
+    }
+    return {a:out,sr:target};
+  }
+  function fft(a              ,start        ,size        ) {
+    const re=new Float64Array(size),im=new Float64Array(size);
+    for(let i=0;i<size;i++)re[i]=(a[start+i]||0)*(.5-.5*Math.cos(2*Math.PI*i/(size-1)));
+    for(let i=1,j=0;i<size;i++){
+      let k=size>>1;for(;j&k;k>>=1)j^=k;j^=k;
+      if(i<j){const t=re[i];re[i]=re[j];re[j]=t;}
+    }
+    for(let len=2;len<=size;len*=2){
+      const theta=-2*Math.PI/len,ur=Math.cos(theta),ui=Math.sin(theta);
+      for(let i=0;i<size;i+=len){
+        let wr=1,wi=0;
+        for(let j=0;j<len/2;j++){
+          const l=i+j,r=l+len/2,vr=re[r]*wr-im[r]*wi,vi=re[r]*wi+im[r]*wr;
+          re[r]=re[l]-vr;im[r]=im[l]-vi;re[l]+=vr;im[l]+=vi;
+          const z=wr*ur-wi*ui;wi=wr*ui+wi*ur;wr=z;
+        }
+      }
+    }
+    return Float64Array.from({length:size/2},(_,i)=>re[i]**2+im[i]**2);
+  }
+  const interpolation=(s              ,k        )=>{
+    const l=Math.log(s[k-1]+1e-20),m=Math.log(s[k]+1e-20),r=Math.log(s[k+1]+1e-20);
+    return k+cap(.5*(l-r)/(l-2*m+r||1),-.5,.5);
+  };
+  function tempo(a              ,sr        ) {
+    if(a.length/sr<2)return null;
+    const hop=Math.max(1,Math.round(sr*.01)),env          =[];
+    for(let i=0;i+hop<=a.length;i+=hop){
+      let e=0;for(let j=i;j<i+hop;j++)e+=a[j]*a[j];
+      env.push(Math.sqrt(e/hop));
+    }
+    const novelty=env.map((v,i)=>Math.max(0,v-(env[i-2]||0))),max=novelty.reduce((m,v)=>Math.max(m,v),0);
+    if(max<.006)return null;
+    const threshold=Math.max(.006,max*.13,mean(novelty)*2.5), peaks                               =[];
+    for(let i=1;i<novelty.length-1;i++){
+      if(novelty[i]<threshold||novelty[i]<novelty[i-1]||novelty[i]<novelty[i+1])continue;
+      const pos=i*hop/sr,last=peaks.at(-1);
+      if(last&&pos-last.t<.09){if(novelty[i]>last.strength)peaks[peaks.length-1]={t:pos,strength:novelty[i]};}
+      else peaks.push({t:pos,strength:novelty[i]});
+    }
+    if(peaks.length<5)return null;
+    const intervals=peaks.slice(1).map((v,i)=>v.t-peaks[i].t).filter(v=>v>=.18&&v<=2);
+    if(intervals.length<4||intervals.length<.6*(peaks.length-1))return null;
+    let period=median(intervals) ,bpm=60/period;
+    if(bpm<55||bpm>200)return null;
+    const fits=intervals.filter(v=>Math.abs(v-period)<=.08*period).length/intervals.length;
+    if(fits<.72)return null;
+    return {bpm:round(bpm,1),confidence:round(fits*cap(intervals.length/8,.5,1),2)};
+  }
+  const major=[6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88],
+    minor=[6.33,2.68,3.52,5.38,2.6,3.53,2.54,4.75,3.98,2.69,3.34,3.17];
+  function correlation(a          ,b          ) {
+    const x=mean(a),y=mean(b);
+    let dot=0,pa=0,pb=0;
+    for(let i=0;i<a.length;i++){const u=a[i]-x,v=b[i]-y;dot+=u*v;pa+=u*u;pb+=v*v;}
+    return pa&&pb?dot/Math.sqrt(pa*pb):0;
+  }
+  function keyEstimate(ch          ,duration        ) {
+    const max=Math.max(...ch);
+    if(duration<3||max<=0||ch.filter(v=>v>.12*max).length<4)return null;
+    const scores=[];
+    for(let root=0;root<12;root++)for(const [mode,profile] of [['major',major],['minor',minor]]         )
+      scores.push({name:NAMES[root],mode,score:correlation(ch,ch.map((_,i)=>profile[(i-root+12)%12]))});
+    scores.sort((a,b)=>b.score-a.score);
+    const a=scores[0],margin=a.score-scores[1].score;
+    if(a.score<.68||margin<.045)return null;
+    return {name:a.name,mode:a.mode,confidence:round(cap(a.score*cap(margin/.25,0,1),0,1),2)};
+  }
+  function chordEstimate(ch          ) {
+    const sum=ch.reduce((x,y)=>x+y,0),max=Math.max(...ch);
+    if(sum<=0||ch.filter(v=>v>.11*max).length<3)return null;
+    const scores=[];
+    for(let root=0;root<12;root++)for(const [mode,third] of [['',4],['m',3]]         ){
+      const tones=[ch[root],ch[(root+third)%12],ch[(root+7)%12]],coverage=tones.reduce((x,y)=>x+y,0)/sum;
+      if(Math.min(...tones)<.075*max)continue;
+      scores.push({name:NAMES[root]+mode,score:coverage*(.85+.15*Math.min(...tones)/max)});
+    }
+    scores.sort((a,b)=>b.score-a.score);
+    if(!scores.length||scores[0].score<.66||scores[0].score-(scores[1]?.score||0)<.06)return null;
+    return {name:scores[0].name,confidence:round(scores[0].score,2)};
+  }
+  function spectrum(a              ,sr        ) {
+    const reduced=reduceRate(a,sr,16000);a=reduced.a;sr=reduced.sr;
+    const N=4096,hop=Math.round(sr*.28),all          =Array(12).fill(0),windows            =[];
+    let low=0,mid=0,high=0,weighted=0,total=0;
+    for(let i=0;i+N<=a.length;i+=hop){
+      const spec=fft(a,i,N),ch          =Array(12).fill(0);
+      let top=0;for(let j=1;j<spec.length;j++)top=Math.max(top,spec[j]);
+      if(top<.01)continue;
+      for(let j=1;j<spec.length;j++){
+        const f=j*sr/N,q=spec[j];
+        if(f<20)continue;
+        if(f<250)low+=q;else if(f<2500)mid+=q;else high+=q;
+        total+=q;weighted+=f*q;
+        if(f<55||f>2500||q<top*.025||j===spec.length-1||q<spec[j-1]||q<=spec[j+1])continue;
+        const freq=interpolation(spec,j)*sr/N,n=69+12*Math.log2(freq/440),pitch=Math.round(n);
+        if(Math.abs(n-pitch)>.48)continue;
+        ch[(pitch%12+12)%12]+=Math.sqrt(q);
+      }
+      const idx=Math.floor(i/sr/2),w=windows[idx]??=(Array(12).fill(0));
+      ch.forEach((v,k)=>{all[k]+=v;w[k]+=v;});
+    }
+    const chords                                                                     =[];
+    windows.forEach((w,i)=>{
+      const c=chordEstimate(w);
+      if(c)chords.push({...c,start:i*2,end:round(Math.min((i+1)*2,a.length/sr),2)});
+    });
+    return {key:keyEstimate(all,a.length/sr),chords,
+      timbre:total>0?{low:round(low/total*100,1),mid:round(mid/total*100,1),high:round(high/total*100,1),
+        centroidHz:round(weighted/total,1),upperHz:sr/2}:null};
+  }
+  // Local pitch estimator: normalized autocorrelation plus spectral fundamental/
+  // non-harmonic-peak checks, avoiding chromatic "snapping" to the project key.
+  // Can decline uncertain clips; it is not a polyphonic transcription system.
+  function pitchFrames(input              ,sr        ) {
+    const reduced=reduceRate(input,sr,8000),a=reduced.a;sr=reduced.sr;
+    const hop=Math.max(1,Math.round(sr*.02)),size=Math.round(sr*.064),minLag=Math.max(2,Math.floor(sr/1200)),
+      maxLag=Math.min(Math.floor(sr/55),size>>1);
+    let active=0,uncertain=0,voiced=0;const frames=[];
+    for(let h=0;h<a.length;h+=hop){
+      const frameStart=Math.max(0,Math.floor(h+hop/2-size/2)),end=Math.min(a.length,frameStart+size);
+      let sum=0,mu=0;for(let i=frameStart;i<end;i++)mu+=a[i];mu/=end-frameStart;
+      for(let i=frameStart;i<end;i++)sum+=(a[i]-mu)**2;
+      const rms=Math.sqrt(sum/(end-frameStart));
+      let f            ={start:h/sr,end:Math.min(h+hop,a.length)/sr,midi:null,hz:null,confidence:0,rms};
+      if(rms>.005&&end-frameStart>=maxLag*2){
+        active++;
+        const score=new Float64Array(maxLag+2);let best=0;
+        for(let d=minLag;d<=maxLag+1;d++){
+          let x=0,y=0,xy=0;
+          for(let i=frameStart;i+d<end;i++){
+            const l=a[i]-mu,r=a[i+d]-mu;x+=l*l;y+=r*r;xy+=l*r;
+          }
+          score[d]=xy/Math.sqrt(x*y+1e-20);
+          if(score[d]>best)best=score[d];
+        }
+        let lag=0;
+        for(let d=minLag+1;d<=maxLag;d++){
+          if(score[d]>=.8&&score[d]>=best-.055&&score[d]>=score[d-1]&&score[d]>score[d+1]){lag=d;break;}
+        }
+        if(lag){
+          const l=score[lag-1],m=score[lag],r=score[lag+1],precise=lag+cap(.5*(l-r)/(l-2*m+r||1),-.5,.5),
+            freq=sr/precise,n=69+12*Math.log2(freq/440),midi=Math.round(n);
+          const spec=fft(a,frameStart,512),binHz=sr/512;
+          let top=0;for(let i=1;i+1<spec.length;i++)top=Math.max(top,spec[i]);
+          let fundamental=false,nonharmonic=false;
+          for(let i=2;i+1<spec.length;i++){
+            if(spec[i]<top*.07||spec[i]<spec[i-1]||spec[i]<=spec[i+1])continue;
+            const peak=interpolation(spec,i)*binHz,ratio=peak/freq,near=Math.round(ratio),tol=Math.max(.075,binHz*.82/freq);
+            if(Math.abs(ratio-1)<=tol)fundamental=true;
+            if(near<1||Math.abs(ratio-near)>tol)nonharmonic=true;
+          }
+          if(fundamental&&!nonharmonic&&midi>=33&&midi<=86&&Math.abs(n-midi)<.49){
+            Object.assign(f,{midi,hz:freq,confidence:m});voiced++;
+          }else uncertain++;
+        }else uncertain++;
+      }
+      frames.push(f);
+    }
+    const good=frames.filter(f=>f.midi!==null),freq=median(good.map(f=>f.hz ));
+    const pitch=freq?{midi:Math.round(69+12*Math.log2(freq/440)),hz:round(freq,1),confidence:round(mean(good.map(f=>f.confidence)),2),
+      voicedFraction:round(voiced/Math.max(1,frames.length),3)}:null;
+    return {frames,pitch,active,uncertain};
+  }
+  function segments(result                                ,offset        ,u        ,maxEnd        ) {
+    const groups              =[];let last                 =null;
+    for(const f of result.frames){
+      if(f.midi===null){last=null;continue;}
+      if(last&&last.n===f.midi&&Math.abs(last.end-f.start)<.003){last.end=f.end;last.rms.push(f.rms);}
+      else{last={n:f.midi,start:f.start,end:f.end,rms:[f.rms]};groups.push(last);}
+    }
+    return groups.filter(g=>g.end-g.start>=.075).map(g=>{
+      const s=offset+g.start/u,d=Math.min(maxEnd-s,(g.end-g.start)/u);
+      return {n:g.n,s:round(s,5),d:round(d,5),v:round(cap(Math.sqrt(mean(g.rms))*.95,.12,.95),3)};
+    }).filter(n=>n.d!==null && n.d>0);
+  }
+  return { round, mean, signalStats, tempo, spectrum, pitchFrames, segments };
+})();
+
 // Four complementary masks. Percussive transients are estimated by spectral
 // flux and local flatness. A centre mask uses stereo coherence, not voice ID.
 async function separateSignal(
@@ -3857,19 +4783,9 @@ const $ = (id) => document.getElementById(id),
 const uid = () =>
     Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
   seed = () => crypto.getRandomValues(new Uint32Array(1))[0],
-  pick = (a, r) => a[Math.floor(r() * a.length)],
   range = (n) => Array.from({ length: n }, (_, i) => i),
   uniq = (a) => [...new Set(a)],
   avg = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
-function rand(s) {
-  return () => {
-    s |= 0;
-    s = (s + 0x6d2b79f5) | 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 const esc = (s) =>
   String(s ?? "").replace(
     /[&<>"']/g,
@@ -3878,10 +4794,7 @@ const esc = (s) =>
         c
       ],
   );
-const keys = "C C# D D# E F F# G G# A A# B".split(" "),
-  pitch = (n) => keys[n % 12] + (Math.floor(n / 12) - 1),
-  scale = { minor: [0, 2, 3, 5, 7, 8, 10], major: [0, 2, 4, 5, 7, 9, 11] },
-  mode = (x) => (x.mode === "minor" ? tr("мінор") : tr("мажор")),
+const mode = (x) => (x.mode === "minor" ? tr("мінор") : tr("мажор")),
   ton = (x) => keys[x.key] + " " + mode(x);
 const PACK = JSON.parse($("pack").textContent),
   bank = Object.fromEntries(PACK.map((e) => [e.id, e])),
@@ -3964,23 +4877,6 @@ const grooveNames = labels([
   "Афро",
   "Ambient",
 ]);
-const grooves = [
-  [0, 6, 10, 15],
-  [0, 7, 10, 14],
-  [0, 3, 8, 11],
-  [0, 4, 7, 10, 12],
-  [0, 6, 8, 13],
-  [0, 5, 10],
-  [0, 6, 8, 12],
-  [0, 10],
-  [0, 4, 8, 12],
-  [0, 10, 13],
-  [0, 4, 8, 12],
-  [0, 7, 8, 10],
-  [0, 7, 11],
-  [0, 3, 7, 10, 14],
-  [0],
-];
 const sectionNames = labels({
     i: "Вступ",
     v: "Куплет",
@@ -3989,15 +4885,6 @@ const sectionNames = labels({
     d: "Дроп",
     f: "Фінал",
   }),
-  schemes = [
-    "hivhbf",
-    "ivhvhf",
-    "hvbhvf",
-    "ibdvdif",
-    "ivhbdhf",
-    "ivbhvf",
-    "ivhvdhf",
-  ],
   schemeNames = labels([
     "Приспів на старті",
     "Куплет на старті",
@@ -4015,15 +4902,7 @@ const harmNames = labels([
     "Хроматичний бас",
     "Контрастний бридж",
   ]),
-  formNames = labels(["Діалог", "Синкопи", "Стрибки", "Варіація", "Плавний рух"]),
-  progress = [
-    [0, 5, 2, 6],
-    [0, 3, 6, 0],
-    [0, 5, 3, 4],
-    [0, 2, 5, 3],
-    [0, 6, 5, 4],
-    [0, 2, 3, 5],
-  ];
+  formNames = labels(["Діалог", "Синкопи", "Стрибки", "Варіація", "Плавний рух"]);
 const colors = [
     "#ff9379",
     "#c19bff",
@@ -4102,36 +4981,6 @@ function track(i, name, inst = "synth") {
     duck: 0,
     takes: [],
   };
-}
-function sections(s, len) {
-  let a = schemes[s].split(""),
-    w = a.map((c, i) =>
-      c === "v" ? 4 : c === "h" || c === "d" ? 3 : c === "b" ? 2 : 1,
-    ),
-    total = w.reduce((x, y) => x + y),
-    start = 0;
-  return a.map((id, i) => {
-    let end =
-      i === a.length - 1
-        ? len
-        : clamp(
-            Math.round(
-              (w.slice(0, i + 1).reduce((x, y) => x + y) * len) / total,
-            ),
-            start + 1,
-            len - a.length + i + 1,
-          );
-    let t = { id, start, bars: end - start };
-    start = end;
-    return t;
-  });
-}
-const mid = (x, d, base = 48) =>
-  base + x.key + scale[x.mode][(d + 700) % 7] + 12 * Math.floor(d / 7);
-function nearest(n, key, mode) {
-  return range(128)
-    .filter((m) => scale[mode].includes((m + 120 - key) % 12))
-    .sort((a, b) => Math.abs(a - n) - Math.abs(b - n))[0];
 }
 const dnaNames = labels([
   "Темрява",
@@ -4257,139 +5106,7 @@ function applyTrapSound(x,roleTracks=[0,1,2,3,4,5],master=true){
   return x;
 }
 
-function compose(x, s) {
-  const r = rand(s),
-    [dark, en, de, odd, space] = x.dna.map((v) => v / 100),
-    g = x.groove,
-    h = x.harm,
-    f = x.form;
-  let pattern = grooves[g].slice(),
-    variant = x.variant;
-  if (variant % 3 === 1) pattern.push([2, 5, 9, 11, 15][variant % 5]);
-  if (variant % 3 === 2)
-    pattern = pattern.map((k, j) => (j === 1 ? (k + 1) % 16 : k));
-  pattern = uniq(pattern).sort((a, b) => a - b);
-  let motif = range(5).map((_, i) =>
-    f === 4
-      ? i
-      : f === 3 && i < 3
-        ? 2
-        : f === 2
-          ? pick([0, 5, 7, 9], r)
-          : Math.floor(r() * 7),
-  );
-  motif[0] = pick([0, 2, 4], r);
-  x.tracks.slice(0, 6).forEach((t) => {
-    if (!t.lock) t.notes = [];
-  });
-  function add(i, s, n, d, v, other = {}) {
-    if (!x.tracks[i].lock)
-      x.tracks[i].notes.push({
-        s,
-        n: clamp(n, 0, 127),
-        d: Math.min(d, bars(x) * 16 - s),
-        v: clamp(+v.toFixed(3), 0.015, 1),
-        ...other,
-      });
-  }
-  for (let b = 0; b < bars(x); b++) {
-    let a = b * 16,
-      z = secAt(x, b),
-      j = b - z.start,
-      id = z.id,
-      hot = "hd".includes(id) || (id === "f" && x.scheme === 6),
-      quiet = id === "i" || id === "b",
-      end = j === z.bars - 1,
-      deg = progress[h][b % 4],
-      half = (x.scheme === 4 && id === "d") || [0, 1, 2, 3, 7].includes(g),
-      root = mid(x, deg),
-      ch = [root, mid(x, deg + 2), mid(x, deg + 4)],
-      pulse = hot ? 1 : id === "v" ? 0.76 : 0.56;
-    if (h === 1 && b % 4 === 1) ch[1] = root + 4;
-    if (h === 2 && b % 4 === 3) ch[1] = root + (x.mode === "minor" ? 4 : 3);
-    if (h === 5 && id === "b") ch = [root + 1, root + 5, root + 8];
-    if (id !== "d" || j % 2 === 0)
-      ch.forEach((n, i) => {
-        add(2, a + i * 0.07, n, hot ? 6 : 11, 0.51 * pulse);
-        if (hot) add(2, a + 9 + i * 0.05, n, 4, 0.34);
-      });
-    if (quiet || hot || id === "f")
-      ch.slice(0, 2).forEach((n) => add(4, a, n + 12, 15.7, 0.34));
-    if (!quiet || (id === "b" && x.scheme !== 5 && j % 2 === 1)) {
-      let kicks = pattern.filter((k) => !k || r() < 0.72 + de * 0.45);
-      if (end && id !== "f") kicks = kicks.filter((k) => k < 13);
-      if (g === 14 || (id === "f" && !hot)) kicks = [0];
-      for (let k of kicks) add(0, a + k, 36, 1.3, 0.74 + en * 0.21);
-      if (g !== 14 && !(id === "f" && !hot)) {
-        for (let k of half ? [8] : [4, 12])
-          add(0, a + k, 38, 1, 0.69 + en * 0.18);
-        for (
-          let k = 0;
-          k < 16;
-          k += g === 9 || (g === 3 && hot) || de > 0.78 ? 1 : 2
-        )
-          if (r() < 0.48 + en * 0.55)
-            add(
-              0,
-              a + k,
-              k % 4 === 2 && g === 8 ? 46 : 42,
-              0.7,
-              (k % 4 ? 0.32 : 0.49) * (0.65 + r() * 0.48),
-            );
-        if (end)
-          for (let k of [13, 14.5, 15, 15.5])
-            add(0, a + k, 38, 0.4, 0.22 + 0.08 * (k - 13));
-      }
-      let bass =
-        h === 3 ? 24 + x.key : h === 4 ? 36 + x.key - (b % 4) : ch[0] - 24;
-      if (bass < 28) bass += 12;
-      if (bass > 42) bass -= 12;
-      kicks.forEach((k, i) => {
-        let d = (kicks[i + 1] ?? 16) - k;
-        add(
-          1,
-          a + k,
-          bass + (k >= 10 && r() < 0.22 ? 12 : 0),
-          d * (0.66 + r() * 0.31),
-          0.69 + r() * 0.2,
-          { glide: k >= 10 && r() < 0.36 ? 5 : 0 },
-        );
-      });
-    }
-    let steps = [
-      [0, 3, 6, 11, 14],
-      [1, 4, 7, 10, 13],
-      [0, 2, 6, 9, 12],
-      [0, 3, 6, 10, 14],
-      [0, 4, 7, 10, 13],
-    ][f];
-    if (id !== "b" || j % 2 === 0)
-      steps.forEach((k, i) => {
-        if (
-          i &&
-          r() > (hot ? 0.96 : quiet ? 0.44 : 0.7) + de * 0.36 - space * 0.43
-        )
-          return;
-        let v =
-          motif[(i + (f === 0 && j % 2 ? 2 : 0)) % 5] +
-          (j % 4 === 2 ? 2 : 0) +
-          (r() < odd * 0.1 ? 7 : 0);
-        if (id === "f" || (end && i >= 3)) v = 0;
-        add(
-          3,
-          a + k,
-          mid(x, v, 60) - (dark > 0.8 ? 12 : 0),
-          Math.min(16 - k, 1.2 + r() * 2),
-          (0.44 + r() * 0.23) * pulse,
-        );
-      });
-    if (!quiet)
-      for (let k of [3, 7, 11, 15])
-        if (r() < 0.16 + de * 0.52) add(5, a + k, 42, 0.7, 0.14 + r() * 0.18);
-    if (end) add(5, a + 12, 49, 4, 0.42);
-    if (!j) add(5, a, 46, 5, 0.3);
-  }
-}
+let compose = createComposer({ bars, secAt, mid, clamp, range, uniq });
 const defaultRoles = ["Барабани","Бас 808","Акорди","Мелодія","Атмосфера","Перкусія","Вокал"];
 function projectBase(style, s, variation, opts) {
   let r = rand(s),
@@ -4483,47 +5200,7 @@ const credits = (x) =>
     .map((id) => credit(bank[id]))
     .filter(Boolean)
     .join("\n");
-const timbre = (t) =>
-  [
-    t.inst,
-    t.wave,
-    t.second,
-    Math.round(t.cut / 180),
-    t.detune,
-    t.sample,
-    ...Object.values(t.map),
-  ].join("/");
-function fingerprint(x) {
-  const seq = (i) =>
-      x.tracks[i].notes.slice().sort((a, b) => a.s - b.s || a.n - b.n),
-    mel = seq(3);
-  return [
-    x.bpm,
-    keys[x.key] + (x.mode === "minor" ? " мінор" : " мажор"),
-    x.sections.map((s) => s.id + s.bars).join(""),
-    seq(2).map((n) => n.n % 12),
-    mel.map((n, i) => n.n - (mel[i - 1] || n).n),
-    seq(0).map((n) => (n.s % 16) + "-" + n.n),
-    x.tracks.slice(0, 6).map(timbre),
-    x.tracks.slice(0, 6).map((t) => JSON.stringify(t.rack)),
-  ];
-}
-function similarity(a, b) {
-  return Math.round(
-    a.reduce(
-      (sum, v, i) =>
-        sum +
-        [6, 6, 17, 14, 16, 15, 16, 10][i] *
-          (Array.isArray(v)
-            ? v.length || b[i].length
-              ? v.filter((n, j) => n === b[i][j]).length /
-                Math.max(v.length, b[i].length)
-              : 1
-            : +(v === b[i])),
-      0,
-    ),
-  );
-}
+function fingerprint(x) { return projectFingerprint(x, keys); }
 function distinct(x, others) {
   const max = () => {
     let f = fingerprint(x);
@@ -5250,67 +5927,6 @@ function previewPart(x, start, end) {
     fail(e);
   });
 }
-function audioWav(buf, bits = 16) {
-  if (![16,24,32].includes(bits)) throw Error("Unsupported WAV bit depth");
-  const width=bits/8, n=buf.length, format=bits===32?3:1;
-  if(n*width*2>0x7ffffff0)throw Error("WAV length limit");
-  const head=format===3?58:44, b=new ArrayBuffer(head+n*width*2),v=new DataView(b);
-  const put=(offset,s)=>[...s].forEach((a,i)=>v.setUint8(offset+i,a.charCodeAt(0)));
-  put(0,"RIFF");put(8,"WAVEfmt ");put(head-8,"data");
-  if(format===3){v.setUint16(36,0,true);put(38,"fact");v.setUint32(42,4,true);v.setUint32(46,n,true);}
-  for(const [k,d] of [[4,b.byteLength-8],[16,format===3?18:16],[24,buf.sampleRate],[28,width*2*buf.sampleRate],[head-4,n*width*2]]) v.setUint32(k,d,true);
-  for(const [k,d] of [[20,format],[22,2],[32,width*2],[34,bits]]) v.setUint16(k,d,true);
-  for(let j=0;j<2;j++){
-    const a=buf.getChannelData(buf.numberOfChannels===1?0:j);
-    for(let i=0;i<n;i++){
-      const offset=head+(i*2+j)*width, sample=Number.isFinite(a[i])?a[i]:0;
-      if(bits===32)v.setFloat32(offset,sample,true);
-      else if(bits===16)v.setInt16(offset,Math.round(clamp(sample,-1,1)*32767),true);
-      else{
-        const s=Math.round(clamp(sample,-1,1)*8388607);
-        v.setUint8(offset,s&255);v.setUint8(offset+1,(s>>8)&255);v.setUint8(offset+2,(s>>16)&255);
-      }
-    }
-  }
-  return b;
-}
-// K weighting for 48 kHz, stereo block energies, absolute and relative gates
-function analyzeMix(buf) {
-  let peak = 0,
-    clip = 0,
-    h = 4800,
-    E = new Float64Array(Math.ceil(buf.length / h));
-  for (let j = 0; j < 2; j++) {
-    let a = buf.getChannelData(j),
-      v = 0,
-      w = 0,
-      u = 0,
-      z = 0;
-    for (let i = 0; i < a.length; i++) {
-      let n = a[i];
-      peak = Math.max(peak, Math.abs(n));
-      if (Math.abs(n) >= 1) clip++;
-      let y = 1.53512485958697 * n + v;
-      v = -2.69169618940638 * n + 1.69065929318241 * y + w;
-      w = 1.19839281085285 * n - 0.73248077421585 * y;
-      let t = y + u;
-      u = -2 * y + 1.99004745483398 * t + z;
-      z = y - 0.99007225036621 * t;
-      E[Math.floor(i / h)] += t * t;
-    }
-  }
-  let blocks = [];
-  for (let i = 3; i < Math.floor(buf.length / h); i++)
-    blocks.push((E[i] + E[i - 1] + E[i - 2] + E[i - 3]) / (4 * h));
-  let db = (n) => -0.691 + 10 * Math.log10(n);
-  blocks = blocks.filter((a) => db(a) > -70);
-  let gate = avg(blocks) / 10;
-  return {
-    peak: 20 * Math.log10(peak),
-    clip,
-    lufs: blocks.length ? db(avg(blocks.filter((a) => a >= gate))) : -Infinity,
-  };
-}
 async function bounce(x, stem = -1, raw = false) {
   await warm(x);
   let c = new OfflineAudioContext(
@@ -5348,163 +5964,8 @@ function scheduleProjectWorker(item) {
     history: item.history,
   });
 }
-function midi(x, stem = -1) {
-  let be = (n, k) => range(k).map((i) => (n >>> ((k - i - 1) * 8)) & 255),
-    vl = (n) => {
-      let a = [n & 127];
-      while ((n >>= 7)) a.unshift((n & 127) | 128);
-      return a;
-    },
-    chunk = (a) => [77, 84, 114, 107, ...be(a.length, 4), ...a],
-    tempo = Math.round(60000000 / x.bpm),
-    ts = [
-      chunk([
-        0,
-        255,
-        81,
-        3,
-        ...be(tempo, 3),
-        0,
-        255,
-        88,
-        4,
-        4,
-        2,
-        24,
-        8,
-        0,
-        255,
-        47,
-        0,
-      ]),
-    ];
-  x.tracks.forEach((t, i) => {
-    if ((stem >= 0 && stem !== i) || t.inst === "audio") return;
-    let ch = t.inst === "drum" ? 9 : i % 9,
-      ev = [];
-    t.notes.forEach((n) => {
-      if(n.muted)return;
-      let s = Math.round(n.s * 120);
-      ev.push(
-        [s, 144 | ch, n.n, clamp(Math.round(n.v * 127), 1, 127)],
-        [s + Math.max(1, Math.round(n.d * 120)), 128 | ch, n.n, 0],
-      );
-    });
-    ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-    let last = 0,
-      title = [...new TextEncoder().encode(t.name)],
-      a = [0, 255, 3, ...vl(title.length), ...title];
-    ev.forEach((e) => {
-      a.push(...vl(e[0] - last), ...e.slice(1));
-      last = e[0];
-    });
-    ts.push(chunk([...a, 0, 255, 47, 0]));
-  });
-  return new Uint8Array([
-    77,
-    84,
-    104,
-    100,
-    0,
-    0,
-    0,
-    6,
-    0,
-    1,
-    ...be(ts.length, 2),
-    1,
-    224,
-    ...ts.flat(),
-  ]);
-}
 function readMidi(bytes) {
-  let v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength),
-    i = 0,
-    U = () => v.getUint8(i++),
-    D = () => {
-      let n = v.getUint32(i);
-      i += 4;
-      return n;
-    },
-    W = () => {
-      let n = v.getUint16(i);
-      i += 2;
-      return n;
-    },
-    vl = () => {
-      let n = 0,
-        c;
-      do {
-        c = U();
-        n = n * 128 + (c & 127);
-        if (n > 268435455) throw Error("MIDI VLQ");
-      } while (c >= 128);
-      return n;
-    };
-  if (D() !== 0x4d546864 || D() !== 6 || W() > 1)
-    throw Error(tr("Потрібен MIDI формату 0 або 1"));
-  let count = W(),
-    ppq = W(),
-    bpm = 0,
-    out = [],
-    length = 0;
-  if (ppq > 32767 || !ppq) throw Error(tr("Час SMPTE не підтримується"));
-  while (count--) {
-    if (D() !== 0x4d54726b) throw Error(tr("Пошкоджено MIDI"));
-    let size = D(),
-      end = i + size,
-      time = 0,
-      running,
-      title = "",
-      on = {},
-      groups = {};
-    while (i < end) {
-      time += vl();
-      let op = U();
-      if (op < 128) {
-        i--;
-        op = running;
-        if (!op) throw Error(tr("Статус MIDI"));
-      } else if (op < 240) running = op;
-      if (op === 255) {
-        let type = U(),
-          len = vl();
-        if (type === 81 && !bpm && len === 3)
-          bpm = 60000000 / (v.getUint16(i) * 256 + v.getUint8(i + 2));
-        if (type === 3)
-          title = new TextDecoder().decode(bytes.slice(i, i + len));
-        i += len;
-        continue;
-      }
-      if (op === 240 || op === 247) {
-        let len = vl();
-        i += len;
-        continue;
-      }
-      let ch = op & 15,
-        cmd = op >> 4,
-        n = U(),
-        vel = cmd === 12 || cmd === 13 ? 0 : U(),
-        key = ch * 128 + n;
-      if (cmd === 9 && vel)
-        (on[key] ??= []).push([(time * 4) / ppq, vel / 127]);
-      else if ((cmd === 8 || cmd === 9) && on[key]?.length) {
-        let [s, v] = on[key].shift(),
-          d = Math.max(0.025, (time * 4) / ppq - s);
-        (groups[ch] ??= []).push({ s, n, d, v });
-        length = Math.max(length, s + d);
-      }
-    }
-    for (let [ch, notes] of Object.entries(groups))
-      out.push({
-        dr: +ch === 9,
-        name: title || "MIDI " + (out.length + 1),
-        notes,
-      });
-  }
-  if (!out.length || length > 16 * 512)
-    throw Error(tr("MIDI порожній або довший за 512 тактів"));
-  return { bpm: bpm || 120, out, length };
+  return parseMidi(bytes, tr);
 }
 const hosted = document.documentElement.hasAttribute("data-local");
 let db,
@@ -5705,103 +6166,15 @@ function recall(i = history.length - 1, redo = false) {
   render();
 }
 function projectData(x) {
-  let ids = uniq(
-    x.tracks
-      .flatMap((t) => [
-        ...idsOf(t),
-        ...t.takes.map((n) => n.src),
-        ...Object.values(t.map),
-        t.sample,
-      ])
-      .filter((i) => i && i.startsWith("u")),
-  );
-  return { ...x, assets: ids.map((i) => bank[i]) };
+  return projectWithAssets(x, bank, idsOf);
 }
 function projectFile(x) {
   return JSON.stringify(projectData(x));
 }
-const isNote = (n) =>
-  n &&
-  Number.isInteger(n.n) &&
-  n.n >= 0 &&
-  n.n < 128 &&
-  Number.isFinite(n.s) &&
-  n.s >= 0 &&
-  n.s < 8192 &&
-  Number.isFinite(n.d) &&
-  n.d > 0 &&
-  n.d <= 8192 &&
-  Number.isFinite(n.v) &&
-  n.v > 0 &&
-  n.v <= 1;
 async function fromJSON(obj) {
-  if (
-    !Array.isArray(obj.tracks) ||
-    obj.tracks.length < 6 ||
-    obj.tracks.length > 80 ||
-    !(obj.mode in scale) ||
-    !Number.isInteger(obj.key) ||
-    obj.key < 0 ||
-    obj.key > 11 ||
-    !Number.isFinite(obj.bpm) ||
-    obj.bpm < 35 ||
-    obj.bpm > 300
-  )
-    throw Error(tr("Невірний проєкт"));
-  let old = !obj.v,
-    base = projectBase(num(obj.style, 0, 14) | 0, obj.seed >>> 0, false, {}),
-    x = {
-      ...base,
-      ...obj,
-      id: uid(),
-      name: String(obj.name).slice(0, 140) + tr(" · копія"),
-      v: 2,
-      log: [tr("Імпорт проєкту")],
-    };
-  delete x.assets;
-  delete x.history;
-  x.seed = base.seed;
-  x.style = base.style;
-  if (
-    ![x.harm, x.groove, x.scheme, x.form, x.kit, x.variant].every(
-      Number.isInteger,
-    ) ||
-    !Array.isArray(x.dna) ||
-    !x.dna.every(Number.isFinite) ||
-    !Array.isArray(x.log) ||
-    !Object.hasOwn(scale, x.mode)
-  )
-    throw Error(tr("Параметри проєкту"));
-  if (!Number.isFinite(x.swing)) x.swing = 0;
-  x.master.vol = num(x.master.vol, 0, 1.35, 0.86);
-  x.master.pan = 0;
-  x.master.cut = 20000;
-  for (let k of ["scheme", "style", "form", "variant", "harm", "groove", "kit"])
-    if (x[k] < 0 || x[k] > 100000) throw Error(tr("Параметри поза межами"));
-  if (
-    !styleNames[x.style] ||
-    !schemeNames[x.scheme] ||
-    !progress[x.harm] ||
-    !grooves[x.groove]
-  )
-    throw Error(tr("Невідома схема"));
-
-  let start = 0;
-  x.sections = obj.sections.map((z) => {
-    let id = old ? String(z.name)[0] : z.id;
-    if (
-      !Object.hasOwn(sectionNames, id) ||
-      !Number.isInteger(z.bars) ||
-      z.bars <= 0
-    )
-      throw Error(tr("Секції пошкоджено"));
-    let a = { id, start, bars: z.bars };
-    if (z.plain === true) a.plain = true;
-    if(typeof z.title==="string")a.title=z.title.slice(0,50);
-    start += z.bars;
-    return a;
+  const prepared = prepareProjectImport(obj, {
+    scale, sectionNames, styleNames, schemeNames, progress, grooves, projectBase, uid, num, tr,
   });
-  if (start < 1 || start > 512) throw Error(tr("Довжина поза межами"));
   let remap = {};
   for (let a of obj.assets || []) {
     if (!a || typeof a.audio !== "string") throw Error(tr("Пошкоджене аудіо"));
@@ -5812,82 +6185,10 @@ async function fromJSON(obj) {
     if (db) await put("audio", e);
     remap[a.id] = e.id;
   }
-  const ref = (id) => remap[id] || id;
-  function checkNote(n) {
-    if (!isNote(n) || n.s >= start * 16) throw Error(tr("Некоректна нота"));
-    if (n.src) {
-      for(const f of ["fadeIn","fadeOut"])if(n[f]!==undefined)n[f]=num(n[f],0,30);
-      n.shift = num(n.shift, -24, 24, 0);
-      n.src = ref(n.src);
-      if (!Object.hasOwn(bank, n.src)) throw Error(tr("Немає семпла"));
-    }
-    return n;
-  }
-  const rack = (r) =>
-    r
-      .filter((f) => Object.hasOwn(fxnames, f.id))
-      .map(f=>({
-        ...fx(f.id,num(f.v,f.id==='eq'?-12:0,f.id==='eq'?12:1)),
-        on:f.on!==false,
-        ...(f.id==='eq8'?{gains:Array.from({length:8},(_,i)=>num(f.gains?.[i],-12,12,0))}:{})
-      }));
-  x.tracks = obj.tracks.map((t, i) => {
-    let a = old
-      ? {
-          ...base.tracks[Math.min(i, 6)],
-          ...t,
-          inst: i === 0 ? "drum" : i === 5 ? "audio" : "synth",
-          rack: [
-            fx("eq", 0),
-            fx("drive", t.drive),
-            fx("verb", t.verb),
-            fx("delay", t.delay),
-          ],
-        }
-      : t;
-    if (
-      !Object.hasOwn(instruments, a.inst) ||
-      !waveforms.includes(a.wave) ||
-      !waveforms.includes(a.second) ||
-      !Number.isInteger(a.kind) ||
-      a.kind < 0 ||
-      a.kind > 7
-    )
-      throw Error(tr("Інструмент"));
-    a.name = String(t.name ?? (a.inst === "audio" ? tr("Аудіо") : a.name ?? instruments[a.inst]));
-    a.auto = Object.fromEntries(
-      Object.entries(a.auto || {}).map(([k, v]) => [k, num(v, 0, 1.5, 1)]),
-    );
-    a.vol = num(a.vol, 0, 1.35);
-    a.pan = num(a.pan, -1, 1);
-    a.cut = num(a.cut, 100, 20000);
-    a.detune = num(a.detune, 0, 35);
-    if(a.soundProfile!==undefined&&!soundProfiles.includes(a.soundProfile))delete a.soundProfile;
-    a.attack = num(a.attack, 0.001, 1);
-    a.release = num(a.release, 0.01, 4);
-    a.duck = num(a.duck, 0, 1);
-    if (a.inst === "drum") a.mix = num(a.mix, 0, 1, 0.6);
-    a.notes = a.notes.map(checkNote);
-    a.takes = (a.takes || []).map(checkNote);
-    a.rack = rack(a.rack);
-    for (let n in a.map) {
-      if (!/^\d+$/.test(n) || +n > 127) throw Error(tr("Мапа MIDI"));
-      a.map[n] = ref(a.map[n]);
-    }
-    if (a.sample) a.sample = ref(a.sample);
-    if (idsOf(a).some((id) => !Object.hasOwn(bank, id)))
-      throw Error(tr("Невідомий семпл"));
-    return a;
+  return finishProjectImport(prepared, remap, {
+    bank, num, tr, fx, fxnames, instruments, waveforms, soundProfiles,
+    idsOf, track, kit, validMasterProcessing,
   });
-  if (old) {
-    let t = track(5, tr("Перкусія"), "drum");
-    t.mix = 0.8;
-    t.map = kit(3);
-    x.tracks.splice(5, 0, t);
-  }
-  x.master.rack = rack(x.master.rack);
-  if(x.master.processing&&!validMasterProcessing(x.master.processing))delete x.master.processing;
-  return x;
 }
 function midiProject(data, name) {
   let { out, bpm, length } = readMidi(data),
@@ -9259,10 +9560,8 @@ async function vocalTool(tune) {
 // Local signal tools. No audio or project data leaves the browser.
 // Confidence values are heuristic signal scores, not calibrated probabilities.
 const audioTools = (() => {
-  const NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
-  const MAX_RENDER=90, MAX_PITCH=30, FULL_SCALE=.9999;
-  const round=(n,d=3)=>Number.isFinite(n)?Number(n.toFixed(d)):null;
-  const cap=(n,a,b)=>Math.max(a,Math.min(b,n));
+  const MAX_RENDER=90, MAX_PITCH=30;
+  const { round, mean, signalStats, tempo, spectrum, pitchFrames, segments } = signalAnalysis;
   const uk={
     'Open a project first.':'Спочатку відкрийте проєкт.',
     'Select an imported audio clip in an audio track.':'Оберіть імпортований аудіокліп на аудіодоріжці.',
@@ -9315,9 +9614,6 @@ const audioTools = (() => {
     return s;
   }
   const require=(ok,msg)=>{if(!ok)throw Error(message(msg));};
-  const db=v=>v>0?round(20*Math.log10(v),2):null;
-  const mean=a=>a.length?a.reduce((s,n)=>s+n,0)/a.length:0;
-  const median=a=>{const b=[...a].sort((a,b)=>a-b);return b.length?(b[(b.length-1)>>1]+b[b.length>>1])/2:null;};
   let running=false,pending=null;
   function snapshot(scope) {
     require(p && Array.isArray(p.tracks),'Open a project first.');
@@ -9425,23 +9721,6 @@ const audioTools = (() => {
       uniquePitches:a.length,tonalPitches:b.length,drumNotes,overlaps,offGrid,outOfKey,
       meanVelocity:notes.length?round(mean(notes.map(n=>n.v)),3):null};
   }
-  function signalStats(buffer,length) {
-    const channels=buffer.numberOfChannels,sr=buffer.sampleRate;
-    let peak=0,power=0,clippedSamples=0,bestPower=-1,dominant=0;
-    for(let ch=0;ch<channels;ch++){
-      const a=buffer.getChannelData(ch);let e=0;
-      for(let i=0;i<length;i++){
-        const v=Number.isFinite(a[i])?a[i]:0,abs=Math.abs(v);
-        peak=Math.max(peak,abs);e+=v*v;
-        if(abs>=FULL_SCALE)clippedSamples++;
-      }
-      power+=e;
-      if(e>bestPower){bestPower=e;dominant=ch;}
-    }
-    const rms=Math.sqrt(power/(Math.max(1,length)*channels));
-    return {duration:round(length/sr),sampleRate:sr,channels,peak:round(peak,5),peakDb:db(peak),
-      rms:round(rms,5),rmsDb:db(rms),clippedSamples,clipPercent:round(100*clippedSamples/(Math.max(1,length)*channels),4),dominant};
-  }
   function monoSource(b,length,strict=false) {
     const a=b.getChannelData(0).subarray(0,length);
     if(b.numberOfChannels===1)return a;
@@ -9453,193 +9732,6 @@ const audioTools = (() => {
     const out=new Float32Array(length);
     for(let i=0;i<length;i++)out[i]=(a[i]+z[i])*.5;
     return out;
-  }
-  // Anti-aliasing via local averaging before analysis. No playback/resampling edit.
-  function reduceRate(a,sr,target=16000) {
-    if(sr<=target)return {a,sr};
-    const rate=sr/target,len=Math.floor(a.length/rate),out=new Float32Array(len);
-    for(let i=0;i<len;i++){
-      const begin=Math.floor(i*rate),end=Math.max(begin+1,Math.floor((i+1)*rate));
-      let sum=0;for(let j=begin;j<end;j++)sum+=a[j];
-      out[i]=sum/(end-begin);
-    }
-    return {a:out,sr:target};
-  }
-  function fft(a,start,size) {
-    const re=new Float64Array(size),im=new Float64Array(size);
-    for(let i=0;i<size;i++)re[i]=(a[start+i]||0)*(.5-.5*Math.cos(2*Math.PI*i/(size-1)));
-    for(let i=1,j=0;i<size;i++){
-      let k=size>>1;for(;j&k;k>>=1)j^=k;j^=k;
-      if(i<j){const t=re[i];re[i]=re[j];re[j]=t;}
-    }
-    for(let len=2;len<=size;len*=2){
-      const theta=-2*Math.PI/len,ur=Math.cos(theta),ui=Math.sin(theta);
-      for(let i=0;i<size;i+=len){
-        let wr=1,wi=0;
-        for(let j=0;j<len/2;j++){
-          const l=i+j,r=l+len/2,vr=re[r]*wr-im[r]*wi,vi=re[r]*wi+im[r]*wr;
-          re[r]=re[l]-vr;im[r]=im[l]-vi;re[l]+=vr;im[l]+=vi;
-          const z=wr*ur-wi*ui;wi=wr*ui+wi*ur;wr=z;
-        }
-      }
-    }
-    return Float64Array.from({length:size/2},(_,i)=>re[i]**2+im[i]**2);
-  }
-  const interpolation=(s,k)=>{
-    const l=Math.log(s[k-1]+1e-20),m=Math.log(s[k]+1e-20),r=Math.log(s[k+1]+1e-20);
-    return k+cap(.5*(l-r)/(l-2*m+r||1),-.5,.5);
-  };
-  function tempo(a,sr) {
-    if(a.length/sr<2)return null;
-    const hop=Math.max(1,Math.round(sr*.01)),env=[];
-    for(let i=0;i+hop<=a.length;i+=hop){
-      let e=0;for(let j=i;j<i+hop;j++)e+=a[j]*a[j];
-      env.push(Math.sqrt(e/hop));
-    }
-    const novelty=env.map((v,i)=>Math.max(0,v-(env[i-2]||0))),max=novelty.reduce((m,v)=>Math.max(m,v),0);
-    if(max<.006)return null;
-    const threshold=Math.max(.006,max*.13,mean(novelty)*2.5), peaks=[];
-    for(let i=1;i<novelty.length-1;i++){
-      if(novelty[i]<threshold||novelty[i]<novelty[i-1]||novelty[i]<novelty[i+1])continue;
-      const pos=i*hop/sr,last=peaks.at(-1);
-      if(last&&pos-last.t<.09){if(novelty[i]>last.strength)peaks[peaks.length-1]={t:pos,strength:novelty[i]};}
-      else peaks.push({t:pos,strength:novelty[i]});
-    }
-    if(peaks.length<5)return null;
-    const intervals=peaks.slice(1).map((v,i)=>v.t-peaks[i].t).filter(v=>v>=.18&&v<=2);
-    if(intervals.length<4||intervals.length<.6*(peaks.length-1))return null;
-    let period=median(intervals),bpm=60/period;
-    if(bpm<55||bpm>200)return null;
-    const fits=intervals.filter(v=>Math.abs(v-period)<=.08*period).length/intervals.length;
-    if(fits<.72)return null;
-    return {bpm:round(bpm,1),confidence:round(fits*cap(intervals.length/8,.5,1),2)};
-  }
-  const major=[6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88],
-    minor=[6.33,2.68,3.52,5.38,2.6,3.53,2.54,4.75,3.98,2.69,3.34,3.17];
-  function correlation(a,b) {
-    const x=mean(a),y=mean(b);
-    let dot=0,pa=0,pb=0;
-    for(let i=0;i<a.length;i++){const u=a[i]-x,v=b[i]-y;dot+=u*v;pa+=u*u;pb+=v*v;}
-    return pa&&pb?dot/Math.sqrt(pa*pb):0;
-  }
-  function keyEstimate(ch,duration) {
-    const max=Math.max(...ch);
-    if(duration<3||max<=0||ch.filter(v=>v>.12*max).length<4)return null;
-    const scores=[];
-    for(let root=0;root<12;root++)for(const [mode,profile] of [['major',major],['minor',minor]])
-      scores.push({name:NAMES[root],mode,score:correlation(ch,ch.map((_,i)=>profile[(i-root+12)%12]))});
-    scores.sort((a,b)=>b.score-a.score);
-    const a=scores[0],margin=a.score-scores[1].score;
-    if(a.score<.68||margin<.045)return null;
-    return {name:a.name,mode:a.mode,confidence:round(cap(a.score*cap(margin/.25,0,1),0,1),2)};
-  }
-  function chordEstimate(ch) {
-    const sum=ch.reduce((x,y)=>x+y,0),max=Math.max(...ch);
-    if(sum<=0||ch.filter(v=>v>.11*max).length<3)return null;
-    const scores=[];
-    for(let root=0;root<12;root++)for(const [mode,third] of [['',4],['m',3]]){
-      const tones=[ch[root],ch[(root+third)%12],ch[(root+7)%12]],coverage=tones.reduce((x,y)=>x+y,0)/sum;
-      if(Math.min(...tones)<.075*max)continue;
-      scores.push({name:NAMES[root]+mode,score:coverage*(.85+.15*Math.min(...tones)/max)});
-    }
-    scores.sort((a,b)=>b.score-a.score);
-    if(!scores.length||scores[0].score<.66||scores[0].score-(scores[1]?.score||0)<.06)return null;
-    return {name:scores[0].name,confidence:round(scores[0].score,2)};
-  }
-  function spectrum(a,sr) {
-    const reduced=reduceRate(a,sr,16000);a=reduced.a;sr=reduced.sr;
-    const N=4096,hop=Math.round(sr*.28),all=Array(12).fill(0),windows=[];
-    let low=0,mid=0,high=0,weighted=0,total=0;
-    for(let i=0;i+N<=a.length;i+=hop){
-      const spec=fft(a,i,N),ch=Array(12).fill(0);
-      let top=0;for(let j=1;j<spec.length;j++)top=Math.max(top,spec[j]);
-      if(top<.01)continue;
-      for(let j=1;j<spec.length;j++){
-        const f=j*sr/N,q=spec[j];
-        if(f<20)continue;
-        if(f<250)low+=q;else if(f<2500)mid+=q;else high+=q;
-        total+=q;weighted+=f*q;
-        if(f<55||f>2500||q<top*.025||j===spec.length-1||q<spec[j-1]||q<=spec[j+1])continue;
-        const freq=interpolation(spec,j)*sr/N,n=69+12*Math.log2(freq/440),pitch=Math.round(n);
-        if(Math.abs(n-pitch)>.48)continue;
-        ch[(pitch%12+12)%12]+=Math.sqrt(q);
-      }
-      const idx=Math.floor(i/sr/2),w=windows[idx]??=(Array(12).fill(0));
-      ch.forEach((v,k)=>{all[k]+=v;w[k]+=v;});
-    }
-    const chords=[];
-    windows.forEach((w,i)=>{
-      const c=chordEstimate(w);
-      if(c)chords.push({...c,start:i*2,end:round(Math.min((i+1)*2,a.length/sr),2)});
-    });
-    return {key:keyEstimate(all,a.length/sr),chords,
-      timbre:total>0?{low:round(low/total*100,1),mid:round(mid/total*100,1),high:round(high/total*100,1),
-        centroidHz:round(weighted/total,1),upperHz:sr/2}:null};
-  }
-  // Local pitch estimator: normalized autocorrelation plus spectral fundamental/
-  // non-harmonic-peak checks, avoiding chromatic "snapping" to the project key.
-  // Can decline uncertain clips; it is not a polyphonic transcription system.
-  function pitchFrames(input,sr) {
-    const reduced=reduceRate(input,sr,8000),a=reduced.a;sr=reduced.sr;
-    const hop=Math.max(1,Math.round(sr*.02)),size=Math.round(sr*.064),minLag=Math.max(2,Math.floor(sr/1200)),
-      maxLag=Math.min(Math.floor(sr/55),size>>1);
-    let active=0,uncertain=0,voiced=0;const frames=[];
-    for(let h=0;h<a.length;h+=hop){
-      const frameStart=Math.max(0,Math.floor(h+hop/2-size/2)),end=Math.min(a.length,frameStart+size);
-      let sum=0,mu=0;for(let i=frameStart;i<end;i++)mu+=a[i];mu/=end-frameStart;
-      for(let i=frameStart;i<end;i++)sum+=(a[i]-mu)**2;
-      const rms=Math.sqrt(sum/(end-frameStart));
-      let f={start:h/sr,end:Math.min(h+hop,a.length)/sr,midi:null,hz:null,confidence:0,rms};
-      if(rms>.005&&end-frameStart>=maxLag*2){
-        active++;
-        const score=new Float64Array(maxLag+2);let best=0;
-        for(let d=minLag;d<=maxLag+1;d++){
-          let x=0,y=0,xy=0;
-          for(let i=frameStart;i+d<end;i++){
-            const l=a[i]-mu,r=a[i+d]-mu;x+=l*l;y+=r*r;xy+=l*r;
-          }
-          score[d]=xy/Math.sqrt(x*y+1e-20);
-          if(score[d]>best)best=score[d];
-        }
-        let lag=0;
-        for(let d=minLag+1;d<=maxLag;d++){
-          if(score[d]>=.8&&score[d]>=best-.055&&score[d]>=score[d-1]&&score[d]>score[d+1]){lag=d;break;}
-        }
-        if(lag){
-          const l=score[lag-1],m=score[lag],r=score[lag+1],precise=lag+cap(.5*(l-r)/(l-2*m+r||1),-.5,.5),
-            freq=sr/precise,n=69+12*Math.log2(freq/440),midi=Math.round(n);
-          const spec=fft(a,frameStart,512),binHz=sr/512;
-          let top=0;for(let i=1;i+1<spec.length;i++)top=Math.max(top,spec[i]);
-          let fundamental=false,nonharmonic=false;
-          for(let i=2;i+1<spec.length;i++){
-            if(spec[i]<top*.07||spec[i]<spec[i-1]||spec[i]<=spec[i+1])continue;
-            const peak=interpolation(spec,i)*binHz,ratio=peak/freq,near=Math.round(ratio),tol=Math.max(.075,binHz*.82/freq);
-            if(Math.abs(ratio-1)<=tol)fundamental=true;
-            if(near<1||Math.abs(ratio-near)>tol)nonharmonic=true;
-          }
-          if(fundamental&&!nonharmonic&&midi>=33&&midi<=86&&Math.abs(n-midi)<.49){
-            Object.assign(f,{midi,hz:freq,confidence:m});voiced++;
-          }else uncertain++;
-        }else uncertain++;
-      }
-      frames.push(f);
-    }
-    const good=frames.filter(f=>f.midi!==null),freq=median(good.map(f=>f.hz));
-    const pitch=freq?{midi:Math.round(69+12*Math.log2(freq/440)),hz:round(freq,1),confidence:round(mean(good.map(f=>f.confidence)),2),
-      voicedFraction:round(voiced/Math.max(1,frames.length),3)}:null;
-    return {frames,pitch,active,uncertain};
-  }
-  function segments(result,offset,u,maxEnd) {
-    const groups=[];let last=null;
-    for(const f of result.frames){
-      if(f.midi===null){last=null;continue;}
-      if(last&&last.n===f.midi&&Math.abs(last.end-f.start)<.003){last.end=f.end;last.rms.push(f.rms);}
-      else{last={n:f.midi,start:f.start,end:f.end,rms:[f.rms]};groups.push(last);}
-    }
-    return groups.filter(g=>g.end-g.start>=.075).map(g=>{
-      const s=offset+g.start/u,d=Math.min(maxEnd-s,(g.end-g.start)/u);
-      return {n:g.n,s:round(s,5),d:round(d,5),v:round(cap(Math.sqrt(mean(g.rms))*.95,.12,.95),3)};
-    }).filter(n=>n.d>0);
   }
   async function guarded(fn) {
     require(!running,'An audio tool is already running.');
@@ -9760,33 +9852,10 @@ const audioTools = (() => {
 // Full-mix local mastering. No audio or names are sent to any model.
 const mastering=(()=>{
  const T=(uk,en)=>language==='en'?en:uk, cap=(n,a,b)=>Math.max(a,Math.min(b,n)),
-   db=v=>20*Math.log10(Math.max(v,1e-12)), round=x=>Math.round(x*100)/100;
+   round=roundMasterValue;
  let pending=null,busy=false,ticket=0,source=null,chosen='stream',engine='rules';
  const noSignal=()=>Error(T('Немає чутного сигналу для мастерингу.','No audible signal to master.'));
- function metrics(b){
-   const basic=analyzeMix(b), sr=b.sampleRate, n=b.length;
-   let powers=[0,0,0],sum=0,period=0,blocks=[],block=Math.round(sr*.4);
-   const a=1-Math.exp(-2*Math.PI*180/sr),z=1-Math.exp(-2*Math.PI*3500/sr);
-   for(let c=0;c<b.numberOfChannels;c++){
-     let lo=0,hi=0,energy=0;const data=b.getChannelData(c);
-     for(let i=0;i<n;i++){
-       let v=data[i];if(!Number.isFinite(v))throw Error('Non-finite signal');
-       lo+=a*(v-lo);hi+=z*(v-hi);
-       powers[0]+=lo*lo;powers[1]+=(hi-lo)**2;powers[2]+=(v-hi)**2;sum+=v*v;energy+=v*v;
-       if((i+1)%block===0){if(c===0)blocks.push(energy/block);else blocks[(i+1)/block-1]+=energy/block;energy=0;}
-     }
-   }
-   const total=powers.reduce((x,y)=>x+y,0),levels=blocks.map(x=>db(Math.sqrt(x/2))).filter(x=>x>-65).sort((a,b)=>a-b);
-   if(!Number.isFinite(basic.lufs)||basic.lufs< -65||!total)throw noSignal();
-   return {lufs:round(basic.lufs),peak:round(basic.peak),crest:round(Math.max(0,basic.peak-db(Math.sqrt(sum/(n*b.numberOfChannels))))),
-    low:round(powers[0]/total*100),mid:round(powers[1]/total*100),high:round(powers[2]/total*100),
-    dynamic:round(levels.length?Math.max(0,levels[Math.floor((levels.length-1)*.9)]-levels[Math.floor((levels.length-1)*.1)]):0)};
- }
- function rule(m,target){
-   // Broad conservative correction only for pronounced imbalance; preserve intentional style.
-   return {low:m.low>78?-1:m.low<5?.5:0,mid:m.mid>85?-.6:0,high:m.high>60?-1:m.high<4?.5:0,
-    ratio:m.crest>16&&target!=='dynamic'?1.5:1,threshold:-18};
- }
+ const metrics=b=>masteringMetrics(b,noSignal), rule=masteringRule;
  function valid(s){return s&&p.id===s.id&&rev===s.rev&&JSON.stringify(p)===s.signature&&rec?.state!=='recording'&&editorSession&&tab==='studio';}
  function guard(s,i){if(i!==ticket||!valid(s))throw Error(T('Проєкт змінився. Повтори аналіз.','Project changed. Run analysis again.'));}
  function stopAudition(){if(source){try{source.stop();}catch{}source=null;}}
