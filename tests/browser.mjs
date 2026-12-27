@@ -75,7 +75,7 @@ async function wait(condition) {
     if (await E(`Boolean(${condition})`).catch(()=>false)) return;
     await new Promise(ok=>setTimeout(ok,60));
   }
-  throw Error('timeout '+condition+' '+await E('document.body.innerText.slice(0,350)'));
+  throw Error('timeout '+condition+' open='+await E('document.querySelector(".sessionOpen b")?.textContent')+' body='+await E('document.body.innerText.slice(0,350)'));
 }
 async function size(width,height) {
   await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
@@ -133,7 +133,7 @@ try {
   assert.match(await E(`$('modal').innerText`),/1 з 8/);
   await E(`$('modal').close();navTo('projects')`);
   assert.equal(await E(`document.querySelectorAll('.sessionRow').length`),1);
-  await E(`window.prompt=()=> 'Impulse session';document.querySelector('.sessionRow button:nth-last-child(2)').click()`);
+  await E(`window.prompt=()=> 'Impulse session';document.querySelector('.sessionRow .cardControls button:nth-last-child(2)').click()`);
   await wait(`document.querySelector('.sessionOpen b').textContent==='Impulse session'`);
   await size(390,844);
   assert.ok(await E(`document.querySelector('.hub').scrollWidth<=document.querySelector('.hub').clientWidth+1`));

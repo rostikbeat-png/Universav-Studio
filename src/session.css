@@ -76,8 +76,8 @@ main.homePage .projectHome{width:95%;max-width:2100px;margin:0 auto;padding:24px
 body{font-family:"Manrope Variable","Segoe UI",sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
 button,input,select,textarea{font-family:inherit}
 button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid var(--green);outline-offset:-2px}
-.gate{background:#0b0c10;padding:clamp(10px,4vw,36px);place-items:center}
-.gate section{max-width:100%;width:440px;background:#131419;border:1px solid #2b2c33;box-shadow:0 12px 64px #0005;border-radius:20px;padding:clamp(18px,3vw,34px)}
+.gate{width:100%;min-width:0;background:#0b0c10;padding:clamp(10px,4vw,36px);place-items:center}
+.gate section{width:min(440px,100%);max-width:100%;min-width:0;background:#131419;border:1px solid #2b2c33;box-shadow:0 12px 64px #0005;border-radius:20px;padding:clamp(18px,3vw,34px)}
 .gate .signature,.gate h1{color:#f5f6fa;font-weight:720}
 .gate .signature{letter-spacing:.11em}
 .gate .signature span{font-size:10px;font-weight:650}

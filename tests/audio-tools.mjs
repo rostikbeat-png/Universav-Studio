@@ -141,6 +141,8 @@ if(import.meta.main) {
     sessionId=(await send('Target.attachToTarget',{targetId,flatten:true})).sessionId;
     await send('Runtime.enable');await send('Network.enable');await size(1440,950);
     await send('Page.navigate',{url:pathToFileURL(resolve('dist/Studio.html')).href});
+    await wait("$('newLocal')");
+    await E("$('newLocal').click()");
     await wait("typeof audioTools!=='undefined'&&typeof p!=='undefined'&&p?.tracks?.length>=6&&$('arr')");
     await checkAudioTools(E,send,wait,size);assert.deepEqual(errors,[]);
   } finally {
