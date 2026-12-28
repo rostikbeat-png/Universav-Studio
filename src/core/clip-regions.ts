@@ -63,7 +63,7 @@ export function moveSectionBack(x: SongParts, i: number) {
   x.sections.splice(i - 1, 2, b, a);
 }
 
-// Adds a copy of a section with its notes, clips and lyrics after the last bar.
+// Adds a copy of a section with its notes, clips, volume and lyrics after the last bar.
 export function copySectionToEnd(x: SongParts, i: number) {
   const z = x.sections[i], length = bars(x);
   for (const t of x.tracks) {
@@ -71,6 +71,7 @@ export function copySectionToEnd(x: SongParts, i: number) {
       .map(r => ({ ...r, start: r.start + length - z.start })));
     t.notes.push(...t.notes.filter(n => n.s >= z.start * 16 && n.s < (z.start + z.bars) * 16)
       .map(n => ({ ...n, s: n.s + (length - z.start) * 16 })));
+    if (Object.hasOwn(t.auto, z.start)) t.auto[length] = t.auto[z.start];
   }
   x.sections.push({ ...z, start: length });
   x.lyrics[length] = x.lyrics[z.start] || '';

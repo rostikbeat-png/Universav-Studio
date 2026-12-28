@@ -1,5 +1,7 @@
 import { keys, nearest } from './music-theory.ts';
 import { bars, secAt, unit } from './project-time.ts';
+import { copySectionToEnd } from './clip-regions.ts';
+import { crossesBar, cutAudioAt, deleteSection, insertBars, keepInSong, resizeSection, shiftSection } from './section-edits.ts';
 
 type Song = import('./project.d.ts').Project;
 type Section = import('./project.d.ts').Section;
@@ -8,8 +10,8 @@ type Note = import('./project.d.ts').Note;
 type Span = { start: number; bars: number };
 // Commands come from text, from a model or from a file, so nothing is known about the values.
 type Command = { op: string } & Partial<Record<
-  'action' | 'bar' | 'effect' | 'field' | 'from' | 'grid' | 'inst' | 'key' | 'kind' | 'mode' | 'name' | 'notes' | 'on' |
-  'sections' | 'semitones' | 'to' | 'track' | 'value', unknown>>;
+  'action' | 'bar' | 'bars' | 'effect' | 'field' | 'from' | 'grid' | 'inst' | 'key' | 'kind' | 'kit' | 'mode' | 'name' | 'notes' | 'on' |
+  'seconds' | 'section' | 'sections' | 'semitones' | 'side' | 'sound' | 'title' | 'to' | 'track' | 'value' | 'variation', unknown>>;
 
 // Text commands and the edits of notes, clips, tempo and key that they make. An edit changes the project
 // that it gets, so give it a copy. `t` returns the text in the language of the interface.
@@ -28,9 +30,13 @@ export function createProjectCommands(t: (uk: string, en: string) => string) {
     clip:["action","track","bar","to"],quantize:["track","grid","from","to"],
     transpose:["track","semitones","from","to"],velocity:["track","value","from","to"],
     variation:["track","kind","from","to"],mix:["track","field","value"],
-    fx:["track","effect","value","on"],automation:["track","bar","value"]
+    fx:["track","effect","value","on"],automation:["track","bar","value"],
+    section:["action","section","to","bars","kind","variation","title"],dropout:["track","action","from","to"],
+    sound:["track","sound"],kit:["track","kit"],fade:["track","bar","side","seconds"],rename:["track","name"]
   };
-  const short: Record<string,string> = {
+  // A word that is not in a list must stay unknown, also "constructor".
+  const words = (list: Record<string,string>): Record<string,string> => Object.assign(Object.create(null),list);
+  const short = words({
     tempo:"tempo",bpm:"tempo",темп:"tempo",key:"key",тональність:"key",swing:"swing",свінг:"swing",
     gain:"gain",volume:"gain",гучність:"gain",pan:"pan",панорама:"pan",mute:"mute",тиша:"mute",
     unmute:"unmute",звук:"unmute",solo:"solo",соло:"solo",unsolo:"unsolo",
@@ -42,10 +48,32 @@ export function createProjectCommands(t: (uk: string, en: string) => string) {
     synth:"synth",синтезатор:"synth",fm:"fm",sample:"sample",семплер:"sample",drum:"drum",барабани:"drum",audio:"audio",аудіо:"audio",
     humanize:"humanize",гуманізація:"humanize",octave:"octave",октава:"octave",
     master:"master",майстер:"master"
-  };
-  const fxAliases: Record<string,string> = {eq:"eq",еквалайзер:"eq",comp:"comp",compressor:"comp",компресор:"comp",drive:"drive",saturation:"drive",сатурація:"drive",
+  });
+  const kindWords = words({intro:"intro",вступ:"intro",verse:"verse",куплет:"verse",chorus:"chorus",hook:"chorus",приспів:"chorus",
+    drop:"drop",дроп:"drop",bridge:"bridge",бридж:"bridge",outro:"outro",фінал:"outro"});
+  const soundWords = words({synth:"synth",синтезатор:"synth",fm:"fm",piano:"piano",піаніно:"piano",organ:"organ",орган:"organ",
+    bells:"bells",дзвони:"bells",harp:"harp",арфа:"harp",flute:"flute",флейта:"flute",trumpet:"trumpet",труба:"trumpet",
+    strings:"strings",струнні:"strings",violin:"violin",скрипка:"violin",cello:"cello",віолончель:"cello",
+    contrabass:"contrabass",контрабас:"contrabass"});
+  const fxAliases = words({eq:"eq",еквалайзер:"eq",comp:"comp",compressor:"comp",компресор:"comp",drive:"drive",saturation:"drive",сатурація:"drive",
     crush:"crush",bitcrush:"crush",chorus:"chorus",хорус:"chorus",flanger:"flanger",фленжер:"flanger",phaser:"phaser",фейзер:"phaser",
-    delay:"delay",дилей:"delay",verb:"verb",reverb:"verb",реверберація:"verb",limit:"limit",limiter:"limit",лімітер:"limit"};
+    delay:"delay",дилей:"delay",verb:"verb",reverb:"verb",реверберація:"verb",limit:"limit",limiter:"limit",лімітер:"limit"});
+  const unquoted = (name: string) => name.trim().replace(/^["«“](.*)["»”]$/u,"$1");
+  function sectionLine(section: number,body: string): Command {
+    const base={op:"section",section};
+    let m=/^(?:move|перенеси)\s+(?:(?:to|at|на|в|у)\s+)?(\d+)$/iu.exec(body);
+    if(m)return {...base,action:"move",to:+m[1]};
+    m=/^(?:copy|duplicate|копіюй|дублюй)(?:\s+(?:(?:to|at|на|в|у)\s+)?(\d+))?(?:\s+(humanize|гуманізація|octave|октава))?$/iu.exec(body);
+    if(m)return {...base,action:"copy",to:m[1]?+m[1]:section+1,variation:m[2]?short[m[2].toLowerCase()]:"none"};
+    if(/^(?:remove|delete|видали|прибери)$/iu.test(body))return {...base,action:"remove"};
+    m=/^(?:resize|length|bars|довжина|такти)\s+(?:(?:to|на|до)\s+)?(\d+)$/iu.exec(body);
+    if(m)return {...base,action:"resize",bars:+m[1]};
+    m=/^(?:kind|type|тип)\s+(\S+)$/iu.exec(body);
+    if(m)return {...base,action:"kind",kind:kindWords[m[1].toLowerCase()]};
+    m=/^(?:rename|назва|назви|перейменуй)\s+(.+)$/iu.exec(body);
+    if(m)return {...base,action:"title",title:unquoted(m[1])};
+    throw unknown();
+  }
   function parseLine(text: string): Command {
     let line=text.trim().replace(/^(?:set|change|встанови|зміни|зроби)\s+/iu,"");
     let m=/^(tempo|bpm|темп|swing|свінг)\s+(?:(?:to|на|до)\s+)?(\d+(?:\.\d+)?)\s*(?:bpm|%)?$/iu.exec(line);
@@ -56,10 +84,21 @@ export function createProjectCommands(t: (uk: string, en: string) => string) {
     if(m)return {op:"track",inst:short[m[1].toLowerCase()],name:m[2]||""};
     m=/^(?:clip|кліп)\s+#?(\d+)\s+(move|copy|split|перенеси|копіюй|розріж)\s+(\d+)\s+(?:to|at|у|на|до|в)\s+(\d+)$/iu.exec(line);
     if(m)return {op:"clip",action:short[m[2].toLowerCase()],track:+m[1],bar:+m[3],to:+m[4]};
+    m=/^(?:add|insert|додай|встав)\s+(?:section|секцію)\s+(\S+)\s+(\d+)(?:\s+(?:bars?|такти?|тактів))?(?:\s+(?:at|to|на|в|у)\s+(\d+))?$/iu.exec(line);
+    if(m)return {op:"section",action:"insert",kind:kindWords[m[1].toLowerCase()],bars:+m[2],...(m[3]?{to:+m[3]}:{})};
+    // "Move section 2 to 4" is the same command as "section 2 move to 4".
+    m=/^(move|copy|duplicate|remove|delete|resize|rename|перенеси|копіюй|дублюй|видали|прибери|назви|перейменуй)\s+(?:section|секцію)\s+#?(\d+)(?:\s+(.+))?$/iu.exec(line);
+    if(m)return sectionLine(+m[2],m[1]+(m[3]?" "+m[3]:""));
+    m=/^(?:section|секція|секцію)\s+#?(\d+)\s+(.+)$/iu.exec(line);
+    if(m)return sectionLine(+m[1],m[2]);
+    m=/^(?:rename|назви|перейменуй)\s+(?:(project|проєкт)|(?:track|доріжку)\s+#?(\d+))\s+(.+)$/iu.exec(line);
+    if(m)return {op:"rename",track:m[1]?"project":+m[2],name:unquoted(m[3])};
     m=/^(?:(?:track|доріжка)\s+)?#?(\d{1,2}|master|майстер)\s+(.+)$/iu.exec(line);
     if(!m)throw unknown();
     const target=short[m[1].toLowerCase()]==="master"?"master":+m[1];
     let body=m[2], span: {from?: number; to?: number}={};
+    m=/^(?:rename|назва|назви)\s+(.+)$/iu.exec(body);
+    if(m)return {op:"rename",track:target,name:unquoted(m[1])};
     const range=/(?:\s+(?:bars?|такти?|тактах|тактів)\s+)(\d+)(?:\s*[-–—]\s*(\d+))?$/iu.exec(body);
     if(range){span={from:+range[1],to:+(range[2]||range[1])};body=body.slice(0,range.index);}
     m=/^(gain|volume|гучність|pan|панорама|quantize|квантизація|квантизуй|transpose|транспозиція|транспонуй|velocity|швидкість|сила)\s+(?:(?:to|by|на|до)\s+)?([+-]?\d+(?:\.\d+)?)%?$/iu.exec(body);
@@ -79,6 +118,14 @@ export function createProjectCommands(t: (uk: string, en: string) => string) {
     if(m&&!range)return {op:"fx",track:target,effect:fxAliases[m[1].toLowerCase()],value:+m[2],on:!m[3]||/^(on|увімк)$/iu.test(m[3])};
     m=/^(?:automation|автоматизація)\s+(\d+)\s+(\d+(?:\.\d+)?)%?$/iu.exec(body);
     if(m&&!range)return {op:"automation",track:target,bar:+m[1],value:+m[2]};
+    m=/^(?:(drop\s*out|вимкни)|bring\s+back|поверни)$/iu.exec(body);
+    if(m)return {op:"dropout",track:target,action:m[1]?"drop":"restore",...span};
+    m=/^(?:instrument|інструмент)\s+(\S+)$/iu.exec(body);
+    if(m&&!range)return {op:"sound",track:target,sound:soundWords[m[1].toLowerCase()]};
+    m=/^(?:kit|кіт|набір)\s+(\d+)$/iu.exec(body);
+    if(m&&!range)return {op:"kit",track:target,kit:+m[1]};
+    m=/^(?:fade\s+(?:(in)|out)|(поява)|згасання)\s+(\d+(?:\.\d+)?)\s*(?:s|с)?$/iu.exec(body);
+    if(m&&span.from===span.to)return {op:"fade",track:target,bar:span.from,side:m[1]||m[2]?"in":"out",seconds:+m[3]};
     throw unknown();
   }
   const handoffRules: Record<string,string[]>={soundprofile:["profile"],arrangement:["sections"],drums:["track","kit","map","mix"],notes:["track","from","to","mode","notes"],instrument:["track","inst","sample","wave","second","cut","detune","attack","release"]};
@@ -231,6 +278,143 @@ export function createProjectCommands(t: (uk: string, en: string) => string) {
     if(duplicate)for(const n of group)lane.notes.push({...n,s:n.s+shift});else for(const n of group)n.s+=shift;
     return summary(title,from,`${t(duplicate?"Копія на":"Перенесено до",duplicate?"Copy at":"Moved to")} ${barText(a.to)}`,t(`${group.length} ${audio?"аудіоподій (дублі не змінено)":"MIDI-нот"}; наявні події не перезаписані.`,`${group.length} ${audio?"audio events (alternate takes unchanged)":"MIDI notes"}; no existing events overwritten.`));
   }
+  const sectionKinds: Record<string,Section["id"]> = {intro:"i",verse:"v",chorus:"h",drop:"d",bridge:"b",outro:"f"};
+  const kindNames: Record<Section["id"],[string,string]> = {i:["Вступ","Intro"],v:["Куплет","Verse"],h:["Приспів","Chorus"],
+    d:["Дроп","Drop"],b:["Бридж","Bridge"],f:["Фінал","Outro"]};
+  const sectionName = (z: Section) => z.title||(z.plain?t("Аранжування","Arrangement"):t(...kindNames[z.id]));
+  const sectionFields: Record<string,string[]> = {move:["section","to"],copy:["section","to","variation"],remove:["section"],
+    resize:["section","bars"],insert:["to","bars","kind"],kind:["section","kind"],title:["section","title"]};
+  // Sections of the song. Whatever starts in a section goes with it, audio clips are cut at its edges.
+  function section(x: Song,a: Command) {
+    const count=x.sections.length,total=bars(x),action=String(a.action);
+    require(Object.hasOwn(sectionFields,action)&&Object.keys(a).every(k=>k==="op"||k==="action"||sectionFields[action].includes(k)),
+      "Секція: перенести, копіювати, видалити, змінити довжину, тип чи назву, вставити.","Section: move, copy, remove, resize, change its kind or name, insert.");
+    const locked=x.tracks.flatMap((lane,i)=>lane.lock?[{lane,name:`${i+1} · ${lane.name}`,state:JSON.stringify(lane)}]:[]);
+    const span=(z: Section)=>`${z.start+1}–${z.start+z.bars}`,place=(z: Section)=>`№ ${x.sections.indexOf(z)+1} · ${t("такти","bars")} ${span(z)}`;
+    const cutAt=(...edges: number[])=>edges.reduce((sum,edge)=>{
+      if(edge<=0||edge>=bars(x))return sum;
+      for(const lane of x.tracks)checkCut(lane,edge);
+      return sum+cutAudioAt(x,edge);
+    },0);
+    const enough=(more: number)=>require(total+more<=512&&count<512,"Максимум 512 тактів у проєкті.","A project has at most 512 bars.");
+    const position=(n: unknown,max: number)=>{
+      require(integer(n,1,max),`Місце секції: 1–${max}.`,`Section position: 1–${max}.`);return n-1;
+    };
+    const finish=(title: string,before: string,after: string,notes: (string|false)[])=>{
+      for(const {lane,name,state} of locked)
+        require(JSON.stringify(lane)===state,`Зміна секцій змінить заблоковану доріжку: ${name}.`,`The section change would alter a locked track: ${name}.`);
+      return summary(title,before,after,notes.filter(Boolean).join(" "));
+    };
+    const cutText=(n: number)=>n>0&&t(`Розрізано аудіокліпів на межах: ${n}, звук той самий.`,`Audio clips cut at the edges: ${n}, the sound stays the same.`);
+    const heldText=(n: number)=>n>0&&t(`Скорочено довгих нот: ${n}.`,`Held notes shortened: ${n}.`);
+    if(action==="insert"){
+      require(typeof a.kind==="string"&&Object.hasOwn(sectionKinds,a.kind),"Тип секції: вступ, куплет, приспів, дроп, бридж, фінал.","Section kind: intro, verse, chorus, drop, bridge, outro.");
+      require(integer(a.bars,1,512),"Довжина секції: 1–512 тактів.","Section length: 1–512 bars.");
+      const at=position(a.to??count+1,count+1),size=a.bars;
+      enough(size);
+      const cuts=cutAt(x.sections[at]?.start??total);
+      insertBars(x,at,sectionKinds[a.kind],size);
+      const z=x.sections[at];
+      return finish(`${t("Нова порожня секція","New empty section")} · ${sectionName(z)}`,`${total} ${t("тактів","bars")}`,`${bars(x)} ${t("тактів","bars")}`,[place(z)+".",cutText(cuts)]);
+    }
+    require(integer(a.section,1,count),`Секція: 1–${count}.`,`Section: 1–${count}.`);
+    const i=a.section-1,z=x.sections[i],title=`${t("Секція","Section")} ${i+1} · ${sectionName(z)}`,before=place(z);
+    if(action==="kind"){
+      require(typeof a.kind==="string"&&Object.hasOwn(sectionKinds,a.kind),"Тип секції: вступ, куплет, приспів, дроп, бридж, фінал.","Section kind: intro, verse, chorus, drop, bridge, outro.");
+      const old=sectionName(z);z.id=sectionKinds[a.kind];
+      if(z.plain)z.plain=false;
+      return finish(`${title} · ${t("тип","kind")}`,old,t(...kindNames[z.id]),[!!z.title&&t("Власна назва секції залишиться.","The section keeps its own name.")]);
+    }
+    if(action==="title"){
+      const old=sectionName(z);z.title=label(a.title,50);
+      return finish(`${title} · ${t("назва","name")}`,old,z.title,[]);
+    }
+    if(action==="move"){
+      const to=position(a.to,count);
+      if(to===i)return finish(title,before,before,[]);
+      const cuts=cutAt(z.start,z.start+z.bars,x.sections[to].start+(to>i?x.sections[to].bars:0));
+      const {held}=keepInSong(x,()=>shiftSection(x,i,to));
+      return finish(`${title} · ${t("перенести","move")}`,before,place(z),[t("Ноти, кліпи, гучність і текст переносяться разом.","Notes, clips, volume and lyrics move with it."),cutText(cuts),heldText(held)]);
+    }
+    if(action==="copy"){
+      const to=position(a.to??i+2,count+1),variation=a.variation??"none";
+      require(variation==="none"||variation==="humanize"||variation==="octave","Варіація: humanize або octave.","Variation: humanize or octave.");
+      enough(z.bars);
+      const cuts=cutAt(z.start,z.start+z.bars,x.sections[to]?.start??total);
+      const {held}=keepInSong(x,()=>{copySectionToEnd(x,i);shiftSection(x,count,to);});
+      const made=x.sections[to],from=made.start*16,end=from+made.bars*16,plain: string[]=[];
+      let changed=0;
+      if(variation!=="none")x.tracks.forEach((lane,k)=>{
+        if(lane.lock||lane.inst==="audio"||!lane.notes.some(n=>!n.src&&n.s>=from&&n.s<end))return;
+        const kept=lane.notes;lane.notes=structuredClone(kept);
+        try{editNotes(x,{op:"variation",track:k+1,kind:variation,from:made.start+1,to:made.start+made.bars});changed++;}
+        catch{lane.notes=kept;plain.push(`${k+1} · ${lane.name}`);}
+      });
+      return finish(`${title} · ${t("копія","copy")}`,before,`${t("копія","copy")}: ${place(made)}`,[
+        t("Оригінал залишається.","The original stays."),cutText(cuts),heldText(held),
+        changed>0&&`${t("Варіація","Variation")} ${variation==="octave"?t("октава","octave"):t("гуманізація","humanize")}: ${changed} ${t("доріжок","tracks")}.`,
+        plain.length>0&&`${t("Без варіації","Without variation")}: ${plain.join(", ")}.`]);
+    }
+    const deleted=({lost,shorter,words}: ReturnType<typeof deleteSection>)=>{
+      const list=lost.flatMap(({notes,takes},k)=>notes||takes?[`${k+1} · ${x.tracks[k].name} — ${[
+        notes&&`${x.tracks[k].inst==="audio"?t("аудіокліпи","audio clips"):t("ноти","notes")}: ${notes}`,takes&&`${t("дублі","takes")}: ${takes}`].filter(Boolean).join(", ")}`]:[]);
+      return [list.length?`${t("Буде видалено","To be deleted")}: ${list.join("; ")}.`:t("Нот і кліпів тут немає, нічого не видаляється.","No notes or clips here, nothing is deleted."),
+        words&&t("Текст секції теж буде видалено.","The lyrics of the section are deleted too."),heldText(shorter)];
+    };
+    if(action==="remove"){
+      require(count>1,"Остання секція має залишитися.","The last section has to stay.");
+      const cuts=cutAt(z.start,z.start+z.bars),{result,held}=keepInSong(x,()=>deleteSection(x,i));
+      return finish(`${title} · ${t("видалити","remove")}`,before,`${bars(x)} ${t("тактів у проєкті","bars in the project")}`,[...deleted(result),heldText(held),cutText(cuts)]);
+    }
+    require(integer(a.bars,1,512),"Довжина секції: 1–512 тактів.","Section length: 1–512 bars.");
+    const size=a.bars,old=z.bars;
+    if(size===old)return finish(title,before,before,[]);
+    require(total+size-old<=512,"Максимум 512 тактів у проєкті.","A project has at most 512 bars.");
+    const cuts=cutAt(z.start+Math.min(size,old),z.start+old),{result,held}=keepInSong(x,()=>resizeSection(x,i,size));
+    return finish(`${title} · ${t("довжина","length")}`,`${old} ${t("тактів","bars")}`,`${size} ${t("тактів","bars")}`,[
+      ...(size<old?deleted(result):[t("Нові такти порожні.","The new bars are empty.")]),heldText(held),cutText(cuts)]);
+  }
+  function checkCut(lane: Track,bar: number) {
+    require(!lane.notes.some(n=>crossesBar(n,bar)&&n.sync&&n.to===undefined),
+      `Спочатку задайте межі джерела синхронізованого аудіо: ${lane.name}.`,`Set source bounds for synchronized audio first: ${lane.name}.`);
+  }
+  function label(name: unknown,max: number) {
+    require(typeof name==="string"&&name.trim()&&name.trim().length<=max&&!/[\x00-\x1f\x7f]/.test(name),`Назва: 1–${max} символів.`,`Name: 1–${max} characters.`);
+    return name.trim();
+  }
+  // Silences what starts in the bars and brings it back. Nothing is deleted.
+  function dropout(x: Song,a: Command) {
+    const {track:lane,name}=channel(x,a.track),total=bars(x),restore=a.action==="restore";
+    const first=a.from??(restore?1:undefined),last=a.to??(restore?total:undefined);
+    require(restore||a.action==="drop","Вкажіть: вимкнути партію чи повернути.","Choose to drop the part out or to bring it back.");
+    require(integer(first,1,total)&&integer(last,first,total),"Вкажіть дійсний діапазон тактів.","Choose a valid bar range.");
+    const start=(first-1)*16,end=last*16;
+    let cuts=0;
+    if(!restore)for(const edge of [first-1,last])if(edge>0&&edge<total){checkCut(lane,edge);cuts+=cutAudioAt(x,edge,[lane]);}
+    const events=lane.notes.filter(n=>n.s>=start&&n.s<end&&!!n.muted===restore),held=lane.notes.filter(n=>!n.muted&&n.s<start&&n.s+n.d>start+1e-6).length;
+    for(const n of events)if(restore)delete n.muted;else n.muted=true;
+    const what=lane.inst==="audio"?t("аудіокліпів","audio clips"):t("нот","notes");
+    return summary(`${name} · ${t("Такти","Bars")} ${first}–${last}`,restore?t("Без звуку","Silent"):t("Грає","Plays"),restore?t("Грає","Plays"):t("Без звуку","Silent"),[
+      `${events.length} ${what}; ${t("нічого не видалено","nothing is deleted")}.`,
+      cuts>0&&t(`Розрізано аудіокліпів на межах: ${cuts}, звук той самий.`,`Audio clips cut at the edges: ${cuts}, the sound stays the same.`),
+      !restore&&held>0&&t(`Почалися раніше й дозвучать: ${held}.`,`Started earlier and ring on: ${held}.`)].filter(Boolean).join(" "));
+  }
+  function fade(x: Song,a: Command) {
+    const {track:lane,name}=channel(x,a.track);
+    require(lane.inst==="audio","Поява і згасання доступні лише для аудіокліпів.","Fades are available for audio clips only.");
+    require((a.side==="in"||a.side==="out")&&number(a.seconds,0,30)&&integer(a.bar,1,bars(x)),"Вкажіть такт кліпу та 0–30 секунд.","Choose the bar of the clip and 0–30 seconds.");
+    const point=(a.bar-1)*16,found=lane.notes.filter(n=>n.s<point+16-1e-6&&n.s+n.d>point+1e-6);
+    require(found.length===1,found.length?"У цьому такті кілька аудіокліпів. Оберіть однозначний такт.":"У вказаному такті немає кліпу.",found.length?"Multiple audio clips share that bar. Choose an unambiguous bar.":"No clip at the specified bar.");
+    const n=found[0],key=a.side==="in"?"fadeIn":"fadeOut",old=n[key]??(a.side==="in"?.003:.006),half=n.d*unit(x)/2;
+    n[key]=a.seconds;
+    return summary(`${name} · ${a.side==="in"?t("Поява","Fade in"):t("Згасання","Fade out")} · ${barText(a.bar)}`,`${old} ${t("с","s")}`,`${a.seconds} ${t("с","s")}`,
+      a.seconds>half?t(`Кліп короткий: звучатиме не більше ${half.toFixed(1)} с.`,`Short clip: at most ${half.toFixed(1)} s will be heard.`):"");
+  }
+  function rename(x: Song,a: Command) {
+    const project=a.track==="project",target=project?x:channel(x,a.track).track,old=target.name;
+    target.name=label(a.name,project?140:60);
+    return summary(project?t("Назва проєкту","Project name"):`${t("Назва доріжки","Track name")} ${a.track}`,old,target.name);
+  }
   function noNewNoteCollisions(lane: Track, before: Map<Note,Pick<Note,"s"|"n"|"d">>) {
     // Chords/polyphony are intentional. Detect only newly introduced same-pitch
     // overlaps, leaving any preexisting overlaps untouched; bound dense cases.
@@ -341,5 +525,5 @@ export function createProjectCommands(t: (uk: string, en: string) => string) {
     let start=0;x.sections=parts.map(z=>{const out={id:z.id,start,bars:z.bars};start+=z.bars;return out;});
     return summary(t("Аранжування","Arrangement"),before+" "+t("тактів","bars"),size+" "+t("тактів","bars"),parts.map(z=>z.id+":"+z.bars).join(" · "));
   }
-  return {parse,settings,clip,editNotes,batchNotes,arrangeBlank,channel,require,integer,number,obj,pct,summary};
+  return {parse,settings,clip,section,dropout,fade,rename,sectionName,editNotes,batchNotes,arrangeBlank,channel,require,integer,number,obj,pct,summary};
 }

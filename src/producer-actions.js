@@ -4,7 +4,7 @@
 const producerActions = (() => {
   const pending = new WeakMap();
   const t = (uk,en) => language === "en" ? en : uk;
-  const {parse,settings,clip,editNotes,batchNotes,arrangeBlank,channel,require,integer,number,obj,pct,summary} = createProjectCommands(t);
+  const {parse,settings,clip,section,dropout,fade,rename,sectionName,editNotes,batchNotes,arrangeBlank,channel,require,integer,number,obj,pct,summary} = createProjectCommands(t);
   const same = (a,b) => JSON.stringify(a)===JSON.stringify(b);
   const session = () => hosted ? localDesk.profile()?.id : null;
   function addTrack(x,a) {
@@ -87,16 +87,59 @@ const producerActions = (() => {
     applyTrapSound(x,[0,1,2,3,4,5],true);
     return summary(t("Профіль звучання","Sound profile"),t("Налаштування порожніх доріжок","Empty-track settings"),"Dark trap",t("Перші 6 доріжок та master: інструменти, мікс і FX. MIDI не створюється.","First six tracks and master: instruments, mix and FX. No MIDI generated."));
   }
+  // The only sounds that a model or a text command can choose: engines and built-in categories.
+  const sounds={synth:"synth",fm:"fm",piano:"Піаніно",organ:"Орган",bells:"Дзвони",harp:"Арфа",flute:"Флейта",trumpet:"Труба",
+    strings:"Струнні",violin:"Скрипка",cello:"Віолончель",contrabass:"Контрабас"};
+  const soundOf=lane=>lane.inst==="drum"?kitOf(lane):lane.inst==="sample"&&lane.sample?tr(bank[lane.sample]?.cat||instruments.sample):instruments[lane.inst];
+  const kitOf=lane=>{
+    const k=kitNames.findIndex((_,k)=>Object.entries(kit(k)).every(([n,id])=>lane.map[n]===id));
+    return k<0?instruments.drum:`${k} · ${kitNames[k]}`;
+  };
+  function sound(x,a) {
+    const {track:lane,name}=channel(x,a.track);
+    require(["synth","fm","sample"].includes(lane.inst),"Інструмент можна змінити лише на мелодичній MIDI-доріжці.","The instrument can be changed on a melodic MIDI track only.");
+    require(Object.hasOwn(sounds,a.sound),"Інструмент: "+Object.keys(sounds).join(", ")+".","Instrument: "+Object.keys(sounds).join(", ")+".");
+    const cat=sounds[a.sound],before=soundOf(lane),own=Object.keys(lane.map).length>0,inst=["synth","fm"].includes(cat)?cat:"sample";
+    const change=lane.inst!==inst||inst==="sample"&&bank[lane.sample]?.cat!==cat;
+    if(change){
+      if(inst==="sample"){
+        // The recording nearest to the notes needs the least change of pitch.
+        const pitches=lane.notes.map(n=>n.n).sort((a,b)=>a-b),middle=pitches[pitches.length>>1]??60;
+        lane.sample=pool(cat).filter(e=>Number.isFinite(e.n)).reduce((best,e)=>Math.abs(e.n-middle)<Math.abs(best.n-middle)?e:best).id;
+      }
+      lane.inst=inst;lane.map={};
+      delete lane.soundProfile;
+    }
+    return summary(`${name} · ${t("Інструмент","Instrument")}`,before,soundOf(lane),t("Ноти залишаються.","The notes stay.")+
+      (change&&own?t(" Окремо призначені нотам звуки прибрано."," Sounds assigned to single notes are removed."):""));
+  }
+  function drumKit(x,a) {
+    const {track:lane,name}=channel(x,a.track);
+    require(lane.inst==="drum","Потрібна барабанна доріжка.","A drum track is required.");
+    require(integer(a.kit,0,5),"Набір: 0–5.","Kit: 0–5.");
+    const before=kitOf(lane);
+    if(before!==`${a.kit} · ${kitNames[a.kit]}`||lane.soundProfile||!lane.mix){
+      lane.map={...lane.map,...kit(a.kit)};
+      lane.mix=[.24,.34,.65,.94,.67,.32][a.kit];
+      delete lane.soundProfile;
+    }
+    return summary(`${name} · ${t("Набір барабанів","Drum kit")}`,before,kitOf(lane),t("Ноти залишаються.","The notes stay."));
+  }
+  const edits={tempo:settings,key:settings,swing:settings,track:addTrack,clip,notes:batchNotes,instrument,arrangement:arrangeBlank,drums,soundprofile:soundProfile,
+    mix:controls,fx:controls,automation:controls,section,dropout,sound,kit:drumKit,fade,rename};
+  // What an edit really changed, for the report.
+  const changesSince=before=>projectChanges(before,documentStore.project,{t,section:sectionName,sound:soundOf});
   function preview(input,extended=false) {
-    const ops=parse(input,extended),project=documentStore.project,state=JSON.stringify(project),next=copy(project),changes=[];
+    const ops=parse(input,extended),project=documentStore.project,state=JSON.stringify(project),next=copy(project),changes=[],unchanged=[];
     for(const a of ops){
-      const old=JSON.stringify(next),result=["tempo","key","swing"].includes(a.op)?settings(next,a):a.op==="track"?addTrack(next,a):a.op==="clip"?clip(next,a):a.op==="notes"?batchNotes(next,a):a.op==="instrument"?instrument(next,a):a.op==="arrangement"?arrangeBlank(next,a):a.op==="drums"?drums(next,a):a.op==="soundprofile"?soundProfile(next,a):["mix","fx","automation"].includes(a.op)?controls(next,a):editNotes(next,a);
+      const old=JSON.stringify(next),result=(edits[a.op]||editNotes)(next,a);
       if(JSON.stringify(next)!==old)changes.push(Object.freeze(result));
+      else unchanged.push(result.title);
     }
     require(changes.length&&JSON.stringify(next)!==state,"Команди не змінюють проєкт.","The commands make no project changes.");
     require(next.tracks.every(l=>l.notes.length<=100000&&l.takes.length<=10000)&&next.tracks.reduce((n,l)=>n+l.notes.length+l.takes.length,0)<=250000,"Забагато подій у проєкті.","Too many events in the project.");
     for(let i=0;i<project.tracks.length;i++)if(project.tracks[i].lock)require(same(project.tracks[i],next.tracks[i]),"Заблоковані доріжки не можна змінювати.","Locked tracks cannot be changed.");
-    const plan=Object.freeze({summary:Object.freeze(changes),changes:changes.length});
+    const plan=Object.freeze({summary:Object.freeze(changes),changes:changes.length,unchanged:Object.freeze(unchanged)});
     pending.set(plan,{project,revision:documentStore.revision,who:session(),state,next,extended});return plan;
   }
   function isCurrent(plan) {
@@ -113,9 +156,12 @@ const producerActions = (() => {
     commit(a.extended?t("Keks · локальні правки","Keks · local edits"):t("CoProducer · правки студії","CoProducer · studio edits"),target=>{
       if(typeof armedTrack!=="undefined")armedTrack=target.tracks[armed]||null;
       editorSelection.reset(editorSelection.track);
+      // The song can become shorter.
+      bar=Math.min(bar,bars(target)-1);
+      if(cursor>=bars(target)*16)cursor=bar*16;
     },false,next);
     require(documentStore.project===next&&documentStore.revision===before+1,"Не вдалося застосувати зміни.","Could not apply the changes.");
     return true;
   }
-  return {parse,preview,isCurrent,cancel,apply};
+  return {parse,preview,isCurrent,cancel,apply,changesSince};
 })();

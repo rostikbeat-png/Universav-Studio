@@ -49,5 +49,6 @@ assert.deepEqual(longer.sections.at(-1), { id: 'v', start: 6, bars: 3 });
 assert.deepEqual(longer.tracks[0].notes.map(n => n.s / 16), [0, 1, 2, 4, 5, 6, 8]);
 assert.deepEqual(longer.tracks[0].regions.at(-1), { start: 6, bars: 3 });
 assert.deepEqual([longer.lyrics[6], longer.tracks[1].notes.length], ['two', 2]);
+assert.deepEqual([longer.tracks[0].auto, longer.tracks[1].auto], [{ 0: .5, 2: .8, 6: .8 }, {}], 'the copy has the volume of its section');
 
 console.log('PASS clip regions, audio clip cut in both directions, moving and repeating sections');
