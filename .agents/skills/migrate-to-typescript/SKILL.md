@@ -28,7 +28,7 @@ Do not convert `src/mix-plan.mjs`. The browser build includes it as plain text.
 4. For data from outside (request body, AI answer, environment) use `unknown` and keep the existing runtime checks. A type does not check anything at run time.
 5. Run the `verify` skill.
 
-`.github/workflows/ci.yml` checks `server/main.mjs` and `server/ai.mjs` by name. When you convert one of them, change it there too. For `main.ts` also change `CMD` in `Dockerfile`, `start` in `package.json` and the scripts in `legacy/`.
+All server files are already converted, see phase 2 of the plan. A new server file starts as `.ts`.
 
 Do not make `tsconfig.json` stricter (for example `noUncheckedIndexedAccess`): sound code would get hundreds of false errors. Do not make it weaker either.
 
@@ -41,16 +41,7 @@ Good candidates do not use `$`, `document`, `p`, `render`, `commit` or `tr`. Sta
 1. Check the function: `node .agents/skills/edit-legacy-ui/scripts/where.mjs --module separate`. Everything it uses must be passed as a parameter or move with it.
 2. Create `src/separate-signal.ts`, move the function there and put `export` before it. Keep the same name. Add types.
 3. The file must have NO imports, because the build pastes it into one script.
-4. In `build.mjs`, first time only, add the import and the list:
-   ```js
-   import { stripTypeScriptTypes } from 'node:module';
-   const typed = ['separate-signal'];
-   ```
-   and add this line right after the line with `read('src/mix-plan.mjs')`:
-   ```js
-   ...typed.map(name=>stripTypeScriptTypes(read(`src/${name}.ts`)).replace(/^export /gm,'')),
-   ```
-   Next times only add a name to `typed`. Node prints `ExperimentalWarning: stripTypeScriptTypes`. This is expected.
+4. In `vite.offline.config.mjs` add the name to the `typed` list, without `.ts`. A module must stand after the modules whose names it uses at load time. Node prints `ExperimentalWarning: stripTypeScriptTypes`. This is expected.
 5. Add `tests/separate-signal.mjs`: import the function from `../src/separate-signal.ts`, check real numbers, print a line that starts with `PASS`. The `verify` skill finds the file by itself.
 6. Run the `verify` skill.
 

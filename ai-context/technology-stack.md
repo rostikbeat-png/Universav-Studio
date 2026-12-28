@@ -6,9 +6,9 @@
 
 ## Поточний стек
 
-- Frontend: Vanilla JavaScript/CSS в `src/`, bundle у `dist/Studio.html`.
-- Build: Node.js `build.mjs` і Python `build.py`.
-- Server: Node.js ES modules у `server/`.
+- Frontend: React + TypeScript у `web/`, типізована логіка в `src/core/`, legacy JavaScript/CSS у `src/`, bundle у `dist/Studio.html`.
+- Build: Vite через `vite.offline.config.mjs` (`npm run build`). `build.py` запускає ту саму збірку.
+- Server: TypeScript у `server/`, скомпільований у Node.js ES modules.
 - Database: SQLite.
 - Offline: статичний HTML, browser storage, IndexedDB.
 - Audio: Web Audio API та власні DSP-модулі.

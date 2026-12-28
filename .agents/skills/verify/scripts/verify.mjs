@@ -42,7 +42,7 @@ if (existsSync('build.py')) {
   let py = { code: -1 };
   for (const cmd of ['python3', 'python']) if ((py = await run(cmd, ['-B', 'build.py'])).code === 0) break;
   if (py.code) console.log('skip build.py parity (Python not available)');
-  else report('build.py parity', hash() === node, hash() === node ? '' : 'vite-build.mjs and build.py give different output');
+  else report('build.py parity', hash() === node, hash() === node ? '' : 'npm run build and build.py give different output');
   await run(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--config', 'vite.offline.config.mjs']);
 }
 

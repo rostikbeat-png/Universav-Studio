@@ -5,7 +5,7 @@ description: Safely change the current browser UI in src/*.js and src/*.css (pla
 
 # Edit the legacy UI
 
-`build.mjs` glues all `src/*.js` files into ONE script in a fixed order. There are no imports. Every top-level name in every file is shared by all files.
+`vite.offline.config.mjs` glues all `src/*.js` files into ONE script in a fixed order. There are no imports. Every top-level name in every file is shared by all files.
 
 ## Steps
 
@@ -63,7 +63,7 @@ btn(tr("Копія"), "cloneTrack(" + i + ")")
 Old projects do not have the new field, and the server rejects bad data. Change all of these:
 
 1. Read it with a default everywhere: `p.newField ?? 0`.
-2. `validate()` in `server/projects.mjs`: allow `undefined`, check type and limits.
+2. `validate()` in `server/projects.ts`: allow `undefined`, check type and limits.
 3. `fromJSON()` in `src/io.js`: check or drop bad values on import.
 4. `tests/local.mjs`: save and read back a project with the field.
 

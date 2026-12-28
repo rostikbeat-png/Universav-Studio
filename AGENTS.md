@@ -2,7 +2,7 @@
 
 Browser music studio (DAW). Two ways to run it from the same code:
 - **Offline:** `dist/Studio.html`, one file, opens without a server, data in the browser.
-- **Server:** `server/main.mjs`, accounts and projects in SQLite. Address in Docker: `http://localhost:8767/`. Without Docker: `http://127.0.0.1:8767/`.
+- **Server:** `server/main.ts`, accounts and projects in SQLite. Address in Docker: `http://localhost:8767/`. Without Docker: `http://127.0.0.1:8767/`.
 
 The project is being moved step by step from Windows scripts to Docker and from plain JavaScript to TypeScript and React. The old app must work after every step.
 

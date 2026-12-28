@@ -21,31 +21,10 @@ Skip this part if the folder `web/` exists.
    ```
    npm i -D vite @vitejs/plugin-react typescript react react-dom @types/react @types/react-dom @types/node
    ```
-   Commit `package.json` and `package-lock.json`. In `.github/workflows/ci.yml` add a step `npm ci` before `node build.mjs`.
+   Commit `package.json` and `package-lock.json`. In `.github/workflows/ci.yml` add a step `npm ci` before `npm run build`.
 2. Copy from `.agents/skills/migrate-ui-to-react/templates/`:
    `bridge.js` → `src/bridge.js`, `bridge.ts` → `web/bridge.ts`, `island.tsx` → `web/island.tsx`, `main.tsx` → `web/main.tsx`, `tsconfig.json` → `tsconfig.json` (if it is not there yet).
-3. Edit `build.mjs`:
-   - after the first import add
-     ```js
-     import { fileURLToPath } from 'node:url';
-     import { build } from 'vite';
-     import react from '@vitejs/plugin-react';
-     ```
-   - in the `modules` list put `bridge` right before `account`. `account` starts the app, so it must stay last.
-   - before `const parts = [` add
-     ```js
-     const bundle = await build({
-       configFile:false, logLevel:'warn', plugins:[react()], define:{'process.env.NODE_ENV':'"production"'},
-       build:{write:false, lib:{entry:fileURLToPath(file('web/main.tsx')),formats:['iife'],name:'studioWeb'}},
-     });
-     // React contains the text "<script>". Tests find the legacy code by that text, so hide it.
-     const web = [bundle].flat()[0].output[0].code
-       .replaceAll('</script','<\\/script').replaceAll('<script>','\\x3cscript>');
-     ```
-   - replace the line `'</script></body></html>'` with
-     ```js
-     '</script><script data-web>'+web+'</script></body></html>'
-     ```
+3. `vite.offline.config.mjs` already bundles `web/main.tsx` and puts it into the page after the legacy script. In its `modules` list `bridge` stands right before `account`. `account` starts the app, so it must stay last.
 4. Tell React about changes. Add `studioBridge.notify();` in two places:
    - `src/desktop.js`, function `render()`: as the last line;
    - `src/io.js`, function `commit()`: in the `else` branch, right after `updateUndo();`.

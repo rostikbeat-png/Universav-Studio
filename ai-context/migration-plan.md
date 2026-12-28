@@ -1,6 +1,6 @@
 # Migration plan
 
-Updated for version 0.18 (27 December 2026).
+Updated for version 0.18 (28 December 2026).
 
 Do the steps in order. One step = one branch = one review. Mark a step with `[x]` only when its check passes. If a step says **ask**, the project owner decides.
 
@@ -21,24 +21,27 @@ The owner can change a decision. Then change this table first.
 
 ## Phase 0. Safety net
 
-- [ ] **0.1 `.gitignore`** with these lines: `node_modules/`, `.env`, `.env.*`, `!.env.example`, `*.sqlite*`, `.vst-env/`, `.DS_Store`, `tests/local-*/`, `tests/chrome-*/`, `tests/audio-chrome-*/`.
+- [x] **0.1 `.gitignore`** with these lines: `node_modules/`, `.env`, `.env.*`, `!.env.example`, `*.sqlite*`, `.vst-env/`, `.DS_Store`, `tests/local-*/`, `tests/chrome-*/`, `tests/audio-chrome-*/`.
   Check: `git status` is clean after running tests.
 - [x] **0.2a `package.json`** exists since 0.18.
-- [ ] **0.2b `npm test`** should use `node .agents/skills/verify/scripts/verify.mjs` for the repository safety check. The verifier and full suite are not synonyms: document its scope and run full browser/server suites separately in CI. Add `"engines": {"node": ">=24"}` and `.nvmrc` with `24`.
+- [x] **0.2b `npm test`** runs the verifier. Its scope is described in the `verify` skill, the other suites are separate npm scripts and CI jobs. `engines` and `.nvmrc` ask for Node 24.
   Check: `npm test` is green.
-- [ ] **0.3 Browser tests on every system**: replace the fixed Chrome path in `tests/browser.mjs`, `tests/audio-tools.mjs`, `tests/sound-browser.mjs` with one shared helper that uses `CHROME_PATH` or the usual places (copy the list from `smoke.mjs`). In `tests/browser.mjs` replace each of the four `NAME.close();` for `app`, `qapp`, `gapp`, `fapp` with `NAME.close();NAME.closeAllConnections();`, otherwise it can hang. The 320 px sign-in page and the outdated selectors are already fixed in 0.18.
+- [x] **0.3 Browser tests on every system**: the three browser suites find Chrome through `tests/chrome.mjs`, and `tests/browser.mjs` closes all connections of its test servers. Checked on Windows and on Linux in CI, not on Mac.
   Check: all three files print `PASS` and exit 0.
-- [ ] **0.4 Personal data (ask)**: `legacy/Start-Google-Free.ps1` contains an email, a Google project id and local paths. Its own comment says it must not be distributed. Deleting it does not remove it from Git history. The owner decides about history.
+- [ ] **0.4 Personal data**
+  - [x] `legacy/Start-Google-Free.ps1` takes the email and the Google project id from the environment. A scan of all commits found no keys, tokens or databases.
+  - [ ] **ask** Both values are still in Git history and the repository is public. The owner decides about rewriting history. Commit author addresses are public too.
 - [x] **0.5a CI** exists since 0.18: `.github/workflows/ci.yml`.
-- [ ] **0.5b CI tests too little**: do not replace CI only with the current verifier if that hides the full suite. Add separate build, Node unit/server, full browser integration and Docker jobs; helper-only files must not be counted as standalone tests.
+- [x] **0.5b CI runs every suite**: build, verify, unit, server, browser, audio and Docker are separate jobs.
   Check: the CI log contains `RESULT: all`.
 - [ ] **0.6 Project worker (ask)**: `src/project-worker.js` gets a full copy of the project and its history on every offline save, but nobody reads its answer. It costs time and gives nothing yet. The owner decides: use the answer or remove the worker.
-- [ ] **0.7 Version text**: titles, start message and tests still say 0.17. Change them together, search for `0.17`.
+- [x] **0.7 Version text**: no `0.17` is left in titles, the start message or tests.
+- [x] **0.8 Line endings**: `.gitattributes` keeps LF, and the build gives the same `dist/Studio.html` from LF and CRLF sources. `.cmd` and `.ps1` stay CRLF.
 
 ## Phase 1. Docker (skill `dockerize`)
 
 - [x] **1.1** Dockerfile, compose.yaml, health check, `docs/DOCKER.md` exist since 0.18.
-- [ ] **1.2** Close the gaps, step 1 of the skill. Default Docker exposure stays loopback; LAN/public exposure is an explicit opt-in with origin/TLS review. Check: 1f of the skill.
+- [x] **1.2** The gaps from step 1 of the skill are closed in the code. Default Docker exposure stays loopback; LAN/public exposure is an explicit opt-in with origin/TLS review. The ownership change of an existing volume belongs to 1.4.
 - [ ] **1.3** The owner moves keys to `.env` and signs in with Google. Check: the owner confirms.
 - [ ] **1.4** Move the existing database (ask).
 - [ ] **1.5** Update the docs, then delete the replaced scripts (ask). `Start-VST3.cmd` stays while VST3 is needed.
@@ -107,4 +110,19 @@ Small and independent pieces first.
 - [x] **5.0 Proof slice**: isolated Vite IIFE React build was validated before the canonical offline Vite pipeline.
 - [x] **5.1** Vite builds the whole page. Legacy `build.mjs` is removed.
   - [x] `vite.offline.config.mjs` uses Vite for HTML/CSS/React and emits the self-contained offline page.
+  - Note: `src/*.js` and the typed `src/` modules are still joined as text inside the Vite plugin. They become a real import graph only after 4.12.
 - [ ] **5.2** `dist/Studio.html` is no longer in Git (8 MB for every change). Users get it from GitHub Releases, and Docker builds it in its own stage (ask).
+
+## Phase 6. Stable release
+
+Order from the audit of 28 December 2026. 6.1 and 6.2 protect user work, so they come before the rest of 4.12. Measurements are in `docs/HANDOFF.md`.
+
+- [ ] **6.1 Safe saving**: two offline tabs must not overwrite each other, a failed server save retries by itself, the offline page asks for persistent storage.
+  Check: tests with two tabs, a lost connection and a version conflict. No silent loss.
+- [ ] **6.2 Recording and mix timing**: latency compensation for takes, delay compensation for the compressor, a real limiter.
+  Check: a recorded test pulse lands within 5 ms of the grid.
+- [ ] **6.3 Speed**: targeted updates instead of `render()` (with 4.12), smaller undo and offline saves.
+  Check: one edit takes under 50 ms with 24 tracks and 11,500 notes, measured in CI.
+- [ ] **6.4 Audio storage on the server** outside the project JSON.
+  Check: a project with 10 minutes of WAV saves. The migration is tested on a copy of a database.
+- [ ] **6.5 Release**: 5.2, tags, and a manual check of sound, Google sign-in and one AI provider on a clean computer.

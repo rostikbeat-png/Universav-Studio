@@ -36,6 +36,8 @@ export default defineConfig(async () => {
     root,
     plugins: [{
       name: 'universal-studio-offline',
+      // Vite leaves other whitespace around removed tags when the entry has CRLF. Same bytes on every system.
+      transformIndexHtml: { order: 'pre', handler: html => html.replace(/\r\n?/g, '\n') },
       writeBundle(options) {
         const outDir = options.dir;
         const htmlPath = join(outDir, 'offline', 'index.html');

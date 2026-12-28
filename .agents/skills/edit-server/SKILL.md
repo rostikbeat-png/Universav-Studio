@@ -5,7 +5,7 @@ description: Change the Node server in server/ (HTTP routes, accounts, projects,
 
 # Edit the server
 
-The server has no framework and no dependencies. `server/main.mjs` contains `studio()`, which creates the server, and `handle()`, which routes requests. The order of checks inside `handle()` is the security model. Do not reorder it.
+The server has no framework and no dependencies. `server/main.ts` contains `studio()`, which creates the server, and `handle()`, which routes requests. The order of checks inside `handle()` is the security model. Do not reorder it.
 
 | File | Job |
 | --- | --- |

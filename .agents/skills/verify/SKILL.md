@@ -11,7 +11,7 @@ Run from the repository root:
 node .agents/skills/verify/scripts/verify.mjs
 ```
 
-It rebuilds `dist/Studio.html`, checks build parity, runs the verifier's selected Node checks and attempts browser smoke. It is a safety check, not a claim that every test suite in `tests/` ran. Run the full 27-suite command separately, and in CI use explicit build/unit/server/browser jobs.
+It rebuilds `dist/Studio.html` twice (directly and through `build.py`, which calls the same Vite config) and compares the bytes, runs the type check, the Node tests and a browser smoke. It is a safety check, not every suite. The others are `npm run test:unit`, `test:server`, `test:browser` and `test:audio`. CI runs each of them as a separate job.
 
 - `RESULT: all N checks green` means the checks in this verifier passed; it does not mean every repository suite passed.
 - `FAIL` means your change broke something. Read the lines under `FAIL`, fix the cause, run again.
@@ -43,12 +43,4 @@ These files only export functions for `tests/browser.mjs`. Running them directly
 
 ## Browser tests that verify does not run
 
-These three contain a fixed Windows path to Chrome, so on Mac and Linux they fail at once with `ENOENT` or `Chrome installed`. That is not your fault. `npm test` runs them too, so on Mac and Linux it is red. Use `verify.mjs`.
-
-| Test | State of version 0.18 when the path is fixed |
-| --- | --- |
-| `tests/sound-browser.mjs` | Passes. |
-| `tests/audio-tools.mjs` | Passes. |
-| `tests/browser.mjs` | On Mac it hangs after `PASS Keks hosted local handoff`: a test server waits for a connection that Chrome keeps open. After adding `closeAllConnections()` next to each of its four `close()` calls it passes to the end in about a minute. |
-
-Fixing the path is step 0.3 in `ai-context/migration-plan.md`.
+`tests/browser.mjs`, `tests/audio-tools.mjs` and `tests/sound-browser.mjs` need Chrome and take longer. Run them with `npm run test:browser` and `npm run test:audio`. They find Chrome through `tests/chrome.mjs`. If they do not, set `CHROME_PATH`.

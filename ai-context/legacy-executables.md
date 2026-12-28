@@ -17,6 +17,6 @@ The launch and configuration scripts below live in [`../legacy/`](../legacy/). T
 
 ## Context notes
 
-- `Start-Google-Free.ps1` is machine/device-specific and may contain fixed local paths or OAuth/database assumptions.
+- `Start-Google-Free.ps1` is machine-specific. It requires `STUDIO_AI_OWNER_EMAIL` and `STUDIO_GOOGLE_PROJECT_ID` in the environment and stops with a message if one is missing. `STUDIO_DB_PATH` and `STUDIO_OLLAMA_LAUNCHER` override its default paths. Never write personal values into the file.
 - Key setup/loading scripts handle credentials locally; never duplicate plaintext keys into AI context or documentation.
 - Relative launcher paths have been updated for the `legacy/` location to resolve project resources from the repository root.
