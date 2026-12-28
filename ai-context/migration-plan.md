@@ -60,7 +60,7 @@ The owner can change a decision. Then change this table first.
 - [x] **3.4** WAV and measurement code from `audio.js`, `mastering.js`, `audio-tools.js`.
 - [x] **3.5** Clips and sections from `desk.js` and `editor.js` (`core/clip-regions.ts`), reference and voice analysis from `analysis.js` (`core/reference-analysis.ts`, `core/vocal-pitch.ts`).
   Check: `tests/clip-regions.mjs`, `tests/voice-analysis.mjs`. The old and the new code gave the same result for 20,000 random songs and 60 signals.
-- [ ] **3.6** Time stretch and clip processing in `audio.js` (`stretch`), tempo and key parsing and rule plans in `producer.js`, `producer-actions.js`.
+- [x] **3.6** Time stretch (`core/time-stretch.ts`), request parsing and rule edits (`core/producer-plan.ts`), text commands and note edits (`core/project-commands.ts`). Mixer, instrument and drum commands stay in `producer-actions.js`: they need the sound bank and the effect names.
 
 ## Phase 4. UI to React (skill `migrate-ui-to-react`)
 

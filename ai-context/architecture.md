@@ -25,6 +25,7 @@ Vite bundles `web/main.tsx` and React into a second inline script. The offline b
 | `core/vocal-pitch.ts` | Pitch of a sung clip and tuning to the key. The new tracks are made in analysis.js. |
 | `core/time-stretch.ts` | Length and pitch of an audio clip, trim and reverse. `clipBuf()` in audio.js decodes the file, creates the AudioBuffer and keeps the results. |
 | `core/producer-plan.ts` | Style, tempo, key and length in a request, note edits by rules, key change, added and removed notes. New songs, descriptions and approval remain in producer.js. |
+| `core/project-commands.ts` | Text commands and the tempo, key, clip and note edits that they make. Instruments, drums, mixer and effects, the preview and its approval remain in producer-actions.js. |
 | `separate-signal.ts` | Four-layer stereo separation on PCM arrays. The dialog, cancellation and WAV export remain in separate.js. |
 | `music.js` | Project model, composing rules, `$`, `esc`, `copy` |
 | `core/edit-history.ts` | Typed undo and redo stacks. Retains 18 edits in memory and exports the last 12 undo entries in the existing offline format. Snapshots share the tracks that did not change, so they are read-only: clone before editing. |

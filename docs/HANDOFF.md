@@ -100,6 +100,9 @@ Closed in step 6.1: overwriting between two tabs, server saves without a retry, 
 - Voice tuning ("Корекція") starts the phase again every 40 ms. The pitch inside each part is right, but a held note gets a slight roughness. Found while the code moved to `src/core/vocal-pitch.ts`, not changed there.
 - The saturation of the opt-in `trap-808` sound adds 2.7 ms to its notes (2x oversampling). It is not compensated.
 - An edit during recording restarts playback, so the rest of that take is late by the gap.
+- **Words inside words.** The rules of the producer match a style inside another word: "зміни мелодію у попередньому такті" contains "поп", "average" contains "rage", so an edit request makes a new song. `parseKey` reads only Latin note names, "до мінор" gives no key.
+- `add track constructor` shows a technical error instead of "Unknown command". The project is not changed.
+- After a failed save of sound details the new tags stay visible until a reload.
 - Unused `impulse`, `ir` and `limiter` in `src/audio.js`.
 - Old `tests/sound-chrome-*` folders can stay on disk after interrupted runs. Git ignores them.
 
@@ -115,7 +118,7 @@ The tests use a simulated microphone that reports its true delay. Drivers often 
 
 ## 4. Next work
 
-1. Continue 4.13 (dialogs that are still HTML strings) and 3.6. The replacement of `render()` waits for the approval of the order in `ai-context/render-audit.md`.
+1. Continue 4.13 (dialogs that are still HTML strings), next: sharing and VST3. The replacement of `render()` waits for the approval of the order in `ai-context/render-audit.md`.
 2. 6.3a, 6.4 and 6.5.
 
 Decisions for the owner: Git history (0.4), the project worker (0.6), database move and old scripts (1.3 to 1.5), distribution of `dist/Studio.html` (5.2).
