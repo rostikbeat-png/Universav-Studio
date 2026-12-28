@@ -75,10 +75,13 @@ const limiterCompare = (() => {
       silencePreview();
       const quiet = Math.min(s.a.lufs, s.b.lufs), at = c.currentTime + .03;
       playback = { sources:[], gains:{} };
+      // The render of B has a few more frames at its end. Both must repeat after the same time.
+      const end = Math.min(s.a.buffer.length, s.b.buffer.length) / s.a.buffer.sampleRate;
       for (const k of ['a', 'b']) {
         const source = c.createBufferSource(), gain = c.createGain();
         source.buffer = s[k].buffer;
         source.loop = true;
+        source.loopEnd = end;
         gain.gain.value = 0;
         source.connect(gain).connect(c.destination);
         source.start(at);

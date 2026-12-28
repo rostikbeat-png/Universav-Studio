@@ -75,6 +75,7 @@ Closed in step 6.1: overwriting between two tabs, server saves without a retry, 
 
 ### P3
 
+- A limiter or compressor on a track that mixes mono and stereo files plays the mono parts up to 3 dB louder, because the panner of the browser treats mono and stereo differently.
 - The saturation of the opt-in `trap-808` sound adds 2.7 ms to its notes (2x oversampling). It is not compensated.
 - An edit during recording restarts playback, so the rest of that take is late by the gap.
 - Unused `impulse`, `ir` and `limiter` in `src/audio.js`.

@@ -198,10 +198,19 @@ const delaysOf = (x, stem, rate, raw = false) =>
   mixDelays(x, stem, rate, masteringOn(x, stem) && x.master.processing.ratio > 1.01, raw);
 function graph(c, x, dest, stem = -1, raw = false) {
   const delays = delaysOf(x, stem, c.sampleRate, raw), final = finalLimit(x.master.rack), limiters = [];
-  const smoothLimit = (v) => {
-    const node = createLimiter(c, v);
+  const smoothLimit = (v, channels = 2) => {
+    const node = createLimiter(c, v, channels);
     limiters.push(node);
     return node;
+  };
+  // The panner plays a mono track 3 dB lower than a stereo one, so a limiter must keep a mono track mono.
+  const monoBefore = (f) => {
+    const t = x.tracks.find((t) => t.rack.includes(f));
+    if (!t || t.rack.slice(0, t.rack.indexOf(f)).some((e) => e.id === 'comp' && e.on && e.v)) return false;
+    return t.notes.every((n) => {
+      const id = noteSample(t, n), b = cache[id] && (n.src ? clipKey(n, x) : cache[id]);
+      return n.muted || !b || b.numberOfChannels === 1;
+    });
   };
   let nodes = [],
     ir,
@@ -211,7 +220,7 @@ function graph(c, x, dest, stem = -1, raw = false) {
       if (!f.on || (!v && !['limit','eq8','highpass','lowpass'].includes(f.id))) return src;
       if (f === final) return src;
       if (isSmoothLimit(f)) {
-        const node = smoothLimit(v);
+        const node = smoothLimit(v, monoBefore(f) ? 1 : 2);
         src.connect(node.input);
         return node.output;
       }
@@ -321,6 +330,7 @@ function graph(c, x, dest, stem = -1, raw = false) {
     };
   function strip(t, d, wait = 0) {
     let input = c.createGain(),
+      synth = input,
       auto = c.createGain(),
       duck = c.createGain(),
       vol = c.createGain(),
@@ -331,14 +341,18 @@ function graph(c, x, dest, stem = -1, raw = false) {
     vol.gain.value = t.vol;
     pan.pan.value = t.pan;
     input.connect(cut);
-    let last = t.rack.reduce(insert, cut);
-    // Keep this track level with tracks that have a compressor. Automation and ducking come after it.
+    // Keep this track level with tracks that have a compressor or a smooth limiter: samples and clips start
+    // later by `wait`, synthesized sound goes through a delay line. A clip cannot use the line: Chrome drops
+    // what is inside a DelayNode when a stereo clip ends. A synthesized kick cannot start later: in Chrome
+    // its phase depends on the place inside a block of 128 frames, so it would sound different.
     if (wait) {
-      const line = c.createDelay(1);
-      line.delayTime.value = wait / c.sampleRate;
-      last = last.connect(line);
+      synth = c.createDelay(1);
+      synth.channelCount = 1;
+      synth.channelCountMode = 'explicit';
+      synth.delayTime.value = wait / c.sampleRate;
+      synth.connect(input);
     }
-    last
+    t.rack.reduce(insert, cut)
       .connect(auto)
       .connect(duck)
       .connect(vol)
@@ -350,7 +364,7 @@ function graph(c, x, dest, stem = -1, raw = false) {
       meter.fftSize = 2048;
       pan.connect(meter);
     }
-    return { input, auto, duck, vol, pan, meter };
+    return { input, synth, wait: wait / c.sampleRate, auto, duck, vol, pan, meter };
   }
   // The smooth limiter of the master is the output stage. Other projects keep the soft saturation.
   const last = final && !raw && smoothLimit(final.v);
@@ -410,7 +424,8 @@ function graph(c, x, dest, stem = -1, raw = false) {
 function audible(x, t) {
   return !t.mute && (!x.tracks.some((y) => y.solo) || t.solo);
 }
-function voice(c, t, n, time, bus, u, x, nodes, offset = 0) {
+// `samples` is another start and input for sample files and clips, see strip().
+function voice(c, t, n, time, bus, u, x, nodes, offset = 0, samples = null) {
   let d = Math.max(0.012, n.d * u - offset),
     at = time,
     rel = t.release,
@@ -464,6 +479,8 @@ function voice(c, t, n, time, bus, u, x, nodes, offset = 0) {
   }
   let id = noteSample(t,n);
   if (id && cache[id]) {
+    const synth = [at, bus];
+    if (samples) [at, bus] = samples;
     let o = c.createBufferSource(),
       b = n.src ? clipKey(n, x) : cache[id];
     o.buffer = b;
@@ -507,6 +524,7 @@ function voice(c, t, n, time, bus, u, x, nodes, offset = 0) {
       o.stop(at + dur + (n.src ? 0.01 : rel) + 0.02);
     }
     if (!dr || t.mix >= 1) return;
+    [at, bus] = synth;
   }
   if (t.inst === "audio") return;
   if (dr) {
@@ -609,16 +627,18 @@ function schedule(
         (s < start && !(first && s + n.d > start && t.inst !== "drum"))
       )
         continue;
+      const at = when + Math.max(0, s - start) * u;
       voice(
         c,
         t,
         n.d + s > boundary ? { ...n, d: boundary - s } : n,
-        when + Math.max(0, s - start) * u,
-        strip.input,
+        at,
+        strip.synth,
         u,
         x,
         b.nodes,
         Math.max(0, start - s) * u,
+        [at + strip.wait, strip.input],
       );
     }
   });

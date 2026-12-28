@@ -28,7 +28,7 @@ export const isSmoothLimit = (f: { id: string; on?: boolean; smooth?: boolean })
 export const finalLimit = <F extends { id: string; on?: boolean; smooth?: boolean }>(rack: readonly F[]) =>
   rack.findLast(isSmoothLimit);
 
-export function createLimiter(c: BaseAudioContext, limit: number) {
+export function createLimiter(c: BaseAudioContext, limit: number, channels = 2) {
   const rate = c.sampleRate, power = windowPower(rate), frames = 2 ** power - 1;
   const top = Math.min(1, Math.max(.05, limit)), ceiling = top * MARGIN;
   const gain = (value: number) => { const g = c.createGain(); g.gain.value = value; return g; };
@@ -44,7 +44,8 @@ export function createLimiter(c: BaseAudioContext, limit: number) {
   };
 
   const input = gain(1), line = wait(frames), reduced = gain(1);
-  input.channelCount = 2;
+  // Always the same number of channels: a change would empty the delay line.
+  input.channelCount = channels;
   input.channelCountMode = 'explicit';
   // A straight line up to the ceiling, so it does nothing in normal work. It stops what the level
   // meter cannot see: input above +36 dBFS, and the first block of a render, where Chrome

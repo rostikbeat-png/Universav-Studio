@@ -73,7 +73,9 @@ Saving never replaces work it has not seen:
 
 ## Audio timing
 
-- `DynamicsCompressorNode` delays its signal by 6 ms. `mixDelays()` counts the active compressors, `graph()` delays the other tracks to match, and `bounce()` cuts the common delay from the start. A project without a compressor gets no extra node. A new effect with its own delay must be added to `mixDelays()`.
+- `DynamicsCompressorNode` delays its signal by 6 ms. `mixDelays()` counts the active compressors and smooth limiters, `graph()` and `schedule()` delay the other tracks to match, and `bounce()` cuts the common delay from the start. A project without a compressor gets no extra node. A new effect with its own delay must be added to `mixDelays()`.
+- A delayed track gets its sound in two ways. Samples and clips start later. Synthesized sound goes through a mono delay line before the rack. Do not put clips into a `DelayNode`: Chrome empties it when the number of channels changes, so the end of a stereo clip disappears. Do not start a synthesized kick later: its phase in Chrome depends on the place inside a block of 128 frames.
+- The panner plays a mono track 3 dB lower than a stereo one. An inserted node must therefore keep a mono track mono. `DynamicsCompressorNode` cannot, the smooth limiter does it when all sounds of the track are mono.
 - Automation, ducking and the metronome are scheduled at `when + bus.aligned`, because they act after the compensation. Notes are scheduled at `when`.
 - A take stays on the bar line. Its `from` hides the part of the file before the moment when the performer heard the first beat: output delay (`getOutputTimestamp`), input delay (`getSettings().latency`), the delay of the mix and the 6.5 ms that Chrome's Opus encoder adds without declaring it.
 - The browser does not tell which 10 ms block starts a `MediaRecorder` file. Three short probe recorders start 2.5 ms apart before the take. A probe with the same first samples got the same block.

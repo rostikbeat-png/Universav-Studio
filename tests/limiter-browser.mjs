@@ -68,6 +68,31 @@ await withStudio(async () => {
         const b=await bounce(x);out.push(onset(b,.5),onset(b,2.5),onset(await bounce(x,-1,true),.5),onset(await bounce(x,n-1),2.5),onset(await bounceRange(x,16,48),.5))}
       return out})()`), .6, 'offsets'));
 
+  // Delay compensation must not cost anything: the end of a stereo clip, the level of a mono track, the sound of a kick.
+  await check('a limiter or a compressor with nothing to do leaves the mix unchanged', async () => {
+    const r = await E(`(async()=>{
+      const n=48000,wave=new AudioBuffer({length:n,sampleRate:48000,numberOfChannels:2});
+      for(let c=0;c<2;c++){const a=wave.getChannelData(c);for(let i=0;i<n;i++)a[i]=.25*Math.sin(2*Math.PI*(c?330:440)*i/n)}
+      const stereo=await addAsset('Stereo.wav',new Uint8Array(audioWav(wave)));
+      const midi=(kind,inst,notes)=>{const t=track(kind,inst,inst);Object.assign(t,{vol:1,pan:0,cut:20000,mix:0,rack:[],notes});return t};
+      const contents={
+        stereo:()=>audio('a',[0,16,32].map(s=>clip(stereo,s,{d:8}))),
+        synth:()=>midi(3,'synth',[0,16,32].map(s=>({n:57,s,d:8,v:.4}))),
+        drums:()=>midi(0,'drum',[0,8,16,24].map((s,i)=>({n:i%2?38:36,s,d:1,v:.4}))),
+      };
+      const setups={none(){},own:(t)=>{t.rack=[limiter()]},other:(t,q)=>{q.rack=[limiter()]},master:(t,q,x)=>{x.master.rack=[limiter()]},compressor:(t,q)=>{q.rack=[fx('comp',.5)]}};
+      const out=[];
+      for(const [name,make] of Object.entries(contents)){let plain;
+        for(const [setup,change] of Object.entries(setups)){
+          const t=make(),q=audio('silent',[]),x=song([t,q],[]);change(t,q,x);const b=await bounce(x);
+          if(!plain){plain=b;out.push([name,'peak',peak(b)]);continue}
+          let worst=0;for(let c=0;c<2;c++){const u=plain.getChannelData(c),v=b.getChannelData(c);for(let i=0;i<u.length;i++)worst=Math.max(worst,Math.abs(u[i]-v[i]))}
+          out.push([name,setup,worst])}}
+      return out})()`);
+    for (const [name, setup, value] of r) assert.ok(setup === 'peak' ? value > .1 : value < 1e-4, [name, setup, value].join(' '));
+    return 'largest difference ' + Math.max(...r.filter(x => x[1] !== 'peak').map(x => x[2])).toExponential(1);
+  });
+
   await check('the master limiter is the last stage, after the fader and mastering', async () => {
     const r = await E(`(async()=>{const x=song([1,2,3].map(()=>audio('l',[clip(loud,0)])),[limiter(.92)]);x.master.vol=1.35;
       const full=peak(await bounce(x)),raw=peak(await bounce(x,-1,true));x.master.rack=[fx('limit',.92)];
@@ -105,15 +130,20 @@ await withStudio(async () => {
     const r = await E(`(async()=>{const seen={};
       const x=song([1,2,3].map(()=>audio('l',[0,8,16].map(s=>clip(loud,s)))),[fx('limit',.92)]);switchTo(x,[],false);tab='studio';masterEdit=true;pane='fx';bar=0;render();
       const open=async()=>{await new Promise(r=>setTimeout(r,60));await until(()=>document.querySelector('.compareLimiter'));document.querySelector('.compareLimiter').click();await until(()=>document.querySelector('[data-limiter=b]'))};
+      const loops=[],create=AudioContext.prototype.createBufferSource;AudioContext.prototype.createBufferSource=function(){const s=create.call(this);loops.push(s);return s};
       for(const lang of ['en','uk']){language=lang;await open();seen[lang]=$('limiterContent').textContent;
         document.querySelector('[data-limiter=b]').click();document.querySelector('[data-limiter=a]').click();
         seen.pressed=[...document.querySelectorAll('[data-limiter]')].map(e=>e.getAttribute('aria-pressed')).join();
         limiterCompare.choose(false);seen['kept'+lang]=!p.master.rack[0].smooth&&!editHistory.past.length&&!$('modal').open}
+      AudioContext.prototype.createBufferSource=create;seen.loops=loops.filter(s=>s.loop).map(s=>[s.loopStart,s.loopEnd,s.loopEnd<=s.buffer.duration]);
       await open();limiterCompare.choose(true);seen.switched=p.master.rack[0].smooth===true&&p.master.rack[0].v===.92&&p.master.rack.length===1;
       recall();seen.undone=!p.master.rack[0].smooth;
       await open();p.tracks[0].vol=.5;documentStore.edit('x',()=>{},'x');limiterCompare.choose(true);seen.stale=!p.master.rack[0].smooth;$('modal').close();
       return seen})()`);
     assert.ok(/Smooth/.test(r.en) && /not a true-peak limiter/.test(r.en) && /Плавний/.test(r.uk) && /не true-peak лімітер/.test(r.uk), JSON.stringify(r));
+    assert.equal(r.loops.length, 4);
+    for (const loop of r.loops) assert.deepEqual(loop, [0, r.loops[0][1], true], 'A and B repeat after the same time');
+    assert.ok(r.loops[0][1] > 0);
     assert.ok(r.pressed === 'true,false' && r.kepten && r.keptuk && r.switched && r.undone && r.stale, JSON.stringify(r));
   });
 
