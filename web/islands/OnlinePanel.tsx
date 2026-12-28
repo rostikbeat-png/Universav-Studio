@@ -1,4 +1,4 @@
-import { bridge, useStudio } from '../bridge';
+import { bridge, useStudioSelector } from '../bridge';
 import { IconButton, StudioIcon } from '../StudioIcon';
 import { SoundTarget } from './SoundFilters';
 
@@ -60,7 +60,7 @@ function OnlineResults({ s }: { s: View }) {
 export function OnlineRail() { return <OnlinePanel rail />; }
 
 export function OnlinePanel({ rail = false }: { rail?: boolean }) {
-  const { hosted } = useStudio();
+  const hosted = useStudioSelector(snapshot => snapshot.hosted, snapshot => snapshot.hosted);
   if (!hosted) return <div id="sounds" className="onlineOffline">
     <b>{tr("Онлайн-бібліотека потребує локального сервера")}</b>
     <p>{tr("Запустіть Start-Local.cmd і увійдіть у профіль. Локальні звуки та імпорт файлів працюють без інтернету.")}</p>

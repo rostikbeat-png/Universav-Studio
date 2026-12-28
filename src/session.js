@@ -12,7 +12,7 @@ function shelfMap(r){
   const x=r.x||r.preview;
   return {
     id: r.id, name: r.name, tracks: r.tracks, lanes,
-    current: documentStore.active && (hosted ? localDesk.active()?.id : p.id) === r.id,
+    current: documentStore.active && (hosted ? localDesk.active()?.id : documentStore.project.id) === r.id,
     shared: !!r.shared, unsaved: offlineFailures.has(r.id),
     key: x ? keys[x.key] + (x.mode === 'minor' ? ' min' : ' maj') : '',
     bpm: +r.bpm.toFixed(2), duration: timerLabel(r.bars * 240 / r.bpm),
@@ -65,13 +65,13 @@ async function shelfDo(i,op){
     if(!name)return;
     const next={...item,x:{...r.x,name},updated:Date.now()};
     await put("music",next);projects[pos]=next;
-    if(p.id===id)p.name=name;
+    if(documentStore.project.id===id) documentStore.project.name=name;
   }else if(op==='trash'){
     if(!confirm(txt('Перемістити в кошик? ','Move to trash? ')+r.name))return;
     const next={...item,removed:Date.now()};
     await put("music",next);archived.unshift(next);
     projects.splice(pos,1);
-    if(p.id===id) documentStore.close(blankProject());
+    if(documentStore.project.id===id) documentStore.close(blankProject());
   }
   render();
 }
@@ -106,12 +106,13 @@ async function showBin(){
 let leftProducer=false,clipMode='',customCycle=null;
 function resetSessionView(){clipMode='';customCycle=null;}
 function journal(){
-  modal(txt('Нотатки проєкту','Project notes'),`<textarea id="sessionNote" rows="9" maxlength="16000" placeholder="${txt('Ідеї, таймкоди, правки…','Ideas, time codes, edits…')}">${esc(String(p.memo||''))}</textarea>`+
-    btn(tr("Зберегти"),"let text=$('sessionNote').value;$('modal').close();if(text!==p.memo)commit('Notes',()=>p.memo=text)",'primary'));
+  const project=documentStore.project;
+  modal(txt('Нотатки проєкту','Project notes'),`<textarea id="sessionNote" rows="9" maxlength="16000" placeholder="${txt('Ідеї, таймкоди, правки…','Ideas, time codes, edits…')}">${esc(String(project.memo||''))}</textarea>`+
+    btn(tr("Зберегти"),"let text=$('sessionNote').value;$('modal').close();if(text!==documentStore.project.memo)commit('Notes',()=>documentStore.project.memo=text)",'primary'));
 }
 async function sharing(op='members',email=''){
   const title=txt('Поділитися проєктом','Share project');
-  const saveCopy=tool("export","download(p.name+'.json',projectFile(p),'application/json')",txt("Проєкт зі звуками · JSON","Project with audio · JSON"));
+  const saveCopy=tool("export",`download(documentStore.project.name+'.json',projectFile(documentStore.project),'application/json')`,txt("Проєкт зі звуками · JSON","Project with audio · JSON"));
   if(!hosted)return modal(title,saveCopy+'<small>'+txt('Інший користувач може імпортувати цю копію. Спільне редагування доступне на локальному сервері.','Import the file on another computer. Shared editing requires the local server.')+'</small>');
   await localDesk.flush();
   const id=localDesk.active()?.id;
@@ -177,7 +178,7 @@ function vstPanel(index){
   el.onclick=async()=>{
     el.disabled=true;el.textContent=txt('Обробка…','Rendering…');
     try{
-      const stamp=rev,valid=()=>stamp===rev&&el.isConnected&&$('modal').open&&p.tracks[index]===lane&&!lane.lock;
+      const project=documentStore.project,stamp=documentStore.revision,valid=()=>documentStore.project===project&&documentStore.revision===stamp&&el.isConnected&&$('modal').open&&project.tracks[index]===lane&&!lane.lock;
       if(!valid())throw Error(tr('Доріжку заблоковано'));
       const duration=projectSecs(p)+2,plugin=+$('nativePlugin').value,kind=$('nativeMode').value;
       if(duration>110||p.tracks.length>=80)throw Error('VST3 · 110 s / 80 tracks');
@@ -218,9 +219,9 @@ function openStems(){
 async function importStems(files){
   if(rec?.state==='recording')throw Error(tr('Завершіть запис'));
   if(hosted)await localDesk.flush();
-  const original=p,initial=rev,home=tab==='projects',x=home?blankProject():p;
+  const original=documentStore.project,initial=documentStore.revision,home=tab==='projects',x=home?blankProject():documentStore.project;
   const start=home?0:bar*16,entries=[];
-  const valid=()=>p===original&&initial===rev&&home===(tab==='projects');
+  const valid=()=>documentStore.project===original&&initial===documentStore.revision&&home===(tab==='projects');
   const audio=/\.(wav|mp3|flac|ogg|m4a|webm|mov|mp4)$/i;
   let bytesTotal=0;
   const allowed=(name,size)=>{

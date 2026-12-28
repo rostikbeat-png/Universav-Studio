@@ -460,9 +460,10 @@ const coProducer = (() => {
     studioEngine="local"; studioChoice="command"; studioValues={};
     redraw();
   }
-  function stamp() {return {project:p,id:p.id,revision:rev,state:JSON.stringify(p),track:editorSelection.track,bar,clip:editorSelection.clip,user:hosted?localDesk.profile()?.id:null};}
+  function stamp() {const project=documentStore.project;return {project,id:project.id,revision:documentStore.revision,state:JSON.stringify(project),track:editorSelection.track,bar,clip:editorSelection.clip,user:hosted?localDesk.profile()?.id:null};}
   function sameStamp(s) {
-    return s && s.project===p && s.id===p.id && s.revision===rev && s.state===JSON.stringify(p) &&
+    const project=documentStore.project;
+    return s && s.project===project && s.id===project.id && s.revision===documentStore.revision && s.state===JSON.stringify(project) &&
       s.track===editorSelection.track && s.bar===bar && s.clip===editorSelection.clip && s.user===(hosted?localDesk.profile()?.id:null);
   }
   function validStudio(y) {

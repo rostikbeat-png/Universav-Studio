@@ -88,10 +88,24 @@ Small and independent pieces first.
   - [x] Typed undo/redo history, indexed restore, offline snapshots and shared edit publication
   - [x] Typed document, revision and active session lifecycle, including approved AI replacements
   - [x] Track, clip and note selection with bounds checks after restore
-  - [ ] Navigation state and remaining legacy readers of p and rev
+  - [x] Typed navigation state for tab, pane, bar, scope and panelState, with compatibility aliases for legacy scripts
+  - [ ] Remaining legacy readers of p and rev
+    - [x] Critical document stamps and staleness checks in audio analysis, CoProducer, local handoff and mastering
+    - [x] Offline save and creation stamps, producer actions, account revision checks and async session/VST/import checks
+    - [x] Session project identity, rename/trash, journal and export reads
+    - [x] Undo/restore, recording/import and hosted account identity reads use the document store where compatibility aliases are not required
+    - [x] Export actions and keyboard project export use the document store; legacy import and audio-engine identity stay compatibility-bound
+    - [ ] Remaining legacy compatibility readers (identity-critical aliases retained)
   - [ ] Replace full redraws and retire the temporary bridge
+    - [x] Typed selector subscriptions for in-place document snapshots and narrow non-audio islands
+    - [x] Small React panels, including project-home filters/cards/history, use narrow bridge subscriptions
+    - [ ] Audit and approved phased replacement of full render() (owner selected: small non-audio panels and bridge first)
+    - [ ] Bridge/render retirement deferred until Phase 5 because islands remain; owner selected islands through Phase 5
 
 ## Phase 5. Clean-up
 
-- [ ] **5.1** Vite builds the whole page. `build.mjs` disappears.
+- [ ] **5.0 Proof slice**: isolated Vite IIFE build of `web/main.tsx` is available via `npm run build:vite-proof`; `build.mjs` remains authoritative until 5.1.
+- [ ] **5.1** Vite builds the whole page. Legacy `build.mjs` is removed.
+  - [x] Canonical `vite-build.mjs` uses Vite for React and assembles the offline page; legacy `build.mjs` is removed.
+  - [ ] Replace custom legacy/CSS/asset HTML assembly with a full Vite page pipeline.
 - [ ] **5.2** `dist/Studio.html` is no longer in Git (8 MB for every change). Users get it from GitHub Releases, and Docker builds it in its own stage (ask).

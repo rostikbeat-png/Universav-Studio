@@ -1,4 +1,4 @@
-import { bridge } from '../bridge';
+import { bridge, useStudioSelector } from '../bridge';
 import { IconButton, StudioIcon } from '../StudioIcon';
 
 const { actions, tr } = bridge;
@@ -20,7 +20,7 @@ function ArrangementPreview({ row, colors }: { row: Card; colors: readonly strin
 }
 
 export function ProjectCards() {
-  const { colors } = bridge.getSnapshot();
+  const colors = useStudioSelector(snapshot => snapshot.colors, snapshot => snapshot.colors);
   const { rows, compact } = actions.projectCards();
   return <div id="shelf" className={compact ? 'list' : ''}>
     <button id="newLocal" onClick={actions.newProject}>

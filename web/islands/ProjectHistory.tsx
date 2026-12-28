@@ -1,9 +1,9 @@
-import { bridge } from '../bridge';
+import { bridge, useStudioSelector } from '../bridge';
 
 const { actions, tr } = bridge;
 
 export function ProjectHistory() {
-  const { hosted } = bridge.getSnapshot();
+  const hosted = useStudioSelector(snapshot => snapshot.hosted, snapshot => snapshot.hosted);
   const { name, log, labels } = actions.projectHistory();
   return <details className="homeDetails">
     <summary>{tr("У редакторі ·") + ' ' + name}</summary>

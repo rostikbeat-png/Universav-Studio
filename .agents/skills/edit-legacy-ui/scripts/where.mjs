@@ -7,8 +7,8 @@ import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
 import { webcrypto } from 'node:crypto';
 
-const order = /const modules = '([^']+)'/.exec(readFileSync('build.mjs', 'utf8'))?.[1].split(' ');
-if (!order) { console.error('Cannot read the module list from build.mjs'); process.exit(2); }
+const order = /const modules = '([^']+)'/.exec(readFileSync('vite-build.mjs', 'utf8'))?.[1].split(' ');
+if (!order) { console.error('Cannot read the module list from vite-build.mjs'); process.exit(2); }
 const files = [['mix-plan', 'src/mix-plan.mjs'], ...order.map(m => [m, `src/${m}.js`])]
   .map(([name, path]) => ({ name, path, text: readFileSync(path, 'utf8').replace(/^export /gm, '') }));
 const pack = readFileSync('src/pack.json', 'utf8');

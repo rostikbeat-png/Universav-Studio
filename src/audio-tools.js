@@ -57,16 +57,17 @@ const audioTools = (() => {
   const require=(ok,msg)=>{if(!ok)throw Error(message(msg));};
   let running=false,pending=null;
   function snapshot(scope) {
-    require(p && Array.isArray(p.tracks),'Open a project first.');
-    const t=p.tracks[editorSelection.track],n=t?.notes[editorSelection.clip],asset=n?.src?bank[n.src]:null;
-    const id=p.id,revision=rev,ref=p,trackIndex=editorSelection.track,clip=editorSelection.clip,sectionBar=bar,
-      fingerprint=JSON.stringify(p),who=hosted?localDesk.profile()?.id:null;
-    const valid=(selected=false)=>p===ref&&p.id===id&&rev===revision&&
-      fingerprint===JSON.stringify(p)&&(!hosted||who===localDesk.profile()?.id)&&
+    const project=documentStore.project;
+    require(documentStore.active && project && Array.isArray(project.tracks),'Open a project first.');
+    const t=project.tracks[editorSelection.track],n=t?.notes[editorSelection.clip],asset=n?.src?bank[n.src]:null;
+    const id=project.id,revision=documentStore.revision,ref=project,trackIndex=editorSelection.track,clip=editorSelection.clip,sectionBar=bar,
+      fingerprint=JSON.stringify(project),who=hosted?localDesk.profile()?.id:null;
+    const valid=(selected=false)=>documentStore.project===ref&&project.id===id&&documentStore.revision===revision&&
+      fingerprint===JSON.stringify(documentStore.project)&&(!hosted||who===localDesk.profile()?.id)&&
       (scope!=='section'||sectionBar===bar)&&
       (scope!=='track'||editorSelection.track===trackIndex)&&
-      (!selected||(editorSelection.track===trackIndex&&editorSelection.clip===clip&&p.tracks[trackIndex]===t&&t.notes[clip]===n&&bank[n?.src]===asset));
-    return {scope,x:copy(p),trackIndex,clip,t,n,asset,valid,sourceAudio:asset?.audio,
+      (!selected||(editorSelection.track===trackIndex&&editorSelection.clip===clip&&documentStore.project.tracks[trackIndex]===t&&t.notes[clip]===n&&bank[n?.src]===asset));
+    return {scope,x:copy(project),trackIndex,clip,t,n,asset,valid,sourceAudio:asset?.audio,
       clipSignature:n?JSON.stringify(n):null};
   }
   function ensureClip(s,edit=false) {

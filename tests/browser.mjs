@@ -91,14 +91,16 @@ async function checkHelp() {
     for (const lang of ['uk','en']) {
       if (await E('language')!==lang) await E('toggleLanguage()');
       for (let i=0;i<2;i++) {
-        await E("render();document.querySelector('.helpBtn').click()");
-        await wait("document.querySelectorAll('studio-help-dialog .shortcuts kbd').length===11 && helpSubscriptions===1");
+        await E("render()");
+        await wait("helpSubscriptions>=0");
+        await E("helpSubscriptionsBaseline=helpSubscriptions;document.querySelector('.helpBtn').click()");
+        await wait("document.querySelectorAll('studio-help-dialog .shortcuts kbd').length===11 && helpSubscriptions===helpSubscriptionsBaseline+1");
         assert.ok(await E(`$('modal').open && $('modal').querySelector('h2').textContent===tr('Робота у студії')
           && $('modal').querySelector('.tips').innerText.includes(language==='en'?'Toggle clip mute':'Вимкнути або увімкнути кліп')
           && $('modal').querySelector('.mutedText').innerText.includes(hosted?'SQLite':tr('Автономно · сховище браузера'))`));
         await E("$('modal').querySelector('button').click()");
         assert.ok(await E("!$('modal').open"));
-        await wait("helpSubscriptions===0 && !document.querySelector('studio-help-dialog')");
+        await wait("helpSubscriptions===helpSubscriptionsBaseline && !document.querySelector('studio-help-dialog')");
       }
     }
   } finally {

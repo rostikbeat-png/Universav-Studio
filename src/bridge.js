@@ -389,11 +389,12 @@ const studioBridge = (() => {
       renderFile: (index, test) => renderFile(index, test).catch(fail),
       stems: () => stems().catch(fail),
       midi(index = -1) {
-        const name = index < 0 ? p.name : p.tracks[index].name;
-        download(name + ".mid", midi(p, index), "audio/midi");
+        const project=documentStore.project;
+        const name = index < 0 ? project.name : project.tracks[index].name;
+        download(name + ".mid", midi(project, index), "audio/midi");
       },
-      projectFile: () => download(p.name + ".json", projectFile(p), "application/json"),
-      credits: () => credits(p),
+      projectFile: () => download(documentStore.project.name + ".json", projectFile(documentStore.project), "application/json"),
+      credits: () => credits(documentStore.project),
       saveCredits: () => download("Credits.txt", credits(p), "text/plain"),
     },
   };

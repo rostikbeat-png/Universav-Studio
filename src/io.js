@@ -29,6 +29,14 @@ function readMidi(bytes) {
 const hosted = document.documentElement.hasAttribute("data-local");
 const editorSelection = createEditorSelection();
 const editHistory = createEditHistory();
+const editorNavigation = createEditorNavigation();
+for (const name of ["tab", "pane", "bar", "scope", "panelState"]) {
+  Object.defineProperty(globalThis, name, {
+    configurable: true,
+    get: () => editorNavigation[name],
+    set: value => { editorNavigation[name] = value; },
+  });
+}
 // Temporary read aliases for legacy scripts. Only the store publishes them.
 const documentStore = createDocumentStore(editHistory, (project, revision) => {
   p = project;
@@ -39,14 +47,10 @@ let db,
   p,
   offlineWrites = new Set(),
   offlineFailures = new Set(),
-  bar = 0,
-  tab = "studio",
-  pane = "notes",
   draft = "",
   proposal = null,
   rev = 0,
   saveState = "Збереження…",
-  scope = "all",
   message = "";
 const pref = (k, d) => {
     if (hosted || k === "config") return d;
@@ -110,18 +114,19 @@ if (typeof window!=="undefined") window.addEventListener("beforeunload", e=>{
 function save() {
   if (!documentStore.active) return;
   if (hosted) return localDesk.schedule();
+  const project=documentStore.project;
   let item = {
-    id: p.id,
-    x: copy(p),
+    id: project.id,
+    x: copy(project),
     history: editHistory.forSave(),
     updated: Date.now(),
   };
-  projects = [item, ...projects.filter((o) => o.id !== p.id)];
+  projects = [item, ...projects.filter((o) => o.id !== project.id)];
   saveState = "Збереження…";
   scheduleProjectWorker(item);
   const writing = put("music", item)
-    .then(() => {offlineFailures.delete(item.id);if(p.id===item.id)status("Збережено");})
-    .catch(() => {offlineFailures.add(item.id);if(p.id===item.id)status("Не збережено · експортуйте JSON");})
+    .then(() => {offlineFailures.delete(item.id);if(documentStore.project.id===item.id)status("Збережено");})
+    .catch(() => {offlineFailures.add(item.id);if(documentStore.project.id===item.id)status("Не збережено · експортуйте JSON");})
     .finally(()=>offlineWrites.delete(writing));
   offlineWrites.add(writing);
   return writing;
@@ -130,8 +135,8 @@ function status(s) {
   saveState = s;
   if ($("save")) $("save").textContent = tr(s);
 }
-function creationStamp(){return {id:p.id,rev,state:JSON.stringify(p),user:hosted?localDesk.profile()?.id:null};}
-function creationCurrent(s){return !!s&&documentStore.active&&tab==="studio"&&rec?.state!=="recording"&&s.id===p.id&&s.rev===rev&&s.state===JSON.stringify(p)&&s.user===(hosted?localDesk.profile()?.id:null);}
+function creationStamp(){const project=documentStore.project;return {id:project.id,rev:documentStore.revision,state:JSON.stringify(project),user:hosted?localDesk.profile()?.id:null};}
+function creationCurrent(s){const project=documentStore.project;return !!s&&documentStore.active&&tab==="studio"&&rec?.state!=="recording"&&s.id===project.id&&s.rev===documentStore.revision&&s.state===JSON.stringify(project)&&s.user===(hosted?localDesk.profile()?.id:null);}
 function requireCreationSource(s){
   if(!creationCurrent(s))throw Error(tr("Проєкт змінився. Підготуйте новий план."));
 }
@@ -200,7 +205,7 @@ function publishEdit(keep) {
   try {
     save();
   } catch (e) {
-    if (!hosted) offlineFailures.add(p.id);
+    if (!hosted) offlineFailures.add(documentStore.project.id);
     status("Не збережено · експортуйте JSON");
     fail(e);
   }
@@ -218,9 +223,10 @@ function publishEdit(keep) {
 function recall(i, redo = false) {
   if (!documentStore.restore(i, redo)) return;
   stop(false);
-  bar = Math.min(bar, bars(p) - 1);
+  const project=documentStore.project;
+  bar = Math.min(bar, bars(project) - 1);
   cursor = bar * 16;
-  editorSelection.afterRestore(p.tracks);
+  editorSelection.afterRestore(project.tracks);
   publishEdit(false);
 }
 function projectData(x) {
@@ -374,10 +380,11 @@ async function record() {
   }
   if (!navigator.mediaDevices?.getUserMedia)
     throw Error(tr("Для мікрофона відкрийте localhost або HTTPS"));
-  const target=p.tracks.includes(armedTrack)?armedTrack:
-    current().inst==="audio"?current():p.tracks.find(t=>t.kind===6&&t.inst==="audio");
+  const project=documentStore.project;
+  const target=project.tracks.includes(armedTrack)?armedTrack:
+    project.tracks[editorSelection.track]?.inst==="audio"?project.tracks[editorSelection.track]:project.tracks.find(t=>t.kind===6&&t.inst==="audio");
   if(target?.lock) return notify(tr("Доріжку заблоковано"));
-  let id = p.id,
+  let id = project.id,
     at = bar * 16;
   stream = await navigator.mediaDevices.getUserMedia({
     audio: {
@@ -405,7 +412,7 @@ async function record() {
           tr("Дубль ") + new Date().toLocaleTimeString(locale()),
           new Uint8Array(await new Blob(data).arrayBuffer()),
         );
-        if (id === p.id) await place(e.id, at, true, {},target);
+        if (id === documentStore.project.id) await place(e.id, at, true, {},target);
       } catch (e) {
         fail(e);
       }
@@ -419,20 +426,20 @@ async function record() {
   }
 }
 async function place(id, s = bar * 16, take = false, options = {}, target=current(), valid=()=>true) {
-  const project=p;
+  const project=documentStore.project;
   let e = bank[id],
     b = await decode(id),
     n = {
       n: 60,
       s,
-      d: e.bpm ? 16 : b.duration / unit(p),
+      d: e.bpm ? 16 : b.duration / unit(project),
       v: 0.94,
       src: id,
       sync: !!e.bpm,
-      shift: e.bpm && e.n != null ? ((p.key - (e.n % 12) + 18) % 12) - 6 : 0,
+      shift: e.bpm && e.n != null ? ((project.key - (e.n % 12) + 18) % 12) - 6 : 0,
       ...options,
     };
-  if (project!==p||!valid()) return;
+  if (project!==documentStore.project||!valid()) return;
   if (target?.lock) return notify(tr("Доріжку заблоковано"));
   commit(tr("Аудіо · ") + e.name, () => {
     editorSelection.track = p.tracks.indexOf(target);

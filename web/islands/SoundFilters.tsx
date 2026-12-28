@@ -1,4 +1,4 @@
-import { bridge, useStudio } from '../bridge';
+import { bridge, useStudioSelector } from '../bridge';
 import { IconButton } from '../StudioIcon';
 
 const { actions, tr } = bridge;
@@ -11,7 +11,10 @@ export function LibraryHead() {
 }
 
 export function SoundTarget({ online = false }) {
-  const { project, sel } = useStudio();
+  const { project, sel } = useStudioSelector(
+    snapshot => ({ project: snapshot.project, sel: snapshot.sel }),
+    snapshot => `${snapshot.rev}:${snapshot.sel}:${snapshot.project?.id ?? ''}`,
+  );
   return <div className="row">
     <label className="flex">{online ? tr("Призначення") : tr("Доріжка")} <select
       aria-label={online ? tr("Трек для звуку") : tr("Ціль для звуку")} defaultValue={sel}

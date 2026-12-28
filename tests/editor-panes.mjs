@@ -50,5 +50,16 @@ export async function checkEditorPanes(E, wait) {
   assert.ok(await E(`current().notes[0].d===4 && $('pads').querySelectorAll('button').length===10`));
   await E(`$('marker').value=String(slices[1]/2); $('marker').parentNode.nextElementSibling.click()`);
   assert.equal(await E(`$('pads').querySelectorAll('button').length`),11);
+  assert.ok(await E(`(()=>{
+    const before=[tab,pane,bar,scope,panelState];
+    editorNavigation.tab='library';
+    editorNavigation.pane='fx';
+    editorNavigation.bar=7;
+    editorNavigation.scope='track';
+    editorNavigation.panelState='bottom';
+    const aliases=[tab,pane,bar,scope,panelState];
+    editorNavigation.update({tab:before[0],pane:before[1],bar:before[2],scope:before[3],panelState:before[4]});
+    return aliases.join('|')==='library|fx|7|track|bottom';
+  })()`),'navigation store publishes to legacy aliases');
   console.log('PASS editor tabs, notes, lyrics, locked FX, eight EQ bands, drum hits, clip duration and slice markers');
 }

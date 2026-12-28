@@ -5,7 +5,7 @@ const mastering=(()=>{
  let pending=null,busy=false,ticket=0,source=null,chosen='stream',engine='rules';
  const noSignal=()=>Error(T('Немає чутного сигналу для мастерингу.','No audible signal to master.'));
  const metrics=b=>masteringMetrics(b,noSignal), rule=masteringRule;
- function valid(s){return s&&p.id===s.id&&rev===s.rev&&JSON.stringify(p)===s.signature&&rec?.state!=='recording'&&documentStore.active&&tab==='studio';}
+ function valid(s){const project=documentStore.project;return s&&documentStore.active&&project&&project.id===s.id&&documentStore.revision===s.rev&&JSON.stringify(project)===s.signature&&rec?.state!=='recording'&&tab==='studio';}
  function guard(s,i){if(i!==ticket||!valid(s))throw Error(T('Проєкт змінився. Повтори аналіз.','Project changed. Run analysis again.'));}
  function stopAudition(){if(source){try{source.stop();}catch{}source=null;}}
  function cancel(){ticket++;pending=null;busy=false;stopAudition();}
@@ -41,7 +41,7 @@ const mastering=(()=>{
  function open(){if(!documentStore.active||tab!=='studio')return;cancel();if(p.master.processing)chosen=p.master.processing.target;engine='rules';stop(false);modal(T('ШІ мастеринг','AI Mastering'),'<div id="masteringContent" class="v"></div>');$('modal').addEventListener('close',cancel,{once:true});paint();}
  async function run(manual=null){
    if(busy||!documentStore.active||tab!=='studio'||rec?.state==='recording')return;
-   cancel();const i=++ticket,s={id:p.id,rev,signature:JSON.stringify(p)},x=copy(p),target=chosen,mode=manual?'manual':engine;busy=true;paint();
+   cancel();const project=documentStore.project,i=++ticket,s={id:project.id,rev:documentStore.revision,signature:JSON.stringify(project)},x=copy(project),target=chosen,mode=manual?'manual':engine;busy=true;paint();
    try{
      if(projectSecs(x)>600||x.tracks.reduce((n,t)=>n+t.notes.length,0)>50000)throw Error(T('Для локального мастерингу максимум 10 хвилин і 50 000 подій.','Local mastering supports up to 10 minutes and 50,000 events.'));
      if(!x.tracks.some(t=>audible(x,t)&&t.vol>0&&t.notes.length))throw noSignal();

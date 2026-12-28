@@ -1,10 +1,10 @@
-import { bridge } from '../bridge';
+import { bridge, useStudioSelector } from '../bridge';
 import { IconButton } from '../StudioIcon';
 
 const { actions, tr } = bridge;
 
 export function HomeFilters() {
-  const { hosted } = bridge.getSnapshot();
+  const hosted = useStudioSelector(snapshot => snapshot.hosted, snapshot => snapshot.hosted);
   const { search, sort } = actions.homeFilters();
   return <div className="shelfFilter">
     <input id="projectSearch" type="search" aria-label={tr("Знайти проєкт")}

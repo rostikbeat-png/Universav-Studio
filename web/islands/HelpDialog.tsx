@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import { bridge, useStudio } from '../bridge';
+import { bridge, useStudioSelector } from '../bridge';
 
 const tips = [
   ["Таймлайн","Виберіть кліп або номер такту. Мишею можна пересунути цілу секцію партії по доріжці. З Ctrl створюється копія. Щоб зациклити секцію, виберіть «Секція» на панелі аранжування. Потягніть розділювач між доріжками й редактором, щоб змінити їх висоту."],
@@ -8,7 +8,7 @@ const tips = [
 ] as const;
 
 export function HelpDialog() {
-  const { hosted } = useStudio();
+  const hosted = useStudioSelector(snapshot => snapshot.hosted, snapshot => snapshot.hosted);
   const storage = bridge.tr(hosted ? "Локальний сервер · SQLite" : "Автономно · сховище браузера");
   const footer = bridge.tr("Версія 0.18 ·") + " " + storage +
     bridge.tr(". Для перенесення на інший пристрій експортуйте JSON.");

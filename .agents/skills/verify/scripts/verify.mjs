@@ -7,8 +7,8 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const smoke = fileURLToPath(new URL('./smoke.mjs', import.meta.url));
-if (!existsSync('build.mjs') || !existsSync('tests')) {
-  console.error('Run this from the repository root (the folder with build.mjs).');
+if (!existsSync('vite-build.mjs') || !existsSync('tests')) {
+  console.error('Run this from the repository root (the folder with vite-build.mjs).');
   process.exit(2);
 }
 function run(cmd, args, ms = 60000) {
@@ -32,7 +32,7 @@ const tail = out => '\n' + out.trim().split('\n').slice(-12).map(l => '       ' 
 
 // 1. Build. Tests read dist/Studio.html, so a stale build gives false results.
 const before = existsSync('dist/Studio.html') ? hash() : 'none';
-const build = await run(process.execPath, ['build.mjs']);
+const build = await run(process.execPath, ['vite-build.mjs']);
 report('build', build.code === 0, build.code ? tail(build.out) : hash() === before ? '' : '(dist/Studio.html changed)');
 if (build.code) process.exit(1);
 
@@ -42,8 +42,8 @@ if (existsSync('build.py')) {
   let py = { code: -1 };
   for (const cmd of ['python3', 'python']) if ((py = await run(cmd, ['-B', 'build.py'])).code === 0) break;
   if (py.code) console.log('skip build.py parity (Python not available)');
-  else report('build.py parity', hash() === node, hash() === node ? '' : 'build.mjs and build.py give different output');
-  await run(process.execPath, ['build.mjs']);
+  else report('build.py parity', hash() === node, hash() === node ? '' : 'vite-build.mjs and build.py give different output');
+  await run(process.execPath, ['vite-build.mjs']);
 }
 
 // 3. Types, once TypeScript is installed.

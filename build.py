@@ -5,4 +5,4 @@ import subprocess
 
 
 root = Path(__file__).resolve().parent
-subprocess.run(["node", "build.mjs"], cwd=root, check=True)
+subprocess.run(["node", "vite-build.mjs"], cwd=root, check=True)

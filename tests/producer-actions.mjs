@@ -1,5 +1,6 @@
 import {createEditorSelection} from '../src/core/editor-selection.ts';
 import {createDocumentStore} from '../src/core/document-store.ts';
+import {createEditorNavigation} from '../src/core/editor-navigation.ts';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
@@ -15,7 +16,7 @@ import {bars,unit,secAt} from '../src/core/project-time.ts';
 const source=name=>readFileSync(new URL('../src/'+name,import.meta.url),'utf8');
 const pack=source('pack.json');
 function fixture(hosted=false){
-  const c=createContext({createEditHistory,createDocumentStore,createEditorSelection,...comparison,...composition,...musicTheory,console,structuredClone,crypto:webcrypto,bars,unit,secAt,
+  const c=createContext({createEditHistory,createDocumentStore,createEditorSelection,createEditorNavigation,...comparison,...composition,...musicTheory,console,structuredClone,crypto:webcrypto,bars,unit,secAt,
     document:{documentElement:{hasAttribute:()=>hosted},getElementById:id=>id==='pack'?{textContent:pack}:null,querySelector:()=>null},
     localStorage:{getItem:()=>null,setItem:()=>{}},language:'en',labels:x=>x,tr:x=>x,locale:()=> 'en-US',
     stop:()=>{},render:()=>{},resetPick:()=>{},updateUndo:()=>{},fail:e=>{throw e},
@@ -84,8 +85,8 @@ run('p.tracks[3].lock=false;plan=producerActions.preview("4 gain 55");producerAc
 rejected('producerActions.apply(plan)',/already used/);
 run('plan=producerActions.preview("4 gain 55")');rejected('producerActions.apply(copy(plan))',/already used/);
 run('rec={state:"recording"}');rejected('producerActions.apply(plan)',/Finish recording/);run('rec=null;producerActions.cancel(plan)');
-run(`plan=producerActions.preview('tempo 140');rev++`);rejected('producerActions.apply(plan)',/changed/);
-run(`plan=producerActions.preview('tempo 140');p=copy(p)`);rejected('producerActions.apply(plan)',/changed/);
+run(`plan=producerActions.preview('tempo 140');documentStore.edit('revision bump',()=>{},'fixture')`);rejected('producerActions.apply(plan)',/changed/);
+run(`plan=producerActions.preview('tempo 140');documentStore.open(copy(p))`);rejected('producerActions.apply(plan)',/changed/);
 for(const bad of [
   `{op:'mix',track:4,field:'__proto__',value:20}`,
   `{op:'tempo',value:999}`,

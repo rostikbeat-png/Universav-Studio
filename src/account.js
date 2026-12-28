@@ -9,7 +9,7 @@ const localDesk = (() => {
   channel.onmessage = () => location.reload();
   const mb = n => (n / 1048576).toFixed(1);
   const when = n => new Date(n).toLocaleString(locale(), {dateStyle:"short", timeStyle:"short"});
-  const active = () => links.get(p.id);
+  const active = () => links.get(documentStore.project.id);
   async function saveOriginal(x, source) {
     if(switching)throw Error(tr("Завершіть перемикання проєкту"));
     switching=true;
@@ -92,7 +92,7 @@ const localDesk = (() => {
     render();
   }
   function schedule() {
-    pending.set(p.id, p);
+    pending.set(documentStore.project.id, documentStore.project);
     status("Збереження…");
     clearTimeout(timer);
     timer = setTimeout(() => flush().catch(fail), 550);
@@ -118,7 +118,7 @@ const localDesk = (() => {
         rowsEpoch++;
         rows = [row,...rows.filter(r => r.id !== row.id)];
         projects = [{id:key,print:fingerprint(x)},...projects.filter(i => i.id !== key)].slice(0,12);
-        if (p.id === key && !pending.has(key)) status("Збережено · локально");
+        if (documentStore.project.id === key && !pending.has(key)) status("Збережено · локально");
         if (tab === "projects") hub();
       } catch (e) {
         if (!pending.has(key)) pending.set(key,x);
@@ -166,7 +166,7 @@ const localDesk = (() => {
     return {x,version};
   }
   async function preview(id) {
-    const x = active()?.id === id ? p : (await load(id)).x;
+    const x = active()?.id === id ? documentStore.project : (await load(id)).x;
     previewPart(x,0,Math.min(64,bars(x)*16));
   }
   async function open(id) {
@@ -207,12 +207,12 @@ const localDesk = (() => {
     if (remove) projects = projects.filter(i => links.get(i.id)?.id !== id);
     if (active()?.id === id) {
       if (remove) {
-        links.delete(p.id);
+        links.delete(documentStore.project.id);
         saveState = "Чернетка · до першої зміни";
         closeProject();
       } else {
-        links.set(p.id,updated);
-        p.name = updated.name;
+        links.set(documentStore.project.id,updated);
+        documentStore.project.name = updated.name;
         render();
       }
     }
@@ -283,8 +283,8 @@ const localDesk = (() => {
   }
   let checking=false;
   async function checkRevision(){
-    const a=active(),old=p,stamp=rev;
-    const idle=()=>a && active()===a && p===old && rev===stamp && !writing && !switching && !pending.size &&
+    const a=active(),old=documentStore.project,stamp=documentStore.revision;
+    const idle=()=>a && active()===a && documentStore.project===old && documentStore.revision===stamp && !writing && !switching && !pending.size &&
       !playing && rec?.state!=='recording' && tab==='studio' && !$('modal').open &&
       !document.querySelector('input:focus,select:focus,textarea:focus,[contenteditable]:focus') && !document.hidden && !busy && !proposal && !document.querySelector('.moving');
     if(checking || !idle())return;

@@ -1,6 +1,6 @@
 ﻿import { useRef, type CSSProperties } from 'react';
 import { StudioIcon } from '../StudioIcon';
-import { bridge, useStudio } from '../bridge';
+import { bridge, useStudioSelector } from '../bridge';
 import type { Track } from '../../src/core/project.d.ts';
 
 const { actions, tr } = bridge;
@@ -62,7 +62,10 @@ function Channel({ index, track, volume, color }: {
 }
 
 export function Mixer() {
-  const { project, colors } = useStudio();
+  const { project, colors } = useStudioSelector(
+    snapshot => ({ project: snapshot.project, colors: snapshot.colors }),
+    snapshot => `${snapshot.rev}:${snapshot.project?.id ?? ''}`,
+  );
   if (!project) return null;
   return <>
     <div className="masteringEntry">

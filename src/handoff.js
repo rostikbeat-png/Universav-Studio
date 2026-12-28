@@ -6,7 +6,7 @@ const projectHandoff=(()=>{
    require=(ok,uk,en)=>{if(!ok)throw Error(T(uk,en));}, integer=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b,
    object=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
  let saved=null,plan=null,draft='',feedback='',error=false;
- const same=s=>s&&documentStore.active&&tab==='studio'&&p===s.project&&p.id===s.id&&rev===s.rev&&s.state===JSON.stringify(p)&&s.user===(hosted?localDesk.profile()?.id:null)&&rec?.state!=='recording';
+ const same=s=>s&&documentStore.active&&tab==='studio'&&documentStore.project===s.project&&documentStore.project.id===s.id&&documentStore.revision===s.rev&&s.state===JSON.stringify(documentStore.project)&&s.user===(hosted?localDesk.profile()?.id:null)&&rec?.state!=='recording';
  const cancel=()=>{if(plan)producerActions.cancel(plan);plan=null;};
  const finite=n=>Number.isFinite(n)?n:null;
  const cleanRack=arr=>(arr||[]).map(f=>({id:f.id,v:finite(f.v),on:f.on===true}));
@@ -55,7 +55,7 @@ const projectHandoff=(()=>{
      master:{vol:p.master.vol,rack:cleanRack(p.master.rack),processing:validMasterProcessing(p.master.processing)?copy(p.master.processing):null},
      tracks,builtInCatalog:catalog,instructions:[...rulesGuide,...(typeof applyTrapSound==='function'?['{"op":"soundprofile","profile":"dark-trap"} · explicit sound profile for first 6 empty unlocked MIDI tracks and master; apply before writing notes.']:[])]};
    const text=JSON.stringify(payload,null,2);require(text.length<=MAX,"Знімок завеликий: вибери менше тактів.","Snapshot too large; choose fewer bars.");
-   saved={token,from,to,project:p,id:p.id,rev,state:JSON.stringify(p),user:hosted?localDesk.profile()?.id:null,text};
+   saved={token,from,to,project:documentStore.project,id:documentStore.project.id,rev:documentStore.revision,state:JSON.stringify(documentStore.project),user:hosted?localDesk.profile()?.id:null,text};
    draft='';feedback=T('Знімок готовий. Скопіюй або завантаж його та надішли Keks у ChatGPT, якщо бажаєш.','Snapshot ready. Copy or download it and share it with Keks in ChatGPT if you choose.');error=false;
    paint();return payload;
  }

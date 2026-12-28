@@ -1,5 +1,4 @@
-let panelState = "both",
-  split = pref("split8", 0.61),
+let split = pref("split8", 0.61),
   loopMode = "project",
   autoFollow = true,
   peakHold = 0,

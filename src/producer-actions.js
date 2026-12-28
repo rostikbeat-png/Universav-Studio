@@ -402,7 +402,7 @@ const producerActions = (() => {
     return summary(t("Профіль звучання","Sound profile"),t("Налаштування порожніх доріжок","Empty-track settings"),"Dark trap",t("Перші 6 доріжок та master: інструменти, мікс і FX. MIDI не створюється.","First six tracks and master: instruments, mix and FX. No MIDI generated."));
   }
   function preview(input,extended=false) {
-    const ops=parse(input,extended),project=p,state=JSON.stringify(project),next=copy(project),changes=[];
+    const ops=parse(input,extended),project=documentStore.project,state=JSON.stringify(project),next=copy(project),changes=[];
     for(const a of ops){
       const old=JSON.stringify(next),result=["tempo","key","swing"].includes(a.op)?settings(next,a):a.op==="track"?addTrack(next,a):a.op==="clip"?clip(next,a):a.op==="notes"?batchNotes(next,a):a.op==="instrument"?instrument(next,a):a.op==="arrangement"?arrangeBlank(next,a):a.op==="drums"?drums(next,a):a.op==="soundprofile"?soundProfile(next,a):["mix","fx","automation"].includes(a.op)?controls(next,a):editNotes(next,a);
       if(JSON.stringify(next)!==old)changes.push(Object.freeze(result));
@@ -411,24 +411,24 @@ const producerActions = (() => {
     require(next.tracks.every(l=>l.notes.length<=100000&&l.takes.length<=10000)&&next.tracks.reduce((n,l)=>n+l.notes.length+l.takes.length,0)<=250000,"Забагато подій у проєкті.","Too many events in the project.");
     for(let i=0;i<project.tracks.length;i++)if(project.tracks[i].lock)require(same(project.tracks[i],next.tracks[i]),"Заблоковані доріжки не можна змінювати.","Locked tracks cannot be changed.");
     const plan=Object.freeze({summary:Object.freeze(changes),changes:changes.length});
-    pending.set(plan,{project,revision:rev,who:session(),state,next,extended});return plan;
+    pending.set(plan,{project,revision:documentStore.revision,who:session(),state,next,extended});return plan;
   }
   function isCurrent(plan) {
     const a=plan&&pending.get(plan);
-    return !!a&&p===a.project&&rev===a.revision&&session()===a.who&&JSON.stringify(p)===a.state;
+    return !!a&&documentStore.project===a.project&&documentStore.revision===a.revision&&session()===a.who&&JSON.stringify(documentStore.project)===a.state;
   }
   function cancel(plan) {if(plan)pending.delete(plan);}
   function apply(plan) {
     require(isCurrent(plan),"Проєкт змінився або план уже використано. Створіть новий перегляд.","The project changed or the plan was already used. Preview again.");
     require(typeof rec==="undefined"||rec?.state!=="recording","Завершіть запис перед застосуванням.","Finish recording before applying edits.");
-    const a=pending.get(plan),next=copy(a.next),before=rev;
+    const a=pending.get(plan),next=copy(a.next),before=documentStore.revision;
     pending.delete(plan);
-    const armed=typeof armedTrack!=="undefined"?p.tracks.indexOf(armedTrack):-1;
+    const armed=typeof armedTrack!=="undefined"?documentStore.project.tracks.indexOf(armedTrack):-1;
     commit(a.extended?t("Keks · локальні правки","Keks · local edits"):t("CoProducer · правки студії","CoProducer · studio edits"),target=>{
       if(typeof armedTrack!=="undefined")armedTrack=target.tracks[armed]||null;
       editorSelection.reset(editorSelection.track);
     },false,next);
-    require(p===next&&rev===before+1,"Не вдалося застосувати зміни.","Could not apply the changes.");
+    require(documentStore.project===next&&documentStore.revision===before+1,"Не вдалося застосувати зміни.","Could not apply the changes.");
     return true;
   }
   return {parse,preview,isCurrent,cancel,apply};

@@ -4,7 +4,7 @@ Current implementation of 0.18. See [dependency map, proposed contracts and migr
 
 ## Build
 
-`build.mjs` joins CSS, `src/pack.json` (7 MB of sounds), `src/fflate.js`, `src/mix-plan.mjs`, the TypeScript files listed in `typed` and the legacy scripts into `dist/Studio.html`. `build.py` only starts `build.mjs`. `src/project-worker.js` goes into the page as text and runs in a Web Worker. The server reads `dist/Studio.html` once at start and changes three strings in it (title, `data-local`, network permission).
+`vite-build.mjs` uses Vite to bundle the React portion and joins CSS, `src/pack.json` (7 MB of sounds), `src/fflate.js`, `src/mix-plan.mjs`, the TypeScript files listed in `typed` and the legacy scripts into `dist/Studio.html`. `build.py` only starts `vite-build.mjs`. `src/project-worker.js` goes into the page as text and runs in a Web Worker. The server reads `dist/Studio.html` once at start and changes three strings in it (title, `data-local`, network permission).
 
 Browser TypeScript modules have no imports. The build erases types and removes top-level export prefixes before joining the scripts. Keep the public names unique. Unit tests import these modules directly without loading the editor. Use `npm run test:unit` to check them and the integrated session.
 
@@ -12,9 +12,11 @@ Node 24 is the CI baseline. Run `npm ci` for TypeScript and Node development typ
 
 ## Browser code
 
-Legacy scripts share one global scope. The order in `build.mjs` matters. A file can use later names only inside functions. `account.js` is last because its last line starts the app.
+Legacy scripts share one global scope. The order in `vite-build.mjs` matters. A file can use later names only inside functions. `account.js` is last because its last line starts the app.
 
 Vite bundles `web/main.tsx` and React into a second inline script. The offline build still uses one file. Run `npm ci` before the first build. The help dialog mounts through `<studio-help-dialog>` and unmounts on close. Components read editor state through `web/bridge.ts`. The legacy implementation in `src/bridge.js` notifies subscribers after rendering or editing in place.
+
+An isolated proof build is available as `npm run build:vite-proof` via `vite.proof.config.mjs`. It writes only under ignored `node_modules/.vite-proof`; the canonical offline build is `npm run build` / `node vite-build.mjs`.
 
 | Files | Job |
 | --- | --- |
@@ -24,7 +26,9 @@ Vite bundles `web/main.tsx` and React into a second inline script. The offline b
 | `core/edit-history.ts` | Typed undo and redo stacks. Retains 18 edits in memory and exports the last 12 undo entries in the existing offline format. |
 | `core/document-store.ts` | Owns active document, revision and session status. Normal edits preserve document identity for playback. Opening, restoring and applying an approved replacement publish a new reference. The dashboard placeholder is inactive. |
 | `core/editor-selection.ts` | Track, clip, focused note and multi-selection. Selection stays out of project files and undo snapshots. Restore rechecks track and clip bounds. |
-| `io.js` | Connects the stores to legacy readers via `p` and `rev`. Handles editor navigation, save, import/export and recording. Failed mutations restore the previous document. Persistence and rendering failures leave the published document and history together. |
+| `core/editor-navigation.ts` | Typed owner for tab, pane, bar, scope and panel layout. Legacy scripts read and write compatibility globals while the store remains the source of truth. |
+| `web/bridge.ts` | Typed external-store subscriptions include narrow `useStudioSelector` subscriptions and key selectors for in-place project snapshots, reducing unrelated React rerenders. |
+| `io.js` | Connects the stores to legacy readers via `p` and `rev`. Handles session save, import/export and recording. Failed mutations restore the previous document. Persistence and rendering failures leave the published document and history together. Save, creation stamps, undo restore, recording/import and several async checks use `documentStore.project` and `documentStore.revision` directly; temporary aliases remain for compatibility and the audio engine's identity-critical live-document reads. Session/account identity, journal and export reads use the store directly where safe, including bridge MIDI/JSON export and keyboard export. |
 | `audio.js` | Web Audio: `play`, `stop`, `graph`, `bounce` (render to file) |
 | `ui.js` | HTML helpers `btn`, `ib`, `choose`, `modal`, `notify`, `fail`, keyboard |
 | `web/islands/StudioHeader.tsx`, `Transport.tsx` | Header, project title, undo/redo, playback, tempo, key and meter elements. BPM commits on native change. |

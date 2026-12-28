@@ -234,7 +234,7 @@ document.addEventListener("keydown", (e) => {
   let ctrl = e.ctrlKey || e.metaKey;
   if (ctrl && e.code === "KeyS") {
     e.preventDefault();
-    download(p.name + ".json", projectFile(p), "application/json");
+    download(documentStore.project.name + ".json", projectFile(documentStore.project), "application/json");
   }
   if (e.key === "Escape") {
     if (mobileOpen) producerToggle();

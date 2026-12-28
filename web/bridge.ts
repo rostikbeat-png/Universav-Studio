@@ -1,6 +1,6 @@
 import type { TimelineActions } from './timeline';
 import type * as Editor from './editor';
-import { useSyncExternalStore } from 'react';
+import { useCallback, useRef, useSyncExternalStore } from 'react';
 
 import type { ProducerActions, EngineSummary } from './producer';
 import type { Project } from '../src/core/project.d.ts';
@@ -167,6 +167,34 @@ export interface StudioBridge {
 declare global { interface Window { studioBridge: StudioBridge } }
 
 export const bridge = window.studioBridge;
-// `project` is one object that legacy code mutates in place. Never compare it with ===,
-// never put it in useMemo/useEffect dependencies, never wrap islands in React.memo.
-export const useStudio = () => useSyncExternalStore(bridge.subscribe, bridge.getSnapshot);
+
+// Select only the bridge fields an island needs. bridge.getSnapshot() changes on
+// notifications even when the selected value is unchanged, so cache the selected
+// value and let useSyncExternalStore avoid redundant React renders.
+export function useStudioSelector<T, K = Snapshot>(
+  selector: (snapshot: Snapshot) => T,
+  keySelector: (snapshot: Snapshot) => K = snapshot => snapshot as unknown as K,
+): T {
+  const selectorRef = useRef(selector);
+  selectorRef.current = selector;
+  const keyRef = useRef(keySelector);
+  keyRef.current = keySelector;
+  const cache = useRef<{ snapshot: Snapshot | null; key: K | undefined; result: T | undefined }>({
+    snapshot: null,
+    key: undefined,
+    result: undefined,
+  });
+  const getSnapshot = useCallback(() => {
+    const snapshot = bridge.getSnapshot();
+    if (cache.current.snapshot === snapshot) return cache.current.result as T;
+    const key = keyRef.current(snapshot);
+    if (cache.current.snapshot !== null && Object.is(cache.current.key, key)) {
+      cache.current.snapshot = snapshot;
+      return cache.current.result as T;
+    }
+    const result = selectorRef.current(snapshot);
+    cache.current = { snapshot, key, result };
+    return result;
+  }, []);
+  return useSyncExternalStore(bridge.subscribe, getSnapshot, getSnapshot);
+}
