@@ -10,19 +10,7 @@ const current = () => p.tracks[editorSelection.track],
     return true;
   };
 function addTrack() {
-  modal(
-    tr("Нова доріжка"),
-    choose(instruments, "synth", "void 0", tr("Тип")).replace(
-      "<select",
-      '<select id="instrument"',
-    ) +
-      `<input id="trackName" placeholder="${tr("Назва")}">` +
-      btn(
-        tr("Створити"),
-        "newTrack($('instrument').value,$('trackName').value)",
-        "primary",
-      ),
-  );
+  modal(tr("Нова доріжка"), '<studio-new-track style="display:contents"></studio-new-track>');
 }
 function newTrack(i, name) {
   if (p.tracks.length >= 80) return notify(tr("Досягнуто 80 доріжок"));
@@ -49,33 +37,12 @@ function newTrack(i, name) {
   $("arr").scrollTop = $("arr").scrollHeight;
 }
 function editSections() {
-  modal(
-    tr("Структура композиції"),
-    `<small>${tr("Розмір секцій зберігається. Перестановка переміщує ноти та аудіо за їхнім початком.")}</small>` +
-      p.sections
-        .map(
-          (z, i) =>
-            '<div class="row"><small>' +
-            (z.start + 1) +
-            "–" +
-            (z.start + z.bars) +
-            "</small>" +
-            `<input maxlength="50" style="width:12em" placeholder="${tr('Назва')}" value="${esc(z.title||'')}" onchange="commit(tr('Секція'),()=>p.sections[${i}].title=this.value.trim())">`+
-            choose(
-              {plain:tr("Аранжування"),...sectionNames},
-              z.plain ? "plain" : z.id,
-              `commit(tr('Секція'),()=>Object.assign(p.sections[${i}],{plain:this.value==='plain',id:this.value==='plain'?'v':this.value}))`,
-            ) +
-            (i ? btn("↑", "moveSection(" + i + ")") : "") +
-            btn(tr("Повторити секцію"), "repeatSection(" + i + ")") +
-            "</div>",
-        )
-        .join("") +
-      btn(
-        tr("+ 4 порожні такти"),
-        "if(bars(p)<509){commit(tr('Нова секція'),()=>p.sections.push({id:'v',start:bars(p),bars:4}));editSections()}",
-      ),
-  );
+  modal(tr("Структура композиції"), '<studio-sections style="display:contents"></studio-sections>');
+}
+function addSection() {
+  if (bars(p) >= 509) return;
+  commit(tr("Нова секція"), () => p.sections.push({ id: "v", start: bars(p), bars: 4 }));
+  editSections();
 }
 function structureOk() {
   if (p.tracks.some((t) => t.lock)) {
@@ -286,18 +253,11 @@ function arrangeSlices() {
 }
 let clipboardNotes;
 function clipTools() {
-  const z = secAt(p, bar),
-    t = current();
-  modal(
-    tr("Фрагмент · ") + t.name,
-    `<div class="row">${choose({ bar: tr("Такт ") + (bar + 1), section: sectionLabel(z) + " · " + (z.start + 1) + "–" + (z.start + z.bars) }, scope === "bar" ? "bar" : "section", "void 0").replace("<select", '<select id="clipRange"')}</div>
- <p>${tr("Операції діють на вибраній доріжці за початком нот і кліпів. Вставлення замінює матеріал від поточного такту.")}</p>
- <div class="row">${btn(tr("Слухати разом"), "let [a,b]=limits(p,$('clipRange').value);$('modal').close();previewPart(p,a,b)")}${btn(tr("Копіювати"), "copyFragment(false)")}${btn(tr("Вирізати"), "copyFragment(true)")}${clipboardNotes ? btn(tr("Вставити · ") + clipboardNotes.name.replace(/[&<>"']/g, "") + " · " + clipboardNotes.d / 16 + tr(" т."), "pasteFragment()", "primary") : ""}</div>`,
-  );
+  modal(tr("Фрагмент · ") + current().name, '<studio-fragment style="display:contents"></studio-fragment>');
 }
-function copyFragment(cut) {
+function copyFragment(range, cut) {
   if (cut && !guard()) return;
-  let [a, b] = limits(p, $("clipRange").value),
+  let [a, b] = limits(p, range),
     t = current(),
     inside = (n) => n.s >= a && n.s < b;
   let notes = t.notes.filter(inside).map((n) => ({ ...n, s: n.s - a }));

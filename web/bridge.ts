@@ -1,4 +1,5 @@
 import type { TimelineActions } from './timeline';
+import type { DialogActions } from './dialogs';
 import type * as Editor from './editor';
 import { useCallback, useRef, useSyncExternalStore } from 'react';
 
@@ -31,7 +32,7 @@ export interface StudioBridge {
   notify(): void;
   commit(label: string, fn: (project: Project) => void, keep?: boolean): void;
   tr(key: string): string;
-  actions: ProducerActions & Editor.EditorActions & TimelineActions & {
+  actions: ProducerActions & Editor.EditorActions & TimelineActions & DialogActions & {
     transportView(): {
       bpm: number; tone: string; tones: Record<string, string>; producerVisible: boolean;
     };

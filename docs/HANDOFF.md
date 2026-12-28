@@ -22,7 +22,7 @@ What is left of the legacy architecture:
 - `render()` in `src/desktop.js` rebuilds the page through `innerHTML` after most edits. Only the header and the timeline stay while the panels are the same.
 - `src/bridge.js` connects React with the global scope.
 - `p` and `rev` are read aliases for the document store. The audio engine compares documents by identity, so do not remove the aliases only for appearance.
-- about 8,500 lines in `src/*.js` share one scope. The plugin in `vite.offline.config.mjs` joins them as text and removes `export` with a regular expression. Vite itself bundles only HTML, CSS and React. The step depends on `stripTypeScriptTypes`, an experimental Node function.
+- about 8,400 lines in `src/*.js` share one scope. The plugin in `vite.offline.config.mjs` joins them as text and removes `export` with a regular expression. Vite itself bundles only HTML, CSS and React. The step depends on `stripTypeScriptTypes`, an experimental Node function.
 
 Apple sign-in was removed on purpose. Do not restore it without a request.
 
@@ -31,8 +31,8 @@ Apple sign-in was removed on purpose. Do not restore it without a request.
 | Check | Result |
 | --- | --- |
 | `npm ci` and `npm run build` in a clean clone | Same bytes as the committed `dist/Studio.html`, with LF and with CRLF sources. Before this commit the result depended on the line endings of `offline/index.html`, so CI on Linux would have rejected `e807e29` |
-| `npm test` | `RESULT: all 36 checks green` |
-| `test:unit`, `test:server`, `test:audio` | 24/24, 13/13, 4/4 |
+| `npm test` | `RESULT: all 38 checks green` |
+| `test:unit`, `test:server`, `test:audio` | 26/26, 13/13, 4/4 |
 | `test:browser` | Every block prints PASS |
 | `npm audit` | 0 vulnerabilities |
 | GitHub Actions, including Docker | Green for `8ead23c`. Later commits were not pushed when this file was written |
@@ -111,7 +111,8 @@ The tests use a simulated microphone that reports its true delay. Drivers often 
 
 ## 4. Next work
 
-1. Read the `test:speed` numbers of the first CI run and tick 6.3, then 6.4 and 6.5.
+1. Continue 4.13 (dialogs that are still HTML strings) and 3.6. The replacement of `render()` waits for the approval of the order in `ai-context/render-audit.md`.
+2. Read the `test:speed` numbers of the first CI run and tick 6.3, then 6.3a, 6.4 and 6.5.
 
 Decisions for the owner: Git history (0.4), the project worker (0.6), database move and old scripts (1.3 to 1.5), distribution of `dist/Studio.html` (5.2).
 

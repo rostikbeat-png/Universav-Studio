@@ -1,17 +1,12 @@
 import { bridge } from '../bridge';
+import { committed } from '../committed';
 import { StudioIcon } from '../StudioIcon';
 import { ProjectIdentity } from './ProjectIdentity';
 import { PlaybackButtons } from './PlaybackButtons';
 
 const { actions, tr } = bridge;
 
-// Commit once on the native change event, after the user finishes entering BPM.
-function tempoInput(input: HTMLInputElement | null) {
-  if (!input) return;
-  const change = () => actions.changeTempo(input.value);
-  input.addEventListener('change', change);
-  return () => input.removeEventListener('change', change);
-}
+const tempoInput = committed(value => actions.changeTempo(value));
 
 export function Transport() {
   const { bpm, tone, tones, producerVisible } = actions.transportView();

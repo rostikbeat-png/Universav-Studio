@@ -310,6 +310,7 @@ const english = {
   "Панель продюсера": "Producer panel",
   "Змінити назву": "Rename",
   "Темп": "Tempo",
+  "Ідеї, таймкоди, правки…": "Ideas, time codes, edits…",
   "Відкрити мікшер": "Open mixer",
   "Майстер": "Master",
   "Закрити панель": "Close panel",

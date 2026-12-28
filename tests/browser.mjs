@@ -13,6 +13,7 @@ import {checkAuth,checkEditor,checkOffline,checkDesk,checkHostedDesk} from './st
 import {checkCreation} from './creation-workflow.mjs';
 import {checkCoProducerTools,checkCoProducerGPT} from './coproducer-ui.mjs';
 import {checkTimeline} from './timeline-browser.mjs';
+import {checkDialogs} from './dialogs-browser.mjs';
 import {checkEditorPanes} from './editor-panes.mjs';
 import {checkHandoff} from './handoff-browser.mjs';
 import {checkMastering} from './mastering-browser.mjs';
@@ -423,6 +424,7 @@ try {
   await checkHandoff(E,wait,false);
   await checkEditorPanes(E,wait);
   await checkTimeline(E,send,wait,size);
+  await checkDialogs(E);
   assert.deepEqual(errors,[]);
   console.log('PASS offline startup, MIDI round trip, piano roll drag, panel expansion, rules, six responsive layouts');
 } finally {

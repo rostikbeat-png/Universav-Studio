@@ -101,9 +101,7 @@ async function showBin(){
 let leftProducer=false,clipMode='',customCycle=null;
 function resetSessionView(){clipMode='';customCycle=null;}
 function journal(){
-  const project=documentStore.project;
-  modal(txt('Нотатки проєкту','Project notes'),`<textarea id="sessionNote" rows="9" maxlength="16000" placeholder="${txt('Ідеї, таймкоди, правки…','Ideas, time codes, edits…')}">${esc(String(project.memo||''))}</textarea>`+
-    btn(tr("Зберегти"),"let text=$('sessionNote').value;$('modal').close();if(text!==documentStore.project.memo)commit('Notes',()=>documentStore.project.memo=text)",'primary'));
+  modal(txt('Нотатки проєкту','Project notes'),'<studio-notes style="display:contents"></studio-notes>');
 }
 async function sharing(op='members',email=''){
   const title=txt('Поділитися проєктом','Share project');
@@ -121,11 +119,9 @@ async function sharing(op='members',email=''){
   $('modal').querySelectorAll('[data-revoke]').forEach(el=>el.onclick=()=>sharing('revoke',members[+el.dataset.revoke].email).catch(fail));
 }
 function cycleDialog(){
-  const a=customCycle?.[0]??bar+1,b=customCycle?.[1]??Math.min(bar+4,bars(p));
-  modal(txt('Межі циклу · такти','Loop range · bars'),`<div class="row"><input id="rangeA" type="number" min="1" max="${bars(p)}" value="${a}">–<input id="rangeB" type="number" min="1" max="${bars(p)}" value="${b}"></div>`+btn(tr("Цикл"),"activateRange()","primary"));
+  modal(txt('Межі циклу · такти','Loop range · bars'),'<studio-loop-range style="display:contents"></studio-loop-range>');
 }
-function activateRange(){
-  const a=+$('rangeA').value,b=+$('rangeB').value;
+function activateRange(a,b){
   if(!Number.isInteger(a)||!Number.isInteger(b)||a<1||a>b||b>bars(p))return $('err').textContent=txt('Перевір межі','Invalid range');
   customCycle=[a,b];$('modal').close();loopMode='range';loop=true;
   goBar(a-1);

@@ -79,6 +79,48 @@ const studioBridge = (() => {
         };
       },
       addTrack: () => addTrack(),
+      trackDialog() {
+        const { name, lock } = p.tracks[dialogTrack];
+        return { index:dialogTrack, name, locked:!!lock, removable:dialogTrack >= 7 };
+      },
+      setTrackName: (index, name) => setTrackName(index, name),
+      cloneTrack: index => cloneTrack(index),
+      lockTrack(index) { $("modal").close(); flip(index, 'lock'); },
+      trackVst: index => vstPanel(index),
+      clearTrack: (index, remove) => clearLane(index, remove),
+      instruments: () => instruments,
+      newTrack: (instrument, name) => newTrack(instrument, name),
+      sectionsDialog: () => ({
+        rows:p.sections.map(z => ({
+          bars:(z.start + 1) + '–' + (z.start + z.bars), title:z.title || '', kind:z.plain ? 'plain' : z.id,
+        })),
+        kinds:{ plain:tr("Аранжування"), ...sectionNames },
+      }),
+      moveSection: index => moveSection(index),
+      repeatSection: index => repeatSection(index),
+      addSection: () => addSection(),
+      fragmentDialog() {
+        const z = secAt(p, bar);
+        return {
+          ranges:{ bar:tr("Такт ") + (bar + 1), section:sectionLabel(z) + " · " + (z.start + 1) + "–" + (z.start + z.bars) },
+          range:scope === "bar" ? "bar" : "section",
+          clipboard:clipboardNotes ? { name:clipboardNotes.name, bars:clipboardNotes.d / 16 } : null,
+        };
+      },
+      playFragment(range) {
+        const [a, b] = limits(p, range);
+        $("modal").close();
+        previewPart(p, a, b);
+      },
+      copyFragment: (range, cut) => copyFragment(range, cut),
+      pasteFragment: () => pasteFragment(),
+      loopRange: () => ({ from:customCycle?.[0] ?? bar + 1, to:customCycle?.[1] ?? Math.min(bar + 4, bars(p)), total:bars(p) }),
+      setLoopRange: (from, to) => activateRange(from, to),
+      projectNotes: () => String(documentStore.project.memo || ''),
+      saveNotes(text) {
+        $("modal").close();
+        if (text !== documentStore.project.memo) commit('Notes', () => documentStore.project.memo = text);
+      },
       rollView: () => ({
         ...gridView(),
         fingerprint:[p.id, editorSelection.track, rollA, rollB].join('-'), end:rollB, height:noteH,

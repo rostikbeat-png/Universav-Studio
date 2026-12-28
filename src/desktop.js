@@ -245,17 +245,13 @@ function resumeRange() {
   let [a, b] = cycleRange();
   play(p, cursor < a || cursor >= b ? a : cursor, b, a).catch(fail);
 }
+let dialogTrack = 0;
 function trackOptions(i = editorSelection.track) {
-  let t = p.tracks[i];
-  modal(
-    t.name,
-    `<label class="v">${tr("Назва доріжки")}<input id="laneName" value="${esc(t.name)}" maxlength="56"></label>
- <div class="row">${btn(tr("Зберегти назву"), "setTrackName(" + i + ")", "primary")}${btn(tr("Зробити копію"), "cloneTrack(" + i + ")")}${btn(t.lock ? tr("Розблокувати") : tr("Заблокувати"), "$('modal').close();flip(" + i + ",'lock')")}</div>
- <div class="row">${btn("VST3", "vstPanel("+i+")")}${btn(tr("Очистити"), "clearLane(" + i + ",false)", "danger")}${i >= 7 ? btn(tr("Видалити доріжку"), "clearLane(" + i + ",true)", "danger") : ""}</div>`,
-  );
+  dialogTrack = i;
+  modal(p.tracks[i].name, '<studio-track-options style="display:contents"></studio-track-options>');
 }
-function setTrackName(i) {
-  let n = $("laneName").value.trim();
+function setTrackName(i, name) {
+  let n = name.trim();
   if (!n || p.tracks[i].lock) {
     $("err").textContent = tr("Вкажіть назву та розблокуйте доріжку.");
     return;

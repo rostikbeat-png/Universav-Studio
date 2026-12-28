@@ -58,6 +58,9 @@ The owner can change a decision. Then change this table first.
 - [x] **3.2** MIDI and project JSON code from `io.js`.
 - [x] **3.3** Music theory and composing from `music.js`.
 - [x] **3.4** WAV and measurement code from `audio.js`, `mastering.js`, `audio-tools.js`.
+- [x] **3.5** Clips and sections from `desk.js` and `editor.js` (`core/clip-regions.ts`), reference and voice analysis from `analysis.js` (`core/reference-analysis.ts`, `core/vocal-pitch.ts`).
+  Check: `tests/clip-regions.mjs`, `tests/voice-analysis.mjs`. The old and the new code gave the same result for 20,000 random songs and 60 signals.
+- [ ] **3.6** Time stretch and clip processing in `audio.js` (`stretch`), tempo and key parsing and rule plans in `producer.js`, `producer-actions.js`.
 
 ## Phase 4. UI to React (skill `migrate-ui-to-react`)
 
@@ -102,8 +105,19 @@ Small and independent pieces first.
   - [ ] Replace full redraws and retire the temporary bridge
     - [x] Typed selector subscriptions for in-place document snapshots and narrow non-audio islands
     - [x] Small React panels, including project-home filters/cards/history, use narrow bridge subscriptions
-    - [ ] Audit and approved phased replacement of full render() (owner selected: small non-audio panels and bridge first)
+    - [x] Audit of all callers of render(): `ai-context/render-audit.md`
+    - [ ] **ask** Approved phased replacement of full render() (owner selected: small non-audio panels and bridge first)
     - [ ] Bridge/render retirement deferred until Phase 5 because islands remain; owner selected islands through Phase 5
+- [ ] **4.13** Panels and dialogs that are still HTML strings. One line = one step.
+  - [x] Track options, new track, song structure
+  - [x] Fragment, loop range, project notes
+  - [ ] Session history, trash, sound details, text brief
+  - [ ] Sharing, VST3
+  - [ ] Limiter comparison, mastering, audio layers
+  - [ ] Keks handoff
+  - [ ] Local producer panel in `drawProducer()` and the panel head in `coproducer.js`
+  - [ ] Save conflict notice, sign-in frame, paid arrangement dialog
+  Check: the test runs on the page before and after the change with the same result, see `tests/dialogs-browser.mjs`.
 
 ## Phase 5. Clean-up
 
