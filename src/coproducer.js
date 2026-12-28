@@ -193,9 +193,9 @@ const coProducer = (() => {
     const available = local() || modelAvailable(model,original ? "blueprint" : "mix");
     const hint = original ? (local()?
       tr("Локальний генератор за правилами. Розпізнає жанр, BPM, тональність, довжину та прості описи енергії. Це не GPT."):
-      tr("Модель створює тільки структурований план; звук та ноти формує локальний DAW. Без назв творів, виконавців і посилань.")):
+      tr("Модель створює тільки структурований план; звук та ноти формує локальний DAW. Можна назвати стиль чи виконавця. Без посилань.")):
       (local()?tr("Команди без мережі · до 16 змін. Гучність 0–100, панорама −100…100, mute / unmute. Розділяйте крапкою з комою."):
-        tr("Весь проєкт · захищені доріжки пропускаються. Не вводьте імена, пошту, посилання, ноти чи тексти пісень."));
+        tr("Весь проєкт · захищені доріжки пропускаються. Не вводьте особисті дані та посилання."));
     const placeholder = original?
         local()?tr("Наприклад: атмосферний кінематографічний трек, тихий вступ; потужна середина; м’який фінал, 84 BPM, D minor, 64 такти"):tr("кінострунні 84 BPM D мінор 64 такти; вступ низька енергія атмосфера; середина висока енергія мелодія; фінал низька енергія акорди"):
         local()?tr("1 гучність 70; 2 панорама -20; 3 mute"):tr("Доріжку 1 на 70%, доріжку 3 трохи лівіше");
@@ -213,7 +213,9 @@ const coProducer = (() => {
       ].map(([id,label,options])=>({id,label,options,value:constraints[id]})) : [],
     };
   }
-  function promptParams(q) {
+  // The rules must understand every setting. A model reads the text itself, so for it a setting from the text
+  // matters only when it is certain, and the genre is never guessed from parts of other words.
+  function promptParams(q,remote=false) {
     const genreIndex = constraints.genre && patterns[originalGenres.indexOf(constraints.genre)]?.test(q) ? originalGenres.indexOf(constraints.genre) : patterns.findIndex((re,i)=>re.test(q)||(i===7&&/кінематограф/i.test(q)));
     const tempo = q.match(/(?:\b(\d{2,3})\s*(?:bpm|уд)|bpm\s*(\d{2,3}))/i);
     const length = q.match(/(\d{1,3})\s*(?:такт|bars|takte)/i);
@@ -224,6 +226,11 @@ const coProducer = (() => {
       key:key.mode ? keys[key.key]+" "+key.mode : "",
       bars:length ? String(+length[1]) : "",
     };
+    if (remote) {
+      explicit.genre="";
+      if (+explicit.tempo<60 || +explicit.tempo>180) explicit.tempo="";
+      if (!["16","24","32","48","64"].includes(explicit.bars)) explicit.bars="";
+    }
     for (const k of Object.keys(explicit)) {
       if (explicit[k] && constraints[k] && explicit[k]!==constraints[k])
         throw Error(t("Параметри в тексті та полях не збігаються.","The brief conflicts with the selected settings."));
@@ -249,11 +256,9 @@ const coProducer = (() => {
     return state;
   }
   function localBlueprint(input, cfg) {
-    // The local parser reads broad musical vocabulary only, not artist names,
-    // note sequences, or external material. It is not a language model.
-    if (/recreat|reconstruct|reproduc|remake|copy|imitat|replicat|sound like|style of|cover of|відтвор|повтори|скопію|іміту|у стилі|в стилі|воссозда|повторить|скопиру/i.test(input) ||
-        /\b(?:[a-g][#♯♭b]?\d?[\s,;-]+){2}[a-g][#♯♭b]?\d?\b/u.test(input))
-      throw Error(t("Опишіть нову композицію загальними музичними словами, без копіювання творів та послідовностей нот.","Describe a new piece using broad musical terms, without copying works or sequences of notes."));
+    // The rules read broad musical words only. They know no artists, so a style without a genre needs a model.
+    if (!cfg.genre && /(?:^|\s)(?:у|в) стил|(?:^|\s)як (?:у|в) |style of|sounds? like|type beat/i.test(input))
+      throw Error(t("Правила студії не знають виконавців. Назвіть жанр або оберіть у списку модель ШІ: вона зрозуміє.","The studio rules do not know artists. Name a genre or choose an AI model in the list: it will understand."));
     const genre = cfg.genre || "ambient", index = originalGenres.indexOf(genre);
     const key = (cfg.key || (index===6?"C major":"D minor")).split(" ");
     const focus = ["ambient","cinematic strings","lo-fi"].includes(genre)?"atmosphere":
@@ -367,7 +372,7 @@ const coProducer = (() => {
     const prefix=paid(id)?tr("Погоджуюся на платний запит до OpenAI API. Можливе списання навіть за помилки чи повернення кредиту студії. "):
       m?.external?t("Окремо погоджуюся на зовнішній запит безкоштовного рівня API "+name+" (1 кредит студії). Дані передаються зовнішньому сервісу; діють його ліміти. Платні моделі не підставляються. ","I separately consent to an external free-tier API request to "+name+" (1 Studio credit). Data goes to the external provider and its limits apply. No paid fallback. "):
       t("Окремо погоджуюся на локальний запит (1 кредит студії). ","I separately consent to a local model request (1 Studio credit). ");
-    const caution=task==="actions"||task==="parts"?t(" Не вводьте імена, приватні дані, посилання, нотний текст або назви творів."," Do not enter names, private data, links, notes or song titles."):"";
+    const caution=task==="actions"||task==="parts"?t(" Не вводьте особисті дані та посилання."," Do not enter private data or links."):"";
     return prefix+tr("Дозволяю передати")+" "+target+" "+data+caution;
   }
   function draw(head) {
@@ -390,7 +395,7 @@ const coProducer = (() => {
   }
   function skipText(reason) {
     return {
-      new_notes:t("Писати нові ноти: для цього є «Написати партію».","Writing new notes: use “Write a part”."),
+      new_notes:t("Писати нову музику: для цілого біта є «Створити трек», для однієї партії «Написати партію».","Writing new music: use “Create track” for a whole beat and “Write a part” for one part."),
       audio_edit:t("Обробка самого запису: для цього є «Обробити аудіокліп».","Processing the recording itself: use “Work with an audio clip”."),
       sound_search:t("Пошук конкретного звуку чи семплу: для цього є «Знайти звук».","Finding a particular sound or sample: use “Find a sound”."),
       lyrics:t("Тексти пісень.","Lyrics."),
@@ -448,7 +453,7 @@ const coProducer = (() => {
     pending = true;
     redraw();
     try {
-      const params=original?promptParams(prompt):null;
+      const params=original?promptParams(prompt,!local()):null;
       if (local()) {
         preview = {model,rev:revision,state,original,plan:original?localBlueprint(prompt,params.selected):localMix(prompt)};
         return;

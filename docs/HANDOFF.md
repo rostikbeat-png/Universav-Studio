@@ -108,7 +108,10 @@ Closed in step 6.1: overwriting between two tabs, server saves without a retry, 
 
 ### AI producer, not proven yet
 
-- No real model has written a part or a plan. It is unknown whether every service accepts the strict schemas with nested arrays (`minItems`, `maxItems`) and how good the music is. Try this first when there is a key.
+- Real requests to Groq (2026-12-28, both GPT-OSS models, about twenty) work for a new track, parts, mix and commands. Nobody has judged the music by ear. Gemini and OpenRouter have not been tried.
+- Groq does not hold a model to the schema: it checks the answer afterwards. `server/plan-repair.ts` and `repairActions()` fix small slips, then the strict check runs as before. Actions that cannot be done are dropped and named in the preview.
+- Any wish passes, also "in the style of" an artist (the owner's decision). `server/brief.ts` stops only links, addresses and file names. The instructions ask for the style and new notes, but nothing checks that a melody does not resemble a known one.
+- "Create track" makes a plan (genre, tempo, key, length, energy), and the built-in generator writes the notes. So two artists of one genre sound close. The model writes notes only in "Write a part".
 - The free Groq plan may allow about 8000 tokens a minute. The answer of a part reserves 4096, so a second part within a minute can be refused.
 - The model sees one phrase of at most 4 bars. In a longer range the phrase repeats, and later chords are not taken into account.
 - One key of the site serves all users: 30 Groq requests a day by default, 8 a day per account. The terms of the free plans for serving other people were not checked. AI stays off when `STUDIO_HTTPS_ORIGIN` is set.

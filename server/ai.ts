@@ -4,8 +4,9 @@ import { check, text } from './projects.ts';
 import { configuredProvider,openaiPolicy,verifiedOpenaiUser } from './provider.ts';
 import { freePolicy,verifiedFreeUser } from './free-providers.ts';
 import { safeBrief } from './brief.ts';
-import { actionSnapshot, validateActions } from './action-protocol.ts';
-import { partContext, validatePartRequest, validateParts } from './part-protocol.ts';
+import { actionSnapshot, repairActions, validateActions } from './action-protocol.ts';
+import { repairBlueprint, repairMix, repairParts } from './plan-repair.ts';
+import { partContext, partEffort, validatePartRequest, validateParts } from './part-protocol.ts';
 import type { PartRequest } from './part-protocol.ts';
 import { aiTasks, freeEngines, modelLevels, mixModels, qwenModels, mixSnapshot, validateMix, validateBlueprint } from '../src/mix-plan.mjs';
 
@@ -32,14 +33,14 @@ const uuid = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{8}
 const stale = 'Проєкт змінився. Підготуйте новий план.';
 const day = 86400000;
 
-// One entry per task that returns a plan for a project: the check of the answer and what the model gets.
+// One entry per task that returns a plan for a project: small repairs of the answer, its strict check and what the model gets.
 // The routes /api/<task> and /api/<task>/approve are listed in main.ts.
 type PlanTask = Exclude<Task,'mastering'>;
-const planTasks: Record<PlanTask,{validate:(plan:any,project:Project,part?:PartRequest)=>unknown; context:(project:Project,part?:PartRequest)=>Partial<FreeRequest>}> = {
-  mix:{validate:validateMix,context:project=>({metadata:mixSnapshot(project)})},
-  blueprint:{validate:validateBlueprint,context:()=>({original:true})},
-  actions:{validate:validateActions,context:project=>({actions:true,metadata:actionSnapshot(project)})},
-  parts:{validate:validateParts,context:(project,part)=>({task:'parts',metadata:partContext(project,part!)})},
+const planTasks: Record<PlanTask,{repair:(plan:unknown,project:Project,part?:PartRequest)=>unknown; validate:(plan:any,project:Project,part?:PartRequest)=>unknown; context:(project:Project,part?:PartRequest)=>Partial<FreeRequest>}> = {
+  mix:{repair:repairMix,validate:validateMix,context:project=>({metadata:mixSnapshot(project)})},
+  blueprint:{repair:repairBlueprint,validate:validateBlueprint,context:()=>({original:true})},
+  actions:{repair:repairActions,validate:validateActions,context:project=>({actions:true,metadata:actionSnapshot(project)})},
+  parts:{repair:(plan,project,part)=>repairParts(plan,project,part!),validate:validateParts,context:(project,part)=>({task:'parts',metadata:partContext(project,part!),effort:partEffort(part!)})},
 };
 
 // The only place that decides which models an account may use. Subscriptions will be read here.
@@ -224,8 +225,8 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
     }
     const task = path.split('/')[2] as PlanTask;
     check(Object.hasOwn(planTasks,task),404);
-    const original = task==='blueprint', actions = task==='actions';
-    const {validate,context} = planTasks[task], {consent,maxBytes} = aiTasks[task];
+    const original = task==='blueprint';
+    const {repair,validate,context} = planTasks[task], {consent,maxBytes} = aiTasks[task];
     check(!original || local || paid || free,403,'Цей сервіс не підтримує план аранжування');
     check(task==='mix' || paid || local || free,403,'GPT API для команд не підключено');
     let now = clock();
@@ -249,10 +250,8 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
     const choice=free?provider!.known!(body.model):null;
     check(typeof body.model==='string' && typeof body.prompt==='string' && Object.keys(body).length === (task==='parts'?7:6) && body.consent === (free&&choice?.external?consent.external:paid?consent.paid:consent.local) &&
       (free?!!choice:(paid ?? (!local?mixModels:task==='parts'?[qwenModels[1]]:qwenModels)).includes(body.model)) &&
-      uuid(body.request) && text(body.prompt,400) &&
-      !/[@:/\\]|\bwww\.|[\p{L}\d-]+\.[\p{L}]{2,}/iu.test(body.prompt),
+      uuid(body.request) && text(body.prompt,400) && safeBrief(body.prompt),
       400,'Потрібні модель, згода та короткий запит без посилань, адрес і файлів.');
-    check(safeBrief(actions ? body.prompt.replace(/\bcopy\b|скопіювати|скопіюй|копіювати|повторити|повтори/giu,'duplicate') : body.prompt,original),400,'Лише загальний опис без копіювання, назв та виконавців. Перевірте словник запиту.');
     permit(user,choice);
     const project = read();
     let part: PartRequest | undefined;
@@ -287,7 +286,8 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
         })]);
         if (typeof raw !== 'string' || Buffer.byteLength(raw)>maxBytes) throw Error();
         plan = JSON.parse(raw);
-      } catch {
+      } catch (e) {
+        check((e as {busy?:boolean}|undefined)?.busy!==true,429,'Сервіс ШІ просить зачекати: забагато запитів за хвилину. Спробуйте через хвилину. Кредит повернено.');
         check(false,controller.signal.aborted?504:502,controller.signal.aborted?
           'Час очікування минув. Кредит повернено.':'Сервіс не надав план. Кредит повернено.');
       }
@@ -295,7 +295,7 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
       check(current?.id === user.id,401);
       check(!access(current),403,'GPT недоступний для цього сеансу.');
       const x = read();
-      try { validate(plan,x,part); }
+      try { plan = repair(plan,x,part); validate(plan,x,part); }
       catch { check(false,502,'Неприпустимі зміни. Кредит повернено.'); }
       const token = randomUUID();
       check(transaction(()=>settle(user.id,body.request as string,now,true)),409,stale);

@@ -99,11 +99,24 @@ export function validateBlueprint(plan) {
   return plan;
 }
 
+// What a track plays, in a word. Without it a model takes "the bass" for any track.
+/** @param {{inst:string,kind:number,notes:readonly {s:number,n:number}[]}} t */
+export function trackRole(t) {
+  if (t.inst === "audio") return "recording";
+  if (t.inst === "drum") return t.kind === 5 ? "percussion" : "drums";
+  const named = {1:"bass",2:"chords",4:"atmosphere"}[t.kind];
+  if (named || !t.notes.length) return named || "lead";
+  // New tracks of every instrument have the kind of a melody.
+  const pitches = t.notes.map(n => n.n).sort((a,b) => a - b);
+  if (pitches[pitches.length >> 1] < 48) return "bass";
+  return t.notes.length >= 2 * new Set(t.notes.map(n => Math.round(n.s))).size ? "chords" : "lead";
+}
+
 export function mixSnapshot(x) {
   const tracks = [];
   x.tracks.forEach((t, i) => {
     if (!t.lock) tracks.push({
-      index: i + 1, kind: t.kind, gain: Math.round(t.vol * 100),
+      index: i + 1, role: trackRole(t), kind: t.kind, gain: Math.round(t.vol * 100),
       pan: Math.round(t.pan * 100), count: t.notes.length,
     });
   });

@@ -6,7 +6,7 @@ import {randomUUID} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {studio} from '../server/main.ts';
 import {configuredProvider} from '../server/provider.ts';
-import {actionSchema} from '../server/action-protocol.ts';
+import {actionModelSchema} from '../server/action-protocol.ts';
 import {validateBlueprint,qwenModels} from '../src/mix-plan.mjs';
 import {fixture,model,owner,plan,blueprint} from './ai-fixture.mjs';
 import {project} from './project.mjs';
@@ -68,9 +68,8 @@ try {
   await call('blueprint',data(),403,other);
   for (const bad of [model,'qwen3','qwen3:4b',large+' ',small.toUpperCase()])
     await call('mix',{...data(),model:bad},400);
-  for (const prompt of ['reconstruct a protected song','copy a hit','in the style of Artist','відтвори пісню','ambient named song'])
-    await call('blueprint',{...data(),prompt},400);
-  await call('mix',{...data(),prompt:'remake that song'},400);
+  for (const prompt of ['beat from https://evil.invalid','me@studio.invalid','C:\\music','like song.mp3'])
+    for (const task of ['blueprint','mix']) await call(task,{...data(),prompt},400);
   assert.equal(chats,0);
   assert.deepEqual((await call('mix',{...data(),model:small,prompt:'lower first channel'})).plan,plan);
   assert.equal(last.think,false);
@@ -100,7 +99,7 @@ try {
   const chat=configuredProvider(env);
   mode='';
   assert.deepEqual(JSON.parse(await chat({...data(),actions:true,metadata:{}})),actionPlan);
-  assert.deepEqual(last.format,JSON.parse(JSON.stringify(actionSchema)));
+  assert.deepEqual(last.format,JSON.parse(JSON.stringify(actionModelSchema)));
   for (mode of ['wrong','huge','redirect','length','tools'])
     await assert.rejects(chat({...data(),signal:AbortSignal.timeout(1500)}));
   available=[small];

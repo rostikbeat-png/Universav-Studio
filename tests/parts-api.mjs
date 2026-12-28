@@ -11,6 +11,7 @@ import {partInstructions} from '../server/part-protocol.ts';
 import {partContext,partSchema} from '../src/core/part-options.ts';
 import {externalFreeConsent,externalNotesConsent,paidConsent,paidNotesConsent,qwenModels} from '../src/mix-plan.mjs';
 import {owner,fixture,plan as mixPlan} from './ai-fixture.mjs';
+import {DatabaseSync} from 'node:sqlite';
 import {project} from './project.mjs';
 
 const groq='groq/openai/gpt-oss-20b',router='openrouter/free',gemini='gemini/gemini-3.5-flash-lite',gpt='gpt-6.3-astra';
@@ -40,6 +41,8 @@ async function send(url,o){
   const body=JSON.parse(o.body);sent.push({url,body,raw:o.body});
   if(mode==='timeout')return new Promise(()=>{});
   if(mode==='error')return Response.json({error:'PRIVATE ERROR'},{status:500});
+  if(mode==='slip')return Response.json({error:{message:'x',code:'json_validate_failed',failed_generation:text()}},{status:400});
+  if(mode==='busy')return Response.json({error:{message:'PRIVATE'}},{status:429});
   await during?.();
   if(url.includes('openai.com'))return Response.json({status:'completed',model:body.model,output:[{type:'message',role:'assistant',
     status:'completed',content:[{type:'output_text',text:text()}]}]});
@@ -66,12 +69,13 @@ const configs={
   local:{...access,STUDIO_AI_PROVIDER:'ollama'},
 };
 const providers={free:env=>freeEngine(env,send),paid:env=>openai(env,send),local:ollama};
-let app,origin,now=Date.now();
+let app,origin,credit,now=Date.now();
 async function start(kind){
   await stop();
   const env=configs[kind],file=resolve(dir,kind+'.sqlite');
   app=studio({file,env,daily:8,clock:()=>now,timeout:250,provider:providers[kind](env)});
   app.listen(0,'127.0.0.1');await once(app,'listening');origin='http://127.0.0.1:'+app.address().port;
+  credit=()=>{const db=new DatabaseSync(file);db.exec('UPDATE users SET spent=0');db.close();};
   const cookie=fixture(file),row=await call('projects',{project:song},200,cookie);
   return {file,cookie,row};
 }
@@ -104,7 +108,7 @@ try {
     {part:undefined},{part:null},{part:{...part,track:9}},{part:{...part,to:5}},{part:{...part,role:'drums'}},{part:{...part,mode:'replace'}},
     {part:{...part,url:'x'}},{part:{...part,track:4,role:'lead'}},{part:{...part,track:3,role:'chords'}},{part:{...part,track:7}},
     {metadata:{}},{model:'gpt-6.3-astra'},{model:qwenModels[0],consent:true},{model:qwenModels[1]},{request:'x'},
-    {prompt:''},{prompt:'x'.repeat(401)},{prompt:'copy a famous melody'},{prompt:'see https://evil.invalid'}])
+    {prompt:''},{prompt:'x'.repeat(401)},{prompt:'see https://evil.invalid'}])
     await call('parts',input(bad),400,cookie);
   assert.match((await call('parts',input({part:{...part,track:4,role:'lead'}}),400,cookie)).error,/розблоковану/);
   // Consent to notes is not consent to other tasks, and their requests have no part.
@@ -124,6 +128,7 @@ try {
     [4096,'studio_parts',true,undefined]);
   assert.deepEqual(body.response_format.json_schema.schema,JSON.parse(JSON.stringify(partSchema)));
   assert.equal(body.messages[0].content,partInstructions);
+  assert.equal(body.reasoning_effort,'medium');
   assert.deepEqual(JSON.parse(body.messages[1].content),{prompt:'спокійний бас під бочку',metadata:partContext(song,part)});
   assert.deepEqual(partContext(song,part).tracks.map(t=>t.index),[1,3,5,6]);
   assert.ok(!raw.includes('PRIVATE')&&!raw.includes('uprivate1')&&!raw.includes('@studio.invalid')&&!raw.includes(row.id)&&!raw.includes('[0,99,'));
@@ -162,19 +167,34 @@ try {
   // Bad answers and errors give the credit back.
   now+=61000;const balance=await left();
   const change=fn=>{const x=structuredClone(good);fn(x);return x;};
-  for(const bad of ['not json',mixPlan,{options:good.options.slice(1)},change(x=>x.options[1]={...x.options[0],feel:'calm'}),
-    change(x=>x.options[0].notes[0][1]=80),change(x=>x.options[0].notes[0][0]=32),change(x=>x.options[0].text='x'),
+  for(const bad of ['not json',mixPlan,{options:[]},{options:'x'},change(x=>x.options.forEach(o=>o.notes=[[32,33,1,90]])),
+    change(x=>x.options.forEach(o=>o.notes=[[0,33,1]])),change(x=>x.options[0].text='x'),change(x=>x.url='x'),
     JSON.stringify(good).padEnd(16385)]){
     answer=bad;now+=20000;
     await call('parts',input(),502,cookie);
     assert.equal(await left(),balance);
   }
+  // Small slips do not cost the answer: a high note moves by octaves, a note after the end goes, a copy goes.
+  now+=61000;
+  answer=change(x=>{x.options[0].notes[0][1]=81;x.options[0].notes.push([32,33,1,90]);x.options[1]={...x.options[0],feel:'calm'};});
+  const repaired=await call('parts',input(),200,cookie);
+  assert.deepEqual([repaired.plan.options.length,repaired.plan.options[0].notes[0][1],repaired.plan.options[0].notes.length],
+    [2,57,good.options[0].notes.length]);
+  await call('parts/approve',approve(repaired),200,cookie);
+  // Groq says that the model slipped in the schema, and sends what it wrote.
+  mode='slip';answer=change(x=>x.options[0].notes[0][3]=String(x.options[0].notes[0][3]));
+  assert.deepEqual((await call('parts',input(),200,cookie)).plan,good);
+  answer='{"options":[';now+=61000;const slips=await left();await call('parts',input(),502,cookie);
+  mode='busy';assert.match((await call('parts',input(),429,cookie)).error,/зачекати/);
+  assert.equal(await left(),slips);
+  mode='ok';credit();
+  const balance2=await left();
   answer=good;now+=61000;
   mode='error';await call('parts',input(),502,cookie);
   mode='timeout';await call('parts',input(),504,cookie);
-  mode='ok';assert.equal(await left(),balance);
+  mode='ok';assert.equal(await left(),balance2);
   const twice=input();await call('parts',twice,200,cookie);await call('parts',twice,409,cookie);
-  assert.equal(await left(),balance-1);
+  assert.equal(await left(),balance2-1);
 
   // The project changes while the model works, and after its answer.
   now+=61000;

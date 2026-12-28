@@ -397,10 +397,17 @@ async function hosted(dir) {
     await is("[cards()[0].textContent.includes('Нот: 1'),now()===old]", [true, true]);
   });
 
+  await check('a model that writes two good options still gives a choice', async () => {
+    await start();
+    await E("reply.parts=(b,json)=>json({token:'x',plan:{options:plan.options.slice(1)},model:b.model});$('partConsent').click();$('partSend').click()");
+    await wait('ready()&&calls.length===1&&cards().length===2');
+    await is('now()===old', true);
+  });
+
   await check('a refusal, a wrong answer and a changed plan change nothing', async () => {
     const bad = [
       ["reply.parts=(b,json)=>json({error:'Помилка <b>'},503)", 'Помилка <b>'],
-      ["reply.parts=(b,json)=>json({token:'x',plan:{options:plan.options.slice(1)},model:b.model})", 'Некоректні варіанти партії'],
+      ["reply.parts=(b,json)=>json({token:'x',plan:{options:[]},model:b.model})", 'Некоректні варіанти партії'],
       ["reply.parts=(b,json)=>json({token:'x',plan:{options:plan.options.map(o=>({...o,notes:[[0,100,1,90]]}))},model:b.model})", 'Некоректні варіанти партії'],
       ["reply.parts=(b,json)=>json({error:'Сервіс не надав план. Кредит повернено.'},502)", 'Сервіс не надав план. Кредит повернено.'],
       ["reply.parts=(b,json)=>json({token:'x',plan,model:'other'})", 'Неприпустимий план моделі.'],

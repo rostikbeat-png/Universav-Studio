@@ -49,11 +49,12 @@ refuse({ track: 'new', mode: 'replace' }, /наявну доріжку/);
 const full = song(); while (full.tracks.length < 80) full.tracks.push(lane('synth', 3));
 refuse({ track: 'new' }, /80/, full);
 
-// The plan of a model. Nothing is repaired.
+// The plan of a model. Nothing is repaired here. One or two good options are also a plan.
 assert.equal(validateParts(good, song(), request()), good);
+for (const n of [1, 2]) assert.doesNotThrow(() => validateParts({ options: good.options.slice(0, n) }, song(), request()));
 const hostile = (value, extra, x) => assert.throws(() => validateParts(value, x ?? song(), request(extra)), /варіанти|Варіанти/);
 const first = notes => ({ options: [{ feel: 'simple', notes }, ...good.options.slice(1)] });
-for (const bad of [null, [], '3', {}, { options: null }, { options: good.options.slice(1) }, { options: [...good.options, good.options[0]] },
+for (const bad of [null, [], '3', {}, { options: null }, { options: [] }, { options: [...good.options, good.options[0]] },
   { ...good, note: 'x' }, { options: [null, ...good.options.slice(1)] }, { options: [{ ...good.options[0], url: 'x' }, ...good.options.slice(1)] },
   { options: [{ feel: 'funky', notes: [[0, 69, 4, 100]] }, ...good.options.slice(1)] }]) hostile(bad);
 for (const notes of [[], {}, 'x', [null], [[0, 69, 4]], [[0, 69, 4, 100, 1]], [{ 0: 0, 1: 69, 2: 4, 3: 100, length: 4 }],

@@ -71,7 +71,7 @@ try {
   assert.equal(last.model,model);
   assert.deepEqual(Object.keys(last).sort(),['metadata','model','prompt','signal']);
   assert.deepEqual(last.metadata,{tempo:120,sections:1,tracks:x.tracks.flatMap((t,i)=>i===3?[]:
-    [{index:i+1,kind:i,gain:100,pan:0,count:i?0:1}])});
+    [{index:i+1,role:['lead','bass','chords','lead','atmosphere','lead','lead'][i],kind:i,gain:100,pan:0,count:i?0:1}])});
   assert.equal(await balance(),1);
   await call('mix',data(),429);
   now += 61000;

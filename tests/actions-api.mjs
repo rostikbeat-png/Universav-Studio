@@ -3,7 +3,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {randomUUID} from 'node:crypto';
 import {assistant} from '../server/ai.ts';
 import { openai } from '../server/provider.ts';
-import {validateActions,actionSnapshot,actionSchema} from '../server/action-protocol.ts';
+import {validateActions,actionSnapshot,actionSchema,actionModelSchema} from '../server/action-protocol.ts';
 import {paidConsent} from '../src/mix-plan.mjs';
 import {project} from './project.mjs';
 import {owner} from './ai-fixture.mjs';
@@ -36,9 +36,10 @@ assert.deepEqual(plan,valid);
 assert.equal(payload.text.format.name,'studio_actions');
 assert.equal(payload.text.format.strict,true);
 assert.deepEqual(JSON.parse(payload.input),{prompt:'lower first channel',metadata:actionSnapshot(x)});
-// Repeating a section of the own song is an edit, imitating a song is not.
+// Any words about music reach the model, a link does not.
 await call({prompt:'повтори приспів у кінці'});
-await assert.rejects(call({prompt:'відтвори відому пісню'}),{status:400});
+await call({prompt:'зроби звук як у Travis Scott: більше реверу'});
+await assert.rejects(call({prompt:'як тут https://evil.invalid'}),{status:400});
 db.prepare('UPDATE users SET spent=1').run();
 assert.deepEqual(payload.tools,[]);
 assert.equal(payload.store,false);
@@ -67,7 +68,7 @@ assert.throws(()=>validateActions(steps({op:'clip',action:'copy',track:1,bar:1,t
 const snapshot=actionSnapshot(locked);
 assert.equal(snapshot.lockedCount,1);
 assert.deepEqual(snapshot.tracks.map(t=>t.index),[2,3,4,5,6,7]);
-assert.deepEqual(Object.keys(snapshot.tracks[0]).sort(),['events','gain','index','instrument','kind','mute','pan','solo']);
+assert.deepEqual(Object.keys(snapshot.tracks[0]).sort(),['events','gain','index','instrument','kind','mute','pan','role','solo']);
 
 const master={op:'mix',track:'master',field:'gain',value:135};
 const grid={op:'quantize',track:1,from:1,to:4,grid:0.5};
@@ -135,12 +136,17 @@ assert.deepEqual(actionSnapshot(two).sections,[{kind:'intro',from:1,to:4},{kind:
 assert.ok(!JSON.stringify(actionSnapshot(two)).includes('Private'));
 
 // Strict structured outputs: every object lists all its fields, no free text, and the schema stays small.
-(function strict(s){
+for(const schema of [actionSchema,actionModelSchema])(function strict(s){
   if(s.type==='object'){assert.equal(s.additionalProperties,false);assert.deepEqual(s.required,Object.keys(s.properties));Object.values(s.properties).forEach(strict);}
   else if(s.anyOf)s.anyOf.forEach(strict);
   else if(s.type==='array')strict(s.items);
   else assert.ok(s.type!=='string'||s.enum?.length);
-})(actionSchema);
+})(schema);
+// Groq refuses a choice where two variants have the same "op", and a list of numbers with 0.5 and 1.
+const ops=actionModelSchema.properties.actions.items.anyOf.map(c=>c.properties.op.enum);
+assert.ok(ops.every(list=>list.length===1));assert.equal(new Set(ops.flat()).size,ops.length);
+assert.ok(!/"enum":\[[\d.]/.test(JSON.stringify(actionModelSchema)));
+assert.ok(JSON.stringify(actionModelSchema).length<9500);
 assert.ok(JSON.stringify(actionSchema).length<9500);
 assert.ok(JSON.stringify(steps(...Array(12).fill(section('copy',{section:512,to:512,variation:'humanize'})))).length<4096);
 

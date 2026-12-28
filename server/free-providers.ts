@@ -27,7 +27,10 @@ export type FreeEngineEntry = {
 export type FreeRequest = {
   model: string; prompt: string; metadata?: unknown; task?: Task;
   original?: boolean; actions?: boolean; mastering?: boolean; signal?: AbortSignal;
+  effort?: Effort;
 };
+// How long a reasoning model thinks, when the engine has this setting.
+type Effort = 'low' | 'medium';
 export type Protocol = {schemas: Partial<Record<Task,unknown>>; instructions: Partial<Record<Task,string>>};
 type Options = {
   send?: typeof fetch;
@@ -122,25 +125,42 @@ function chatText(data: Fields,maxBytes: number) {
     typeof msg.content!=='string'||!msg.content.trim()||Buffer.byteLength(msg.content)>maxBytes)throw Error();
   return msg.content;
 }
+async function readJson(response: Response,cap: number) {
+  const declared=response.headers.get('content-length');
+  if(declared!==null&&(!/^\d+$/.test(declared)||Number(declared)>cap)){
+    try{await response.body!.cancel();}catch{}throw Error();
+  }
+  let bytes=0;const chunks=[];
+  for await(const chunk of response.body!){
+    bytes+=chunk.length;if(bytes>cap)throw Error();
+    chunks.push(chunk);
+  }
+  return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks))) as unknown;
+}
+// Groq answers 400 when the model slipped in the schema, and sends what the model wrote. The plan often needs
+// only a small repair, see plan-repair.ts. It is as untrusted as any other answer and gets the same checks.
+class Slip extends Error {
+  readonly answer: string;
+  constructor(answer: string) { super(); this.answer=answer; }
+}
 async function jsonResponse(send: typeof fetch,url: string,key: string,body: object,signal: AbortSignal,cap: number,gemini=false) {
   const response=await send(url,{method:'POST',redirect:'error',credentials:'omit',cache:'no-store',signal,
     headers:{'Content-Type':'application/json',Accept:'application/json',
       ...(gemini?{'x-goog-api-key':key}:{Authorization:'Bearer '+key})},
     body:JSON.stringify(body)});
-  if(response.redirected||response.url&&response.url!==url||response.status!==200||
-      !/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type')||'')||!response.body){
-    try{await response.body?.cancel();}catch{}throw Error();
+  const readable=!response.redirected&&(!response.url||response.url===url)&&!!response.body&&
+    /^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type')||'');
+  if(readable&&response.status===400){
+    const {code,failed_generation:answer}=fields(fields(await readJson(response,cap)).error);
+    if(code==='json_validate_failed'&&typeof answer==='string'&&answer.trim())throw new Slip(answer);
+    throw Error();
   }
-  const declared=response.headers.get('content-length');
-  if(declared!==null&&(!/^\d+$/.test(declared)||Number(declared)>cap)){
-    try{await response.body.cancel();}catch{}throw Error();
+  if(!readable||response.status!==200){
+    try{await response.body?.cancel();}catch{}
+    // The service is well, only the limit of the minute is reached. The user can wait.
+    throw response.status===429?Object.assign(Error(),{busy:true}):Error();
   }
-  let bytes=0;const chunks=[];
-  for await(const chunk of response.body){
-    bytes+=chunk.length;if(bytes>cap)throw Error();
-    chunks.push(chunk);
-  }
-  return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks))) as unknown;
+  return readJson(response,cap);
 }
 const costZero=(d: unknown): d is Fields=>{
   if(!d || typeof d!=='object' || !('usage' in d))return false;
@@ -152,7 +172,7 @@ const safeFreeResult=(id: unknown)=>id==='openrouter/free'||typeof id==='string'
 
 type Call = {
   engine: FreeEngineEntry; key: string; model: string; native: string; task: Task;
-  system: string; input: string; schema: unknown; signal: AbortSignal;
+  system: string; input: string; schema: unknown; signal: AbortSignal; effort?: Effort;
 };
 
 export function freeProvider(env: NodeJS.ProcessEnv,{send=globalThis.fetch,local,protocol,catalogue=freeEngines}: Options={}) {
@@ -209,9 +229,15 @@ export function freeProvider(env: NodeJS.ProcessEnv,{send=globalThis.fetch,local
     // Do not send tool, browsing, code-execution, batch or other paid product parameters.
     async 'openai-compatible'(call){
       const {engine,key,native,task,signal}=call;
-      const data=fields(await jsonResponse(send,engine.url!,key,{
-        ...engine.body,...chatBody(call),[engine.tokenField??'max_completion_tokens']:aiTasks[task].maxTokens,
-      },signal,responseLimit(task)));
+      let data: Fields;
+      try{
+        data=fields(await jsonResponse(send,engine.url!,key,{
+          ...engine.body,...(engine.body?.reasoning_effort&&call.effort?{reasoning_effort:call.effort}:{}),...chatBody(call),[engine.tokenField??'max_completion_tokens']:aiTasks[task].maxTokens,
+        },signal,responseLimit(task)));
+      }catch(e){
+        if(e instanceof Slip&&Buffer.byteLength(e.answer)<=aiTasks[task].maxBytes)return e.answer;
+        throw e;
+      }
       if(data.model!==native)throw Error();
       return chatText(data,aiTasks[task].maxBytes);
     },
@@ -251,7 +277,7 @@ export function freeProvider(env: NodeJS.ProcessEnv,{send=globalThis.fetch,local
     const input=JSON.stringify(task==='blueprint'?{prompt}:{prompt,metadata});
     if(Buffer.byteLength(input)>aiTasks[task].inputBytes)throw Error();
     return adapters[engine.adapter]({engine,key:env[settingsOf(engine.id).key]!,model,
-      native:model.slice(engine.id.length+1),task,system,input,schema,signal});
+      native:model.slice(engine.id.length+1),task,system,input,schema,signal,effort:request.effort});
   }
   return Object.assign(run,{free:true,policy,catalogue,known,available,engines});
 }

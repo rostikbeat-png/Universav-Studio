@@ -1,6 +1,7 @@
 import { bars } from './project-time.ts';
 import { keys, scale } from './music-theory.ts';
 import { trackRegions } from './clip-regions.ts';
+import { trackRole } from '../mix-plan.mjs';
 
 type PartSong = import('./project.d.ts').Project;
 type PartTrack = import('./project.d.ts').Track;
@@ -102,25 +103,16 @@ function validatePartOption(option: unknown, project: PartSong, request: PartReq
   return option as PartOption;
 }
 
-// The plan comes from a model or from the network. Nothing in it is repaired.
+// The plan comes from a model or from the network. Nothing in it is repaired here.
+// Three options are asked for. A smaller model sometimes writes fewer, and one good option is better than none.
 export function validateParts(plan: unknown, project: PartSong, request: unknown): PartPlan {
   const checked = validatePartRequest(project, request);
-  partCheck(partFields(plan, 'options') && Array.isArray(plan.options) && plan.options.length === 3, 'Некоректні варіанти партії');
+  partCheck(partFields(plan, 'options') && Array.isArray(plan.options) && plan.options.length >= 1 && plan.options.length <= 3, 'Некоректні варіанти партії');
   const melodies = plan.options.map(option => validatePartOption(option, project, checked).notes
     .map(([start, pitch]) => start * 128 + pitch).sort((a, b) => a - b).join());
   // Another velocity or length alone is not another idea.
-  partCheck(new Set(melodies).size === 3, 'Варіанти партії однакові');
+  partCheck(new Set(melodies).size === melodies.length, 'Варіанти партії однакові');
   return plan as PartPlan;
-}
-
-function partRole(t: PartTrack): PartRole {
-  if (t.inst === 'drum') return t.kind === 5 ? 'percussion' : 'drums';
-  const named = ({ 1: 'bass', 2: 'chords', 4: 'atmosphere' } as const)[t.kind];
-  if (named || !t.notes.length) return named || 'lead';
-  // New tracks of every instrument have the kind of a melody.
-  const pitches = t.notes.map(n => n.n).sort((a, b) => a - b);
-  if (pitches[pitches.length >> 1] < 48) return 'bass';
-  return t.notes.length >= 2 * new Set(t.notes.map(n => Math.round(n.s))).size ? 'chords' : 'lead';
 }
 
 // What sounds in the phrase. Muted notes and audio are left out.
@@ -183,7 +175,7 @@ export function partContext(project: PartSong, request: PartRequest) {
   const order: PartRole[] = ['bass', 'drums', 'chords', 'lead', 'atmosphere', 'percussion'];
   const list = project.tracks.flatMap((t, i) => {
     if (t.lock || t.inst === 'audio' || i + 1 === track) return [];
-    const entry: Entry = { index: i + 1, kind: t.kind, role: partRole(t), ...(t.mute ? { muted: true } : {}), notes: [] };
+    const entry: Entry = { index: i + 1, kind: t.kind, role: trackRole(t) as PartRole, ...(t.mute ? { muted: true } : {}), notes: [] };
     const notes = partPhrase(t, first, steps);
     return [{ entry, notes, drum: t.inst === 'drum', rank: order.indexOf(entry.role) + (t.mute ? 10 : 0) + (notes.length ? 0 : 100) }];
   }).sort((a, b) => a.rank - b.rank || a.entry.index - b.entry.index);

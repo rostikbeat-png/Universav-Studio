@@ -1,9 +1,11 @@
 // Shared server-only structured action protocol. No notes, samples, titles, or raw audio
 // are included in model context. The browser remains the final transaction validator.
 import type { Project, Section, Track } from '../src/core/project.d.ts';
+import { clamp, numeric, record } from './plan-repair.ts';
+import { trackRole } from '../src/mix-plan.mjs';
 
 type ActionTrack = Readonly<Pick<Track, 'kind' | 'inst' | 'vol' | 'pan' | 'lock' | 'mute' | 'solo'>> & {
-  readonly notes: Readonly<Pick<Track['notes'], 'length'>>;
+  readonly notes: readonly Pick<Track['notes'][number], 's' | 'n'>[];
 };
 
 type ActionProject = Readonly<Pick<Project, 'bpm' | 'key' | 'mode'>> & {
@@ -77,6 +79,25 @@ export const actionSchema=obj({
 });
 export type ActionPlan = SchemaValue<typeof actionSchema>;
 
+// The same actions for the model. Groq takes a choice only when every variant has its own "op" and refuses a list of
+// numbers such as 0.5 and 1. So "mix" with the field "gain" is "mix_gain" there, and the grid is a note length.
+// repairActions() turns the answer back.
+const gridNames: Record<string,number>={"1/32":0.5,"1/16":1,"1/8":2,"1/4":4};
+const selectors=["action","field","effect"];
+const opOf=(c: typeof choices[number])=>c.properties.op.enum[0];
+export const actionModelSchema=obj({
+  actions:{type:"array",minItems:0,maxItems:12,items:{anyOf:choices.map(c=>{
+    const {op:_,...fields}=c.properties as Record<string,Schema>,op=opOf(c);
+    if("grid" in fields)fields.grid=en(...Object.keys(gridNames));
+    if(choices.filter(x=>opOf(x)===op).length===1)return operation(op,fields);
+    const key=selectors.find(k=>k in fields)!,values=(fields[key] as {enum:readonly string[]}).enum;
+    if(values.length>1)return operation(op+"_set",fields);
+    delete fields[key];
+    return operation(op+"_"+values[0],fields);
+  })}},
+  skipped:actionSchema.properties.skipped
+});
+
 function isRecord(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === "object" && !Array.isArray(v);
 }
@@ -98,7 +119,7 @@ export function actionSnapshot(x: ActionProject) {
   let at=1;
   return {tempo:x.bpm,key:x.key,mode:x.mode,bars:x.sections.reduce((sum,s)=>sum+s.bars,0),
     sections:x.sections.map(s=>{const out={kind:kindOf(s),from:at,to:at+s.bars-1};at+=s.bars;return out;}),
-    tracks:x.tracks.flatMap((t,i)=>t.lock?[]:[{index:i+1,kind:t.kind,instrument:t.inst,events:t.notes.length,
+    tracks:x.tracks.flatMap((t,i)=>t.lock?[]:[{index:i+1,role:trackRole(t),kind:t.kind,instrument:t.inst,events:t.notes.length,
       gain:Math.round(t.vol*100),pan:Math.round(t.pan*100),mute:!!t.mute,solo:!!t.solo}]),
     lockedCount:x.tracks.filter(t=>t.lock).length};
 }
@@ -136,4 +157,62 @@ export function validateActions(plan: unknown,x: ActionProject): ActionPlan {
     if(a.op==="section")editParts(parts,a,locked);
   }
   return plan;
+}
+
+// Amounts may be rounded into their range. A number of a track, a bar or a section never is: that would be another edit.
+const amounts=["value","semitones","seconds"];
+function fit(v: unknown,s: Schema,amount: boolean): unknown {
+  if("anyOf" in s)return s.anyOf.map(x=>fit(v,x,amount)).find(x=>x!==undefined);
+  if("enum" in s)return s.enum.find(x=>x===v||typeof x==="string"&&typeof v==="string"&&x.toLowerCase()===v.trim().toLowerCase());
+  if("minimum" in s){
+    const n=numeric(v);
+    if(n===undefined)return undefined;
+    const value=!amount?n:clamp(s.type==="integer"?Math.round(n):n,s.minimum,s.maximum);
+    return matches(value,s)?value:undefined;
+  }
+  return v==="true"?true:v==="false"?false:typeof v==="boolean"?v:undefined;
+}
+function readAction(raw: Record<string,unknown>) {
+  const [,name,choice]=/^(mix|fx|section)_(\w+)$/.exec(String(raw.op))??[,String(raw.op),"set"];
+  const value: Record<string,unknown>={...raw,op:name};
+  if(name==="quantize"&&typeof raw.grid==="string")value.grid=gridNames[raw.grid]??numeric(raw.grid);
+  for(const c of choices){
+    if(opOf(c)!==name)continue;
+    const fields=Object.entries(c.properties as Record<string,Schema>).map(([k,s])=>
+      [k,fit(choice!=="set"&&selectors.includes(k)?choice:value[k],s,amounts.includes(k))]);
+    if(fields.every(([,v])=>v!==undefined))return Object.fromEntries(fields) as ActionPlan["actions"][number];
+  }
+}
+// Keeps the actions that can be done. The others become reasons in "skipped", so the user sees that something is missing.
+export function repairActions(plan: unknown,x: ActionProject): unknown {
+  if(!record(plan)||!Array.isArray(plan.actions)||!Array.isArray(plan.skipped))return plan;
+  const kept: ActionPlan["actions"]=[],reasons=new Set(skipReasons.filter(r=>(plan.skipped as unknown[]).includes(r)));
+  let moved=false;
+  for(const raw of plan.actions){
+    if(kept.length===12){reasons.add("too_many");break;}
+    const action=record(raw)?readAction(raw):undefined;
+    // After a lost section action the model counts bars in a song that does not exist.
+    const usable=action&&!(moved&&["section","bar","from"].some(k=>k in action));
+    let problem="Invalid action";
+    if(usable){
+      const tries=[action];
+      if("from" in action){
+        const parts=x.sections.map(s=>s.bars),locked=x.tracks.some(t=>t.lock);
+        for(const a of kept)if(a.op==="section")editParts(parts,a,locked);
+        tries.push({...action,to:Math.min(action.to,parts.reduce((sum,n)=>sum+n,0))});
+      }
+      for(const a of tries){
+        try{validateActions({actions:[...kept,a],skipped:[]},x);kept.push(a);problem="";break;}
+        catch(e){problem=(e as Error).message;}
+      }
+    }
+    if(!problem)continue;
+    if(record(raw)&&String(raw.op).startsWith("section"))moved=true;
+    const track=record(raw)&&numeric(raw.track);
+    reasons.add(/locked/.test(problem)||track&&x.tracks[track-1]?.lock?"locked":"unsupported");
+  }
+  // Nothing of the answer is usable: the check refuses it and the credit returns.
+  if(plan.actions.length&&!kept.length)return plan;
+  if(!kept.length&&!reasons.size)reasons.add("unclear");
+  return {actions:kept,skipped:[...reasons].slice(0,6)};
 }

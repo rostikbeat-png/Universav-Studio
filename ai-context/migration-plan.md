@@ -27,9 +27,9 @@ Rules for every step: a plan or options first, nothing changes before the owner 
 
 - [x] **A.1 One list of AI services.** Engines and models are written down in several places (`server/free-providers.ts`, `server/ai.ts`, `src/coproducer.js`), and the table `free_daily_dispatch` refuses a new engine. One shared list, a new table without the fixed names, the limits of the day stay counted.
   Check: a test adds an engine with one entry and it appears in the interface, with its own key, limit and consent.
-- [ ] **A.2 Connect Groq (owner).** A guide for the key, `.env`, the free plan and Google sign-in in Docker. The owner enters the key, nobody else reads it. Overlaps with 1.3. The guide is ready: `docs/GROQ-SETUP.md`.
+- [x] **A.2 Connect Groq (owner).** Done on 2026-12-28, the studio answers in Docker. A guide for the key, `.env`, the free plan and Google sign-in in Docker. The owner enters the key, nobody else reads it. Overlaps with 1.3. The guide is ready: `docs/GROQ-SETUP.md`.
   Check: the owner sees Groq as available.
-- [ ] **A.3 Real requests.** About ten Ukrainian requests: new track, notes, mix, edits. The account limit is 8 a day.
+- [ ] **A.3 Real requests.** About twenty were sent on 2026-12-28 from inside the container, for all four tasks and both GPT-OSS models. They showed and fixed: Groq refused the schema of commands, a small slip cost the whole answer, the model did not know which track is the bass, words like "in the style of" were refused. Open: the owner tries them in the page and judges the music by ear.
   Check: a table of what was asked, planned and accepted.
 - [x] **A.4 AI reads and writes notes.** It gets the notes of the chosen bars and proposes three options of a part (drums, bass, chords, melody, atmosphere, percussion). Listen to each with the rest of the song, choose one, one undo. It can also rewrite notes that are there. Separate consent, because notes go to the provider. Without AI the built-in generator makes the three options. Done with fake answers, the real model waits for A.3.
 - [x] **A.5 Song step by step.** Plan of sections, then parts in order: drums, bass, chords, melody. The next part is written for the one that was chosen.

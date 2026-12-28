@@ -30,7 +30,7 @@ export default defineConfig(async () => {
   const licenses = ['Lucide', 'Manrope', 'fflate'].map(name => read(name + '-LICENSE.txt')).join('');
   const legacy = read('src/mix-plan.mjs').replace(/^export /gm, '') +
     // All modules share one scope, so an import between two core modules is only for tsc and Node.
-    typed.map(name => stripTypeScriptTypes(read(`src/${name}.ts`).replace(/^import \{[^}]*\} from '\.\/[\w-]+\.ts';\n/gm, ''))
+    typed.map(name => stripTypeScriptTypes(read(`src/${name}.ts`).replace(/^import \{[^}]*\} from '(?:\.\/[\w-]+\.ts|\.\.\/mix-plan\.mjs)';\n/gm, ''))
       .trimStart().replace(/^export /gm, '')).join('\n') +
     modules.map(name => read(`src/${name}.js`)).join('\n');
 

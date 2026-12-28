@@ -38,7 +38,7 @@ export function ProducerForm() {
       {tr("Інструменти аранжування за правилами")}
     </button>}
     {!local && <>
-      {original ? <small>{tr("Лише загальні слова, без назв творів та імен. 60–180 BPM, 16/24/32/48/64 такти. Жанри:")} {view.genres}.</small> :
+      {original ? <small>{tr("Пишіть своїми словами: жанр, настрій, стиль виконавця. 60–180 BPM, 16/24/32/48/64 такти. Жанри студії:")} {view.genres}.</small> :
         <details><summary>{tr("Дані для моделі")}</summary><pre>{view.snapshot}</pre></details>}
       <label className="mixConsent"><input id="mixConsent" name="consent" ref={consent} type="checkbox" required disabled={pending} />{view.consent}</label>
     </>}
