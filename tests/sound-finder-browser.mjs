@@ -103,10 +103,12 @@ await withStudio(async () => {
     const whole = await E('JSON.stringify(p.tracks)'), steps = await E('editHistory.past.length'), id = await E('card().dataset.sound');
     // Two fast clicks are one sound.
     await E('add().click();add().click()');
-    await wait(`editHistory.past.length===${steps + 1} && /Додано/.test($('find-note')?.textContent)`);
+    await wait(`editHistory.past.length===${steps + 1} && $('producerOutcome')`);
+    assert.match(await E("$('producerOutcome').textContent"), /^Зроблено9 · Скрипка— → Нова доріжка.*Аудіокліпи: 1$/);
     await is('[p.tracks.length,current().inst,current().notes.map(n=>[n.src,n.s])]', [9, 'audio', [[id, 32]]]);
     await E('recall()');
     assert.equal(await E('JSON.stringify(p.tracks)'), whole);
+    await is("!!$('producerOutcome')", false, 'no report about an undone change');
     await E('focusTrack(2,2)');
     await is("[current().inst,buttons().length]", ['sample', 3]);
     await E('buttons()[1].click()');
@@ -170,7 +172,8 @@ await withStudio(async () => {
     await E("[...$('clip-plan').querySelectorAll('button')][1].click()");
     assert.deepEqual([await E('playing'), await E('JSON.stringify(p.tracks)')], [false, before]);
     await E("$('clip-apply').click()");
-    await wait(`editHistory.past.length===${steps + 1} && /Нова доріжка/.test($('clip-note')?.textContent)`);
+    await wait(`editHistory.past.length===${steps + 1} && $('producerOutcome')`);
+    assert.match(await E("$('producerOutcome').textContent"), /^Зроблено9 · Скрипка · Записи— → Нова доріжка.*Ноти: 4$/);
     await is('[p.tracks.length,p.tracks[8].inst,bank[p.tracks[8].sample].cat,p.tracks[8].notes.map(n=>n.n)]', [9, 'sample', 'Скрипка', [69, 72, 76, 69]]);
     assert.ok(await E('p.tracks[8].notes.every((n,i)=>Math.abs(n.s-(64+i*4))<.3)'), 'the notes keep their time');
     assert.equal(await E('JSON.stringify(p.tracks.slice(0,8))'), before, 'the recording is untouched');
@@ -179,7 +182,8 @@ await withStudio(async () => {
     await E("clip(4);$('clip-prepare').click()");
     await wait("$('clip-plan')");
     await E("commit('Test',()=>p.name='Changed');$('clip-apply').click()");
-    await wait("$('clip-note')?.textContent && !$('clip-plan')");
+    await wait("$('producerOutcome') && !$('clip-plan')");
+    assert.match(await E("$('producerOutcome').textContent"), /^Не зроблено.*змінився/);
     await is('p.tracks.length', 8, 'an old plan is refused');
     await E('recall()');
   });

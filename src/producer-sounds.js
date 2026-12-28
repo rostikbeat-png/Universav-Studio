@@ -33,6 +33,7 @@ const producerSounds = (() => {
     request = draft = text.trim().slice(0, 120);
     result = null;
     note = null;
+    coProducer.setOutcome(null);
     if (!request) { searching = 0; note = ['Опишіть звук словами.', 'Describe the sound in words.']; return refresh(); }
     refresh();
     const asked = soundFinder.read(request), found = soundFinder.find(asked, Object.values(bank));
@@ -78,15 +79,16 @@ const producerSounds = (() => {
   }
   async function add(id, keysMode) {
     if (adding || !bank[id] || !guard()) return;
-    const before = rev, name = soundName(bank[id]);
+    const before = copy(p), revision = rev;
     adding = true;
+    note = null;
     drawer = false;
     stopSound();
     try {
       if (keysMode) assign(id);
       else await place(id);
-      if (rev === before + 1) note = [`Додано «${name}» · Ctrl+Z для скасування`, `Added “${name}” · Ctrl+Z to undo`];
-    } catch (e) { note = problem(e); }
+      if (rev === revision + 1) coProducer.setOutcome(before);
+    } catch (e) { coProducer.setOutcome(null, [tr(e.message)]); }
     finally { adding = false; refresh(); }
   }
   function finderView() {
@@ -155,6 +157,7 @@ const producerSounds = (() => {
     forget();
     working = true;
     clipNote = null;
+    coProducer.setOutcome(null);
     refresh();
     try { plan = await audioTools.preview({ operation:'pitch-to-midi' }); }
     catch (e) { clipNote = problem(e); }
@@ -172,14 +175,14 @@ const producerSounds = (() => {
   }
   async function useInstrumentPlan() {
     if (!plan || working) return;
-    const { id, notes:found } = plan, key = instrument;
+    const { id } = plan, key = instrument, before = copy(p);
     working = true;
     stop();
     refresh();
     try {
       await audioTools.apply(id, layer => dress(layer, key));
-      clipNote = [`Нова доріжка, нот: ${found.length}. Запис не змінено · Ctrl+Z для скасування`, `New track, notes: ${found.length}. The recording is unchanged · Ctrl+Z to undo`];
-    } catch (e) { clipNote = problem(e); }
+      coProducer.setOutcome(before);
+    } catch (e) { coProducer.setOutcome(null, [tr(e.message)]); }
     finally { plan = null; working = false; refresh(); }
   }
   function rejectInstrument() {

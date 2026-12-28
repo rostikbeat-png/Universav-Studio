@@ -381,6 +381,7 @@ const coProducer = (() => {
     $("aside").innerHTML = head + '<studio-producer-plan style="display:contents"></studio-producer-plan></div>';
   }
   function setOutcome(before,notDone=[]) {
+    if(!before&&!notDone.length){outcome=null;return;}
     outcome={done:before?producerActions.changesSince(before):[],notDone,project:documentStore.project,revision:documentStore.revision};
   }
   function outcomeView() {
@@ -391,7 +392,7 @@ const coProducer = (() => {
     return {
       new_notes:t("Писати нові ноти: для цього є «Створити оригінальну партію».","Writing new notes: use “Create an original part”."),
       audio_edit:t("Обробка самого запису.","Processing the recording itself."),
-      sound_search:t("Пошук конкретного звуку чи семплу: відкрийте бібліотеку.","Finding a particular sound or sample: open the library."),
+      sound_search:t("Пошук конкретного звуку чи семплу: для цього є «Знайти звук».","Finding a particular sound or sample: use “Find a sound”."),
       lyrics:t("Тексти пісень.","Lyrics."),
       time_signature:t("Інший розмір такту: студія працює лише у 4/4.","Another time signature: the studio works in 4/4 only."),
       locked:t("Зміни, для яких потрібна замкнена доріжка.","Changes that need a locked track."),
@@ -874,6 +875,6 @@ const coProducer = (() => {
     setOutcome, outcomeView, clearOutcome:()=>{outcome=null;}, modelName:id=>modelNote(id,info())?.name||id,
     toolsView, editTool, studioRequest, studioApply, rejectTool,
     producerForm, editBrief, request,
-    planView, listen, approvePlan, rejectPlan, openCreated,
+    planView, listen, approvePlan, rejectPlan, openCreated, setOutcome,
   };
 })();
