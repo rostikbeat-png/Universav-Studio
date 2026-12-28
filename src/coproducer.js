@@ -532,11 +532,12 @@ const coProducer = (() => {
     producerParts.show(model);
   }
   function stamp() {const project=documentStore.project;return {project,id:project.id,revision:documentStore.revision,state:JSON.stringify(project),track:editorSelection.track,bar,clip:editorSelection.clip,user:hosted?localDesk.profile()?.id:null};}
-  function sameStamp(s) {
+  function sameProject(s) {
     const project=documentStore.project;
     return s && s.project===project && s.id===project.id && s.revision===documentStore.revision && s.state===JSON.stringify(project) &&
-      s.track===editorSelection.track && s.bar===bar && s.clip===editorSelection.clip && s.user===(hosted?localDesk.profile()?.id:null);
+      s.user===(hosted?localDesk.profile()?.id:null);
   }
+  const sameStamp=s=>sameProject(s)&&s.track===editorSelection.track&&s.bar===bar&&s.clip===editorSelection.clip;
   function validStudio(y) {
     if(!y||!sameStamp(y.stamp))return false;
     if(y.remote) {
@@ -869,7 +870,7 @@ const coProducer = (() => {
   return {
     mixer, local, selector, draw, engineSummary, engineView, engineMessage:freeStatusText,
     select, selectModel, setTask, showStudio, chooseStudio, chooseStudioEngine,
-    showParts, stamp, sameStamp, modelAvailable, rememberModel, consentText, consentFor, focusLabels,
+    showParts, stamp, sameProject, modelAvailable, rememberModel, consentText, consentFor, focusLabels,
     setOutcome, outcomeView, clearOutcome:()=>{outcome=null;}, modelName:id=>modelNote(id,info())?.name||id,
     toolsView, editTool, studioRequest, studioApply, rejectTool,
     producerForm, editBrief, request,

@@ -168,12 +168,23 @@ async function offline() {
     await E("set('part-to','8')");
     await is("[cards().length,$('partStatus').textContent,$('part-to').value]", [0, 'Запит змінено. Підготуйте нові варіанти.', '8']);
     const stale = "[cards().length,/вже не діють/.test($('partStatus').textContent),$('partStatus').getAttribute('role')]";
-    for (const change of ["commit('Темп',()=>{p.bpm=91})", "commit('Гучність',()=>{p.tracks[3].vol=.5},true)", 'focusTrack(2,4)', 'goBar(6)']) {
+    for (const change of ["commit('Темп',()=>{p.bpm=91})", "commit('Гучність',()=>{p.tracks[3].vol=.5},true)"]) {
       await open();
       await ask();
       await E(change);
       await is(stale, [0, true, 'alert'], change);
       await is('p.tracks[0].notes.length', 0);
+    }
+    // Options from a model cost a credit, so a click on another track or bar keeps them and their request.
+    for (const move of ['focusTrack(2,4)', 'goBar(6)']) {
+      await open();
+      await ask();
+      await E('window.asked=JSON.stringify(fields())');
+      await E(move);
+      await is("[cards().length,JSON.stringify(fields())===asked,$('partStatus').textContent]", [3, true, ''], move);
+      await E("cards()[0].querySelector('.primary').click()");
+      await wait('ready()&&steps()===1');
+      await is("p.tracks[0].notes.length>0&&p.tracks[0].notes.every(n=>n.s>=64&&n.s<192)", true, move);
     }
     // A change without a revision is noticed when the option is chosen or played.
     for (const action of ["cards()[0].querySelector('.primary').click()", "cards()[0].querySelector('button').click()"]) {
@@ -393,7 +404,7 @@ async function hosted(dir) {
       ["reply.parts=(b,json)=>json({token:'x',plan:{options:plan.options.map(o=>({...o,notes:[[0,100,1,90]]}))},model:b.model})", 'Некоректні варіанти партії'],
       ["reply.parts=(b,json)=>json({error:'Сервіс не надав план. Кредит повернено.'},502)", 'Сервіс не надав план. Кредит повернено.'],
       ["reply.parts=(b,json)=>json({token:'x',plan,model:'other'})", 'Неприпустимий план моделі.'],
-      ["reply.parts=(b,json)=>{commit('Темп',()=>{p.bpm=77});window.old=now();return json({token:'x',plan,model:b.model})}", 'Проєкт або вибір змінився. Ці варіанти вже не діють, підготуйте нові.'],
+      ["reply.parts=(b,json)=>{commit('Темп',()=>{p.bpm=77});window.old=now();return json({token:'x',plan,model:b.model})}", 'Проєкт змінився. Ці варіанти вже не діють, підготуйте нові.'],
     ];
     for (const [setup, message] of bad) {
       await start();

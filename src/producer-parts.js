@@ -14,7 +14,7 @@ const producerParts = (() => {
   const feelLabel=feel=>({simple:t("Простий","Simple"),groovy:t("Грувовий","Groovy"),busy:t("Насичений","Busy"),
     calm:t("Спокійний","Calm"),tense:t("Напружений","Tense"),bright:t("Світлий","Bright")})[feel];
   const span=r=>r.from===r.to?tr("Такт ")+r.from:tr("Такти ")+r.from+"–"+r.to;
-  const stale=()=>t("Проєкт або вибір змінився. Ці варіанти вже не діють, підготуйте нові.","The project or selection changed. These options no longer apply, prepare new ones.");
+  const stale=()=>t("Проєкт змінився. Ці варіанти вже не діють, підготуйте нові.","The project changed. These options no longer apply, prepare new ones.");
   const rules=()=>engine==="rules";
   const refresh=()=>document.querySelector("studio-producer-parts")?.refresh();
   const redraw=()=>{if($("aside"))drawProducer();};
@@ -42,12 +42,13 @@ const producerParts = (() => {
     written.some(w=>w.role===role&&p.tracks[w.track]&&w.from<=r.to&&w.to>=r.from&&notesIn(p.tracks[w.track],r));
   // The request exactly as the form shows it. Bars without notes get a new part, notes are rewritten.
   function shape() {
-    const auto=place(), {role}=draft, drums=role==="drums"||role==="percussion";
+    const auto=options?options.request:place(), {role}=draft, drums=role==="drums"||role==="percussion";
     const r={role,from:draft.from===""?auto.from:Number(draft.from),to:draft.to===""?auto.to:Number(draft.to)};
     const make=track=>({track,role,from:r.from,to:r.to,mode:track!=="new"&&notesIn(p.tracks[track-1],r)?"replace":"add"});
     const allowed=request=>{try{return !!validatePartRequest(p,request);}catch{return false;}};
     const list=p.tracks.flatMap((lane,i)=>!lane.lock&&lane.inst!=="audio"&&(lane.inst==="drum")===drums&&allowed(make(i+1))?[i+1]:[]);
-    let track=draft.track==="new"?"new":Number(draft.track);
+    const named=draft.track===""&&options?options.request.track:draft.track;
+    let track=named==="new"?"new":Number(named);
     if(track!=="new"&&!list.includes(track)) {
       const own=list.filter(n=>p.tracks[n-1].kind===partRoles.indexOf(role)), selected=editorSelection.track+1;
       track=own.includes(selected)?selected:own.find(n=>!notesIn(p.tracks[n-1],r))??"new";
@@ -57,7 +58,8 @@ const producerParts = (() => {
   }
 
   function valid(y) {
-    if(!y||!coProducer.sameStamp(y.stamp))return false;
+    // The request names its own bars and track, so a click elsewhere must not lose options that cost a credit.
+    if(!y||!coProducer.sameProject(y.stamp))return false;
     const row=y.remote&&hosted&&localDesk.active();
     return !y.remote||row?.id===y.remote.id&&row.version===y.remote.version;
   }
@@ -160,7 +162,7 @@ const producerParts = (() => {
       const y={stamp,request:r,replaced,remote:null,newTrack:r.track==="new"?freshTrack(r.role):undefined};
       if(remote) {
         await localDesk.flush();
-        if(!coProducer.sameStamp(stamp))throw Error(stale());
+        if(!coProducer.sameProject(stamp))throw Error(stale());
         const row=localDesk.active();
         if(!row)throw Error(tr("Спочатку збережіть проєкт"));
         const {id,version}=row;
