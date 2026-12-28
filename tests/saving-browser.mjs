@@ -376,6 +376,50 @@ async function editsDuringOpen() {
   }
 }
 
+// The first undo needs one upload. A second undo before the first reply
+// introduces another part that has also disappeared from the server.
+async function successiveUndos() {
+  const t = await tab(origin, signedIn);
+  try {
+    await t.E(`(async()=>{
+      await localDesk.newProject();
+      for (let i=0; i<2; ++i) {
+        const w=new AudioBuffer({length:4410,numberOfChannels:1,sampleRate:44100});
+        w.getChannelData(0)[i]=.75;
+        const asset=await addAsset('undo-'+i+'.wav',new Uint8Array(audioWav(w,16)));
+        commit('add',()=>p.tracks[6].notes.push({s:i*4,n:60,d:4,v:1,src:asset.id}),true);
+      }
+      await localDesk.flush();
+      for (let i=0; i<2; ++i) {
+        commit('remove',()=>p.tracks[6].notes.pop(),true);
+        await localDesk.flush();
+      }
+      const original=fetch;
+      window.missingCount=0;
+      window.resends=0;
+      window.fetch=async (u,o)=>{
+        if(o?.body instanceof Uint8Array) resends++;
+        const response=await original(u,o);
+        if(response.status===410 && ++missingCount===1){
+          // A second undo supersedes the first snapshot before its 410 arrives.
+          recall();
+          await new Promise(done=>setTimeout(done,800));
+        }
+        return response;
+      };
+      recall();
+      await localDesk.flush().catch(()=>{});
+    })()`);
+    assert.equal(await t.E('missingCount'), 2);
+    await t.wait(saved, 12000);
+    assert.deepEqual(await t.E('[missingCount,resends]'), [2,2]);
+    const project = (await stored(t,await t.E('localDesk.active().id'))).project;
+    assert.equal(project.assets.length, 2);
+    assert.deepEqual(project.tracks[6].notes.map(n=>n.src).sort(),project.assets.map(a=>a.id).sort());
+    console.log('PASS two undos during upload: both missing sounds are saved without another edit');
+  } finally { await t.close(); }
+}
+
 // Audio is stored beside the project in parts, see server/audio.ts.
 async function audioBesideProject() {
   const a = await tab(origin, signedIn);
@@ -478,6 +522,7 @@ try {
   await permanentError(a);
   await audioBesideProject();
   await editsDuringOpen();
+  await successiveUndos();
   assert.deepEqual(errors, []);
 } finally {
   const closed = once(chrome, 'exit');

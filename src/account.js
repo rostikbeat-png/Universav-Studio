@@ -211,10 +211,12 @@ const localDesk = (() => {
         try { row = await api(old ? "projects/"+old.id : "projects", old?"PUT":"POST", body); }
         catch (e) {
           // The server does not keep some of this audio any more (undo, a copy of a shared project).
-          // Send these sounds again, once.
-          if (e.status === 410 && e.missing && !resent.has(key)) {
-            resent.add(key);
+          // Invalidate every missing part. A newer undo can add more missing
+          // parts during this save. Retry once immediately, then use backoff.
+          if (e.status === 410 && Array.isArray(e.missing) && e.missing.length) {
             for (const a of project.assets) if (a?.parts.some(part => e.missing.includes(part))) storedAudio.delete(bank[a.id]);
+            if (resent.has(key)) throw e;
+            resent.add(key);
             if (!pending.has(key)) pending.set(key,x);
             continue;
           }
@@ -241,8 +243,9 @@ const localDesk = (() => {
       } catch (e) {
         resent.delete(key);
         if (!pending.has(key)) pending.set(key,x);
-        const temporary = e.unanswered || e.status === 408 || e.status === 429 || e.status >= 500;
-        if (temporary && body) {
+        const missingAudio = e.status === 410 && Array.isArray(e.missing) && e.missing.length > 0;
+        const temporary = missingAudio || e.unanswered || e.status === 408 || e.status === 429 || e.status >= 500;
+        if (temporary && !missingAudio && body) {
           const sent = unanswered.get(key) ?? new Set();
           unanswered.set(key,sent.add(old ? contentHash(serverForm(JSON.parse(body).project,old.id)) : ""));
         }
@@ -251,6 +254,7 @@ const localDesk = (() => {
         if (!temporary) throw e;
         clearTimeout(retryTimer);
         retryTimer = setTimeout(retry, retryDelays[Math.min(retries++,retryDelays.length-1)]);
+        if (missingAudio) throw e;
         throw Object.assign(Error(tr("Немає зв’язку із сервером. Не закривайте вкладку: збереження повториться автоматично.")),{status:e.status,cause:e});
       }
     }
