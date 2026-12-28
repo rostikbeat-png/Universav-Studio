@@ -28,61 +28,17 @@ function updateUndo() {
   if ($("redo")) $("redo").disabled = !future.length;
 }
 function rename() {
-  modal(
-    tr("Назва проєкту"),
-    '<input id="pname" maxlength="140" value="' +
-      esc(p.name) +
-      '" onkeydown="if(event.key===\'Enter\')acceptName()">' +
-      btn(tr("Зберегти"), "acceptName()", "primary"),
-  );
+  modal(tr("Назва проєкту"), '<studio-rename style="display:contents"></studio-rename>');
   $("pname").select();
-}
-function acceptName() {
-  let title = $("pname").value.trim();
-  if (!title) return;
-  $("modal").close();
-  commit(tr("Назва проєкту"), () => (p.name = title));
 }
 function helpPanel() {
   modal(tr("Робота у студії"), "<studio-help-dialog></studio-help-dialog>");
 }
 function masthead() {
-  const tabs = {
-    studio: ["studio", tr("Студія")],
-    library: ["lib", tr("Звуки")],
-    reference: ["activity", tr("Аналіз")],
-    projects: ["folder", tr("Головна")],
-  };
-  return `<header>
- <div class="brand"><svg width="37" height="37" viewBox="0 0 40 40" fill="none" stroke="#78e6d3" stroke-linecap="round" stroke-width="4"><path d="M5 10v12a15 15 0 0 0 30 0V10M13 16v6a7 7 0 0 0 14 0V9M20 4v16"/></svg><strong>Universal <span>Studio</span> <small>${hosted?"LOCAL":"OFFLINE"}</small></strong></div>
- <nav>${Object.entries(tabs)
-   .map(([k, [i, txt]]) =>
-     tool(
-       i,
-       "navTo('" + k + "')",
-       txt,
-       tab === k ? "active" : "",
-       'data-nav="' + k + '"',
-     ),
-   )
-   .join("")}</nav>
- <div class="flex headActions">${languageButton()}${ib("circle-question-mark", tr("Довідка"), "helpPanel()", "ghost helpBtn")}${tool("upload", "$('files').click()", tr("Імпорт"), "ghost importBtn", `aria-label="${tr("Імпорт")}"`)}${ib("layers",txt("Імпорт стемів","Import stems"),"openStems()","ghost importBtn")}${tool("export", "exportsPanel()", tr("Експорт"), "primary", `aria-label="${tr("Експорт")}"`)}${ib("spark", tr("Продюсер"), "producerToggle()", "miniProducer ghost on")}</div>
- </header>`;
+  return '<header><studio-header style="display:contents"></studio-header></header>';
 }
 function transport() {
-  const isRec = rec?.state === "recording";
-  return `<div class="transport">
- <div class="identity"><div class="grow"><button class="projectTitle" onclick="rename()" title="${tr("Змінити назву")}">${esc(p.name)}${icon("pen", 13)}</button><div class="saveStatus"><span class="dot"></span><span id="save">${esc(tr(saveState))}</span></div></div>
- <div class="flex undo">${ib("undo", tr("Скасувати"), "recall()", "ghost", 'id="undo"')}${ib("redo", tr("Повторити"), "recall(0,true)", "ghost", 'id="redo"')}</div></div>
- <div class="transportCore">
- <div class="buttons">${ib("back", tr("На початок"), "goBar(0)")}${ib("play", tr("Грати / пауза · Пробіл"), "togglePlay()", "play", 'id="play"')}${ib("stop", tr("Стоп"), "if(rec?.state==='recording')record();stop()")}${ib("rec", tr("Записати дубль / завершити"), "record().catch(fail)", "record ghost " + (isRec ? "on" : ""))}${ib("loop", tr("Цикл · L"), "toggleLoop()", "ghost", 'id="loop"')}${ib("metro", tr("Метроном · M"), "metro=!metro;transportUI()", "ghost", 'id="metro"')}</div>
- <div class="readout"><div class="chron"><time id="position">01.01.01</time><small class="mono" id="elapsed"></small></div>
- <label class="tempo"><input id="bpm" type="number" min="40" max="240" value="${+p.bpm.toFixed(2)}" onchange="tempo(this.value)" aria-label="${tr("Темп")}"><small>BPM</small></label>
- <div class="tonal">${choose(toneOptions(), p.key + "-" + p.mode, "let [k,m]=this.value.split('-');commit(tr('Транспозиція'),()=>transpose(p,+k,m))", tr("Тональність"))}<small>4/4</small></div></div>
- </div>
- <div class="flex masterBlock"><button id="masterBtn" title="${tr("Відкрити мікшер")}" onclick="showMixer()"><div class="flex spread"><small>${tr("Майстер")}</small><span id="peak">−∞ dB</span></div><div class="masterMeter"><i id="level"></i></div><div class="masterMeter"><i id="levelR"></i></div></button>
- ${tool("spark", "producerToggle()", tr("Продюсер"), "producerToggle " + ((side && !compact()) || mobileOpen ? "on" : ""), `aria-label="${tr("Панель продюсера")}"`)}</div>
- </div>`;
+  return '<studio-transport style="display:contents"></studio-transport>';
 }
 function render() {
   if (!["studio","library","projects","reference"].includes(tab)) tab="studio";
@@ -202,7 +158,10 @@ function zoomTime(f) {
   render();
 }
 function buttonState(k, on) {
-  if ($(k)) $(k).classList.toggle("on", on);
+  const button = $(k);
+  if (!button || button.getAttribute("aria-pressed") === String(on)) return;
+  button.classList.toggle("on", on);
+  button.setAttribute("aria-pressed", String(on));
 }
 const dbText = (n) =>
   n > 1e-5 ? (20 * Math.log10(n)).toFixed(1) + " dB" : "−∞ dB";
@@ -210,8 +169,10 @@ function transportUI(pk = 0, right = pk) {
   if (!$("play")) return;
   if ($("play").dataset.run !== String(playing)) {
     $("play").dataset.run = playing;
+    $("play").setAttribute("aria-pressed", String(playing));
     $("play").innerHTML = icon(playing ? "pause" : "play", 19);
   }
+  buttonState("recordTake", rec?.state === "recording");
   buttonState("loop", loop);
   buttonState("metro", metro);
   let active = live?.x || p,

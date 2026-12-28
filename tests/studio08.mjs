@@ -175,6 +175,54 @@ export async function checkOffline(E,send,wait,size) {
   await wait(`$('play') && $('save').textContent==='Saved'`);
   assert.equal(await E('document.title'),'Universal Studio 0.18 · Offline');
   assert.ok(await E(`(()=>{
+    const name=p.name;
+    document.querySelector('.projectTitle').click();
+    $('pname').value='  Transport <test>  ';
+    $('pname').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+    if (p.name!=='Transport <test>' || document.querySelector('.projectTitle test')) return false;
+    $('undo').click();
+    if (p.name!==name || $('redo').disabled) return false;
+    $('redo').click();
+    if (p.name!=='Transport <test>') return false;
+    $('undo').click();
+    return p.name===name;
+  })()`),'rename, undo and redo from transport');
+  assert.ok(await E(`(()=>{
+    const original=[loop,metro];
+    $('loop').click(); $('metro').click();
+    const reflected=[loop,metro].every((v,i)=>v!==original[i] &&
+      $(['loop','metro'][i]).getAttribute('aria-pressed')===String(v));
+    for (const code of ['KeyL','KeyM']) {
+      document.body.dispatchEvent(new KeyboardEvent('keydown',{code,bubbles:true}));
+    }
+    return reflected && loop===original[0] && metro===original[1] &&
+      [loop,metro].every((v,i)=>$(['loop','metro'][i]).classList.contains('on')===v);
+  })()`),'loop and metronome buttons and shortcuts');
+  assert.ok(await E(`(()=>{
+    const before=JSON.stringify(p), input=$('bpm'), initial=p.bpm, version=rev;
+    const target=initial===128 ? 129 : 128;
+    input.value='';
+    for (const digit of String(target)) {
+      input.value+=digit;
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+    }
+    if (p.bpm!==initial || rev!==version) return false;
+    input.dispatchEvent(new Event('change',{bubbles:true}));
+    if (p.bpm!==target || rev!==version+1) return false;
+    const tone=document.querySelector('.tonal select');
+    const key=(p.key+1)%12, mode=p.mode==='major'?'minor':'major';
+    tone.value=key+'-'+mode;
+    tone.dispatchEvent(new Event('change',{bubbles:true}));
+    if (p.key!==key || p.mode!==mode) return false;
+    $('undo').click();
+    $('undo').click();
+    if (JSON.stringify(p)!==before) return false;
+    const clock=$('position'), play=$('play');
+    transportUI(.5,.25);
+    return clock===$('position') && play===$('play') &&
+      parseFloat($('level').style.width)>parseFloat($('levelR').style.width);
+  })()`),'tempo commits once, key and tempo undo, stereo meters preserve transport nodes');
+  assert.ok(await E(`(()=>{
     const saved=shelfRows;
     const host=document.createElement('div');
     try {

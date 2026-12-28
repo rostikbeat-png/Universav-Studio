@@ -183,10 +183,6 @@ function producerTools(){
 function timelineHistory(){
   modal(txt('Історія сеансу','Session history'),history.map((h,i)=>`<div class="row"><span class="grow">${esc(h.label)}</span>${btn(txt('До зміни','Rewind'),`$('modal').close();recall(${i})`)}</div>`).reverse().join('')||tr('Історія поки порожня'));
 }
-function eqPanel(e,i){
-  return `<div class="eqBands">${[60,120,250,500,1000,2000,4000,8000].map((freq,j)=>`<label>${freq>999?freq/1000+'k':freq}<input aria-label="${freq} Hz" type="range" min="-12" max="12" step=".5" value="${e.gains?.[j]||0}" oninput="this.nextElementSibling.textContent=this.value" onchange="fxChange(t=>{let f=t.rack[${i}];f.gains??=Array(8).fill(0);f.gains[${j}]=+this.value})"><output>${e.gains?.[j]||0}</output></label>`).join('')}</div>`;
-}
-
 function vstPanel(index){
   const names=hosted&&localDesk.profile()?.vst;
   if(!names?.length)return modal('VST3',txt('Запусти Start-VST3.cmd для локального рендера в Windows. Потрібні Python 3.12, Pedalboard і встановлені VST3 у Common Files.','Run Start-VST3.cmd on Windows. Requires Python 3.12, Pedalboard and installed Common Files VST3 plugins.'));

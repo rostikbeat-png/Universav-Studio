@@ -12,6 +12,7 @@ import {fixture,model,owner,plan,blueprint} from './ai-fixture.mjs';
 import {checkAuth,checkEditor,checkOffline,checkDesk,checkHostedDesk} from './studio08.mjs';
 import {checkCreation} from './creation-workflow.mjs';
 import {checkCoProducerTools,checkCoProducerGPT} from './coproducer-ui.mjs';
+import {checkEditorPanes} from './editor-panes.mjs';
 import {checkHandoff} from './handoff-browser.mjs';
 import {checkMastering} from './mastering-browser.mjs';
 import {checkAudioTools} from './audio-tools.mjs';
@@ -213,15 +214,18 @@ try {
   await E(`$('masterBtn').click()`);
   assert.ok(await E(`document.querySelectorAll('.channel').length>=8`));
   await E(`$('play').click()`);
-  await wait('playing && cursor>0');
-  await E(`stop(); goBar(0);document.querySelectorAll('.armTrack')[1].click();focusTrack(3,1);
+  await wait("playing && cursor>0 && $('play').getAttribute('aria-pressed')==='true'");
+  await E("$('play').click()");
+  assert.ok(await E("!playing && cursor>0 && $('play').getAttribute('aria-pressed')==='false'"));
+  await E(`$('transportStop').click(); $('rewind').click();document.querySelectorAll('.armTrack')[1].click();focusTrack(3,1);
     window.silentBus=context().createMediaStreamDestination();
     window.silence=context().createConstantSource();
     silence.offset.value=0;silence.connect(silentBus);silence.start();
     navigator.mediaDevices.getUserMedia=async()=>silentBus.stream;
-    record()`);
+    $('recordTake').click()`);
   await wait(`rec.state==='recording' && cursor>21`);
-  await E(`record()`);
+  assert.ok(await E("$('recordTake').classList.contains('on')"));
+  await E("$('transportStop').click()");
   await wait(`p.tracks.some(t=>t.takes.length===1)`);
   assert.equal(await E('p.tracks[7].takes.length'),1);
   await E(`silence.stop();localDesk.flush()`);
@@ -414,6 +418,7 @@ try {
   await E("compose=oldCompose");
   console.log('PASS offline approved project auto-open, previous retained, one new row');
   await checkHandoff(E,wait,false);
+  await checkEditorPanes(E,wait);
   assert.deepEqual(errors,[]);
   console.log('PASS offline startup, MIDI round trip, piano roll drag, panel expansion, rules, six responsive layouts');
 } finally {

@@ -136,9 +136,8 @@ function assign(id, target=current(), pad) {
     masterEdit=false;clipIndex=0;focused=null;
   });
 }
-function homeMasthead(){
-  return `<header class="homeHeader"><div class="brand"><span class="homeLogo">${icon("logo",28)}</span><strong>Universal <span>Studio</span> <small>0.18 ${hosted?"LOCAL":"OFFLINE"}</small></strong></div>
-  <div class="homeTopActions">${languageButton()}${ib("circle-question-mark",tr("Довідка"),"helpPanel()","ghost helpBtn")}</div></header>`;
+function homeMasthead() {
+  return '<header class="homeHeader"><studio-header style="display:contents"></studio-header></header>';
 }
 function projectPanel() {
   if (hosted) return localDesk.hub();

@@ -16,11 +16,15 @@ function labels(source) {
     Object.defineProperty(result,key,{enumerable:true,get:()=>tr(value)});
   return result;
 }
-function languageButton() {
+function languageControl() {
   const en = language === "en";
   const label = en ? "Switch to Ukrainian · Українська" : "Перейти на англійську · English";
+  return { label, text: en ? "УКР" : "EN" };
+}
+function languageButton() {
+  const { label, text } = languageControl();
   return `<button type="button" class="language" id="language" aria-label="${label}" title="${label}"
-    onclick="toggleLanguage()">${en ? "УКР" : "EN"}</button>`;
+    onclick="toggleLanguage()">${text}</button>`;
 }
 function toggleLanguage() {
   language = language === "uk" ? "en" : "uk";

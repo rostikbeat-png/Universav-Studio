@@ -16,26 +16,12 @@ function selection() {
 }
 function editor() {
   let t = current(),
-    audio = t.inst === "audio",
-    dr = t.inst === "drum";
+    audio = t.inst === "audio";
   if (audio && pane === "notes") pane = "audio";
   if (!audio && pane === "audio") pane = "notes";
-  let pages = audio
-    ? { audio: ["audio", tr("Аудіо")] }
-    : { notes: [dr ? "studio" : "keys", dr ? tr("Секвенсер") : tr("Піано-рол")] };
-  Object.assign(pages, {
-    mix: ["sliders-vertical", tr("Мікшер")],
-    fx: ["mix", tr("Ефекти")],
-    lyrics: ["text", tr("Текст")],
-  });
   $("editor").style.setProperty("--c", colors[t.kind]);
   $("editor").innerHTML =
-    `<div class="editorTop flex"><div class="tabs">${Object.entries(pages)
-      .map(([k, [i, txt]]) =>
-        tool(i, "pane='" + k + "';editor()", txt, pane === k ? "active" : ""),
-      )
-      .join("")}</div>
- <div class="grow"></div>${tool(icons[t.kind], "trackOptions()", esc(t.name), "chosen ghost", `title="${tr("Доріжка")}"`)}${ib("ellipsis", tr("Доріжка"), "trackOptions()")}${ib(panelState === "bottom" ? "minimize-2" : "maximize-2", tr("Розгорнути або згорнути редактор"), "setPanel('bottom')")}</div><div id="body" class="${pane}"></div>`;
+    '<studio-editor-tabs class="editorTop flex"></studio-editor-tabs><div id="body" class="' + pane + '"></div>';
   ({
     notes: drawRoll,
     mix: mixPanel,
@@ -43,8 +29,8 @@ function editor() {
     audio: audioPanel,
     lyrics: lyricsPanel,
   })[pane]();
-  const wave = document.querySelector(".clipWave");
-  if (wave) clipBuf(t.notes[clipIndex],p).then(b=>wave.innerHTML=waveSvg(b)).catch(fail);
+  const wave = $("body").querySelector(".clipWave");
+  if (wave) clipBuf(t.notes[clipIndex],p).then(b => { if (wave.isConnected) wave.innerHTML = waveSvg(b); }).catch(fail);
 }
 function autoScroll() {
   const notes = current().notes.filter((n) => n.s >= rollA && n.s < rollB);
@@ -55,119 +41,20 @@ function autoScroll() {
       : 65;
   return (127.5 - center) * noteH - ($("roll").clientHeight - 24) / 2;
 }
+function visibleBarCount() {
+  return current().inst === "drum" ? 1 : smallScreen() ? Math.min(2, spanBars) : spanBars;
+}
 function drawRoll() {
-  const t = current(),
-    dr = t.inst === "drum",
-    count = dr ? 1 : smallScreen() ? Math.min(2, spanBars) : spanBars;
+  const t = current(), dr = t.inst === "drum", count = visibleBarCount();
   rollA = Math.floor(bar / count) * count * 16;
   rollB = Math.min(bars(p) * 16, rollA + 16 * count);
-  let len = rollB - rollA;
-  const picked = selection(),
-    focus = t.notes[focused];
-  let a = rollA / 16,
-    b = rollB / 16;
-  let tools = `<div class="rail noteTools">${focus ? tool("square-pen", "noteSettings()", pitch(focus.n) + (picked.length > 1 ? " × " + picked.length : ""), "noteEdit") : ""}<div class="flex pager">${ib("left", tr("Попередні такти"), "goBar(" + Math.max(0, a - count) + ")", "ghost", !a ? "disabled" : "")}<b>${a + 1 === b ? tr("Такт ") + b : tr("Такти ") + (a + 1) + "–" + b}</b>${ib("right", tr("Наступні такти"), "goBar(" + b + ")", "ghost", b === bars(p) ? "disabled" : "")}</div>
- ${dr ? "" : choose(smallScreen() ? { 1: tr("1 такт"), 2: tr("2 такти") } : { 1: tr("1 такт"), 2: tr("2 такти"), 4: tr("4 такти"), 8: tr("8 тактів") }, count, "spanBars=+this.value;drawRoll()", tr("Видимі такти"))}
- ${icon("magnet", 15)}${choose({ 0.5: "1/32", 1: "1/16", 2: "1/8", 4: "1/4" }, snap, "snap=+this.value", tr("Крок сітки"))}
- ${tool("arrows-up-from-line", "quantize()", tr("Квантувати"), "ghost qt", `title="${tr("Вибрані ноти або видимі такти")}"`)}
- <label class="flex">${tr("Свінг")} <input type="range" min="0" max=".48" step=".01" value="${p.swing}" onchange="commitNotes(tr('Свінг'),()=>p.swing=+this.value)"></label>
- <div class="grow"></div><label class="flex">${tr("Сила")}<input aria-label="${tr("Сила")}" type="number" value="${focus ? Math.round(focus.v * 127) : velocity}" min="1" max="127" onchange="setForce(this.value)"></label>
- ${dr ? "" : `<label class="flex">${tr("Довжина")}<input aria-label="${tr("Довжина")}" type="number" min=".125" step=".125" value="${+(focus?.d || duration).toFixed(3)}" onchange="setLength(this.value)"></label>`}
- ${picked.length ? ib("copy-plus", tr("Подвоїти"), 'editPick("copy")'.replaceAll('"', "'")) + ib("trash", tr("Видалити"), "editPick()") : ""}</div>`;
-  if (dr) {
-    $("body").innerHTML = tools + drumSteps(t);
-    return;
-  }
-  let noteList = t.notes
-    .map((n, i) => ({ ...n, i }))
-    .filter((n) => n.s >= rollA && n.s < rollB);
-  noteH = smallScreen()
-    ? 23
-    : innerHeight < 820 && panelState === "both"
-      ? 15
-      : 18;
-  let rows = "",
-    keysCol = "";
-  for (let n = 127; n >= 0; n--) {
-    let degree = (n - p.key + 120) % 12,
-      lit = scale[p.mode].includes(degree),
-      black = [1, 3, 6, 8, 10].includes(n % 12);
-    rows += `<div data-pitch="${n}" class="pitchRow ${lit ? "lit" : ""} ${!degree ? "root" : ""}"></div>`;
-    keysCol += btn(
-      pitch(n),
-      "audition(" + n + ").catch(fail)",
-      "pkey " + (black ? "black " : "") + (!degree ? "tonic" : ""),
-      'tabindex="-1"',
-    );
-  }
-  let w = (s) => ((s - rollA) * 100) / len + "%";
-  $("body").innerHTML =
-    tools +
-    `<div id="roll" data-fingerprint="${esc(p.id)}-${sel}-${rollA}-${rollB}" style="--nh:${noteH}px;--grid:${100 / len}%;--rw:${len * (smallScreen() ? 27 : 13)}px">
- <div class="rollInner">
- <div class="rollTop"><div class="keyHead">${esc(ton(p))}</div><div class="subMarks">${range(
-   len / 4,
- )
-   .map((j) =>
-     btn(
-       j % 4 ? (j % 4) + 1 : a + 1 + Math.floor(j / 4) + ".1",
-       "goBar(" + (a + Math.floor(j / 4)) + ")",
-       j % 4 ? "" : "strong",
-     ),
-   )
-   .join("")}</div></div>
- <div class="rollGrid"><div class="keyCol">${keysCol}</div><div id="field" onpointerdown="rollDown(event)" oncontextmenu="event.preventDefault()">${rows}${noteList.map(({ i, s, n, d, v }) => `<div data-index="${i}" class="mnote ${picks.has(i) ? "picked" : ""}" style="top:${(127 - n) * noteH}px;left:${w(s)};width:${(100 * d) / len}%;opacity:${0.57 + 0.43 * v}" title="${pitch(n)} · ${Math.round(v * 127)}"><span>${pitch(n)}</span><i></i></div>`).join("")}<div id="needle"></div></div></div>
- <div class="vLane"><div class="keyHead">${tr("Сила")}</div><div class="vGrid" onpointerdown="rollDown(event,true)" oncontextmenu="event.preventDefault()">${noteList.map(({ i, s, v }) => `<div data-index="${i}" class="vStem ${picks.has(i) ? "picked" : ""}" style="left:${w(s)};height:${v * 88}%" title="${Math.round(v * 127)}"></div>`).join("")}</div></div></div></div>`;
+  noteH = smallScreen() ? 23 : innerHeight < 820 && panelState === "both" ? 15 : 18;
+  $("body").innerHTML = '<studio-note-tools class="rail noteTools"></studio-note-tools>' +
+    (dr ? '<studio-drum-grid style="display:contents"></studio-drum-grid>'
+        : '<studio-piano-roll style="display:contents"></studio-piano-roll>');
+  if (dr) return;
   $("roll").scrollTop = autoScroll();
   transportUI();
-}
-function drumSteps(t) {
-  const names = {
-    36: tr("Бочка"),
-    38: tr("Малий"),
-    39: tr("Клеп"),
-    42: tr("Хет"),
-    46: tr("Відкр. хет"),
-    49: tr("Креш"),
-    45: tr("Том"),
-    51: tr("Райд"),
-    37: tr("Рім"),
-  };
-  let keys = uniq([
-    36,
-    38,
-    42,
-    46,
-    39,
-    45,
-    49,
-    ...t.notes.map((n) => n.n),
-    ...Object.keys(t.map).map(Number),
-  ]);
-  return `<div id="drumgrid">${keys
-    .map(
-      (n, k) =>
-        `<div class="drow" style="--pad:${colors[k % 7]}">${btn(esc(names[n] || pitch(n)), "audition(" + n + ").catch(fail)", "drumkey")}${range(
-          16,
-        )
-          .map((s) => {
-            let i = t.notes.findIndex(
-                (q) => q.n === n && Math.floor(q.s) === rollA + s,
-              ),
-              vel = t.notes[i]?.v;
-            return btn(
-              "",
-              `togglePad(${n},${s},${i},event.shiftKey)`,
-              "pad st" +
-                s +
-                (i >= 0 ? " hit" : "") +
-                (picks.has(i) ? " picked" : ""),
-              `aria-label="${pitch(n)} · ${s + 1}" aria-pressed="${i >= 0}" style="--v:${vel?.toFixed(3) || 0}"`,
-            );
-          })
-          .join("")}</div>`,
-    )
-    .join("")}</div>`;
 }
 function pickOnly(i) {
   resetPick();
@@ -389,22 +276,7 @@ document.addEventListener("keydown", (e) => {
 function noteSettings() {
   let n = current().notes[focused];
   if (!n || !guard()) return;
-  modal(
-    tr("Нота · ") + pitch(n),
-    `<div class="row"><label class="v">${tr("Висота")} ${choose(Object.fromEntries(range(128).map((k) => [k, pitch(k)])), n.n, "void 0", tr("Висота")).replace("<select", '<select id="pp"')}</label>
- ${[
-   [tr("Початок"), "ps", n.s, 0, bars(p) * 16 - 0.125],
-   [tr("Тривалість"), "pd", n.d, 0.125, 256],
-   [tr("Сила"), "pv", Math.round(n.v * 127), 1, 127],
- ]
-   .map(
-     ([l, id, v, min, max]) =>
-       `<label class="v">${l}<input id="${id}" type="number" step="any" min="${min}" max="${max}" value="${+v.toFixed(3)}"></label>`,
-   )
-   .join("")}</div>
- <small>${tr("Час від початку проєкту в кроках по 1/16. У такті 16 кроків.")}</small>
- <div class="row">${btn(tr("Застосувати"), "applyNote()", "primary")}${btn(tr("Подвоїти"), "$('modal').close();editPick('copy')")}${btn(tr("Видалити"), "$('modal').close();editPick()", "danger")}</div>`,
-  );
+  modal(tr("Нота · ") + pitch(n.n), '<studio-note-settings style="display:contents"></studio-note-settings>');
 }
 function applyNote() {
   let n = current().notes[focused];

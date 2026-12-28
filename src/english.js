@@ -1,4 +1,6 @@
 const english = {
+  "Аудіошари": "Audio layers",
+  "Імпорт стемів": "Import stems",
   "Енергія секцій": "Section energy",
   "Музичний рушій створить шість окремих редагованих партій із вбудованими інструментами. Вокальна доріжка порожня. Енергія та акцент впливають на динаміку. Поточний проєкт не зміниться.": "The music engine will create six separate editable parts using built-in instruments. The vocal track is empty. Energy and focus affect dynamics. Your current project stays unchanged.",
   "Авто": "Auto",

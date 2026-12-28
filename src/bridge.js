@@ -3,6 +3,9 @@
 const studioBridge = (() => {
   const listeners = new Set();
   let snapshot = null;
+  const gridView = () => ({
+    notes:current().notes, picked:picks, pitches:range(128).map(k => pitch(k)), start:rollA,
+  });
   const read = () => ({ project: p, rev, sel, bar, tab, language, hosted, colors, analysisResult });
   return {
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
@@ -12,6 +15,177 @@ const studioBridge = (() => {
     commit: (label, fn, keep) => commit(label, () => fn(p), keep),
     tr: key => tr(key),
     actions: {
+      rollView: () => ({
+        ...gridView(),
+        fingerprint:[p.id, sel, rollA, rollB].join('-'), end:rollB, height:noteH,
+        small:smallScreen(), tone:ton(p), key:p.key, scale:scale[p.mode],
+      }),
+      drumView: () => ({
+        ...gridView(),
+        mapped:Object.keys(current().map).map(Number), colors,
+      }),
+      audition: n => audition(n).catch(fail),
+      rollDown: (event, velocity) => rollDown(event, velocity),
+      togglePad: (pitch, step, index, shift) => togglePad(pitch, step, index, shift),
+      noteToolsView() {
+        const picked = selection().length, focus = current().notes[focused];
+        return {
+          drum:current().inst === 'drum', from:rollA / 16, to:rollB / 16, end:bars(p),
+          count:visibleBarCount(), small:smallScreen(), snap, swing:p.swing,
+          label:focus ? pitch(focus.n) : '', picked,
+          force:focus ? Math.round(focus.v * 127) : velocity, length:focus?.d || duration,
+        };
+      },
+      rollSpan(value) { spanBars = value; drawRoll(); },
+      rollSnap(value) { snap = value; },
+      quantize: () => quantize(),
+      setSwing: value => commitNotes(tr('Свінг'), () => p.swing = value),
+      setForce: value => setForce(value),
+      setLength: value => setLength(value),
+      noteSettings: () => noteSettings(),
+      noteSettingsView: () => ({
+        note:current().notes[focused], pitches:range(128).map(k => pitch(k)), end:bars(p) * 16,
+      }),
+      applyNote: () => applyNote(),
+      editNotes(mode, close) {
+        if (close) $('modal').close();
+        editPick(mode === 'copy' ? 'copy' : undefined);
+      },
+      audioView() {
+        const t = current(), n = t.notes[clipIndex], clip = bank[n?.src] ? n : null;
+        return {
+          recording:rec?.state === 'recording', latency, index:clipIndex, clip, takes:t.takes.length,
+          clips:clip ? t.notes.map(a => soundName(bank[a.src]) + tr(" · такт ") + (1 + Math.floor(a.s / 16))) : [],
+          fadeIn:num(n?.fadeIn, 0, 30, .003), fadeOut:num(n?.fadeOut, 0, 30, .006),
+        };
+      },
+      selectClip: index => focusTrack(sel, Math.floor(current().notes[index].s / 16), index),
+      layerMenu: () => layerMenu(),
+      previewClip: () => clipBuf(current().notes[clipIndex], p).then(preview).catch(fail),
+      clipEdit(key, value) {
+        if (key === 's') value = num(value, 0, bars(p)*16-1);
+        if (key === 'd') value = num(value, .1, 1024);
+        clipEdit(key, value);
+      },
+      syncClip: () => syncClip(),
+      removeClip() {
+        if (guard()) commit(tr('Кліп'), () => {
+          current().notes.splice(clipIndex, 1);
+          clipIndex = 0;
+        });
+      },
+      selectTake(index) {
+        if (guard()) commit(tr('Вибір дубля'), () => current().notes[clipIndex] = copy(current().takes[index]));
+      },
+      vocalTool: correct => vocalTool(correct).catch(fail),
+      sliceAudio: count => sliceAudio(count).catch(fail),
+      slicesView: () => ({ count:slices.length - 1, order:sliceOrder }),
+      hitPad: index => hitPad(index).catch(fail),
+      splitAt(time) {
+        if (time > 0 && time < slices.at(-1)) {
+          slices = uniq([...slices, time]).sort((a,b) => a-b);
+          sliceOrder = [];
+          pads();
+        }
+      },
+      clearSlices() { sliceOrder = []; pads(); },
+      arrangeSlices: () => arrangeSlices(),
+      effectsView() {
+        const t = current(), z = secAt(p, bar);
+        return {
+          track:masterEdit ? null : t, name:t.name, section:sectionLabel(z), start:z.start,
+          rack:channel().rack, names:fxnames, kitNames, waveforms,
+          instruments:t.kind === 0 || t.kind === 5 ? { drum:instruments.drum }
+            : { synth:instruments.synth, fm:instruments.fm, sample:instruments.sample },
+          sampleName:t.inst === 'sample' ? soundName(bank[t.sample]) : '',
+        };
+      },
+      fxChannel(master) { masterEdit = master; editor(); },
+      fxPreset: index => fxPreset(index),
+      setInstrument(key, value) {
+        fxChange(t => {
+          t[key] = value;
+          if (t.inst === 'sample') t.sample ??= pool('Піаніно')[0].id;
+        });
+      },
+      chooseKit(index) {
+        fxChange(t => {
+          t.map = kit(index);
+          t.mix = [.24,.34,.65,.94,.67,.32][index];
+          p.kit = index;
+        });
+      },
+      renameTrack() {
+        if (!guard()) return;
+        const name = prompt(tr('Назва'), current().name);
+        if (name) commit(tr('Назва доріжки'), () => current().name = name.slice(0,60));
+      },
+      instrumentParam: (key, value) => fxChange(t => t[key] = value),
+      sectionVolume: (start, value) => fxChange(t => t.auto[start] = value),
+      toggleEffect: index => fxChange(t => t.rack[index].on = !t.rack[index].on),
+      moveEffect: (index, direction) => fxMove(index, direction),
+      effectValue(index, value, band) {
+        fxChange(t => {
+          const effect = t.rack[index];
+          if (band === undefined) effect.v = value;
+          else {
+            effect.gains ??= Array(8).fill(0);
+            effect.gains[band] = value;
+          }
+        });
+      },
+      addEffect(id) {
+        if (Object.hasOwn(fxnames, id))
+          fxChange(t => t.rack.push(fx(id, id === 'limit' ? .92 : id === 'eq' ? 2 : .28)));
+      },
+      showVst: () => vstPanel(sel),
+      editorView() {
+        const { inst, kind, name } = current();
+        return { pane, name, icon:icons[kind], inst, expanded:panelState === 'bottom' };
+      },
+      openPane(key) { pane = key; editor(); },
+      trackOptions: () => trackOptions(),
+      expandEditor: () => setPanel('bottom'),
+      lyricsView() {
+        const start = secAt(p, bar).start;
+        return {
+          start, words:p.lyrics[start] ?? "",
+          sections:p.sections.map(s => ({start:s.start, label:sectionLabel(s) + " · " + (s.start + 1)})),
+        };
+      },
+      editorBar: index => goBar(index),
+      hookIdea: () => hookIdea(),
+      transportView: () => ({
+        bpm: +p.bpm.toFixed(2), tone: p.key + "-" + p.mode,
+        tones: toneOptions(), producerVisible: (side && !compact()) || mobileOpen,
+      }),
+      changeTempo: value => tempo(value),
+      changeTone(value) {
+        if (!Object.hasOwn(toneOptions(), value)) return;
+        const [key, mode] = value.split("-");
+        commit(tr("Транспозиція"), () => transpose(p, +key, mode));
+      },
+      showMixer: () => showMixer(),
+      rewind: () => goBar(0),
+      togglePlay: () => togglePlay(),
+      stopTransport() {
+        if (rec?.state === "recording") record().catch(fail);
+        stop();
+      },
+      recordTake: () => record().catch(fail),
+      toggleLoop: () => toggleLoop(),
+      toggleMetronome() { metro = !metro; transportUI(); },
+      projectIdentity: () => ({ name:p.name, saveState }),
+      renameProject: () => rename(),
+      closeRename: () => $("modal").close(),
+      undo: () => recall(),
+      redo: () => recall(0,true),
+      headerView: () => ({ tab, hosted, language: languageControl() }),
+      navigate: page => navTo(page),
+      toggleLanguage: () => toggleLanguage(),
+      help: () => helpPanel(),
+      openExport: () => exportsPanel(),
+      toggleProducer: () => producerToggle(),
       planView: () => coProducer.planView(),
       listenPlan: after => coProducer.listen(after),
       stopPlan: () => stop(),

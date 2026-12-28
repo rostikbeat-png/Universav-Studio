@@ -73,8 +73,12 @@ Small and independent pieces first.
   - [x] Studio tools, reports and action previews
   - [x] Brief, track constraints and consent
   - [x] Arrangement and mix previews, approval and rejection
-- [ ] **4.9** Header and transport
-- [ ] **4.10** Editor panes, then the piano roll
+- [x] **4.9** Header and transport
+- [x] **4.10** Editor panes, then the piano roll
+  - [x] Editor tabs and section lyrics
+  - [x] Track instruments, automation and effects for tracks and master
+  - [x] Audio clip controls, takes and slice pads
+  - [x] Piano roll, note settings, velocity lane and drum sequencer
 - [ ] **4.11** Timeline
 - [ ] **4.12** State from `io.js` moves to a typed store. Remove `render()`, `bridge.js` and the last global names.
 

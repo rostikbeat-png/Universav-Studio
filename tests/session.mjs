@@ -17,7 +17,8 @@ p.tracks[3].rack=[{id:'eq8',v:1,on:true,gains:[1,0,3,-2,0,2,1,-1]}];p.memo='мо
 projects=[{x:p,id:p.id,updated:Date.now()}];`);
 assert.ok(run("shelf().includes('<studio-project-cards') && shelfMap(shelfRows[0]).name==='<test>' && shelfMap(shelfRows[0]).lanes[3][1].includes('1')"));
 run(`const root={innerHTML:""};document.getElementById=k=>['main','body'].includes(k)?root:null;wireTimeline=()=>{};`);
-for(const expr of ['(arrange(),root.innerHTML)','(fxPanel(),root.innerHTML)','masthead()','homeMasthead()','homeHero()','transport()','shelf()','arrangementTools()','fxRail(current(),3)','clipControls()','producerTools()','coProducer.selector()','eqPanel(current().rack[0],0)']){
+assert.ok(run("studioBridge.actions.effectsView().rack[0].gains.join() === '1,0,3,-2,0,2,1,-1'"));
+for(const expr of ['(arrange(),root.innerHTML)','(fxPanel(),root.innerHTML)','masthead()','homeMasthead()','homeHero()','transport()','shelf()','arrangementTools()','fxRail(current(),3)','clipControls()','producerTools()','coProducer.selector()']){
   for(const lang of ['en','uk']){
     run(`language='${lang}'`);
     const markup=run(expr);

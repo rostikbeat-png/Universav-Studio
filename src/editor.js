@@ -201,53 +201,10 @@ function fxPreset(k) {
   });
 }
 function fxPanel() {
-  let t = channel(),
-    z = secAt(p, bar);
-  $("body").innerHTML =
-    `<div class="v padded"><div class="row">${btn(esc(current().name), "masterEdit=false;editor()", !masterEdit ? "on" : "")}${btn(tr("Майстер"), "masterEdit=true;editor()", masterEdit ? "on" : "")}${[tr("Чистий"), tr("Касета"), tr("Космос")].map((k, i) => btn(k, "fxPreset(" + i + ")", "ghost")).join("")}</div>
- ${
-   masterEdit
-     ? ""
-     : `<div class="row">${t.inst !== "audio" ? choose(t.kind === 0 || t.kind === 5 ? { drum: instruments.drum } : { synth: instruments.synth, fm: instruments.fm, sample: instruments.sample }, t.inst, "fxChange(t=>{t.inst=this.value;if(t.inst==='sample')t.sample??=pool('Піаніно')[0].id})") : ""}
- ${t.inst === "drum" ? kitNames.map((k, i) => btn(k, "fxChange(t=>{t.map=kit(" + i + ");t.mix=[.24,.34,.65,.94,.67,.32][" + i + "];p.kit=" + i + "})", "ghost")).join("") : ["synth", "fm"].includes(t.inst) ? ["wave", "second"].map((k) => choose(Object.fromEntries(waveforms.map((w) => [w, w])), t[k], "fxChange(t=>t." + k + "=this.value)")).join("") : t.inst === "sample" ? esc(soundName(bank[t.sample])) + btn(tr("Замінити"), "navTo('library')") : ""}
- ${btn(tr("Назва"), "if(guard()){let name=prompt(tr('Назва'),current().name);if(name)commit(tr('Назва доріжки'),()=>current().name=name.slice(0,60))}")}</div>
- <div class="grid">${[
-   [tr("Фільтр"), "cut", 100, 20000, 10],
-   [tr("Сайдчейн від бочки"), "duck", 0, 1, 0.01],
-   ...(["synth", "fm"].includes(t.inst)
-     ? [
-         [tr("Атака"), "attack", 0.001, 1, 0.001],
-         [tr("Згасання"), "release", 0.02, 3, 0.01],
-         [tr("Розлад"), "detune", 0, 35, 1],
-       ]
-     : []),
- ]
-   .map(([l, k, a, b, s]) =>
-     slider(l, t[k], a, b, s, "fxChange(t=>t." + k + "=+this.value)"),
-   )
-   .join(
-     "",
-   )}${slider(tr("Гучність · ") + sectionLabel(z), t.auto[z.start] ?? 1, 0, 1.5, 0.01, "fxChange(t=>t.auto[" + z.start + "]=+this.value)")}</div>`
- }
- <div class="grid">${t.rack.map((e, i) => '<div class="card v"><div class="row">' + btn(fxnames[e.id], "fxChange(t=>t.rack[" + i + "].on=!t.rack[" + i + "].on)", e.on ? "on" : "", `title="${tr("Увімкнути / обійти")}"`) + (i ? btn("↑", "fxMove(" + i + ",-1)", "tiny") : "") + (i < t.rack.length - 1 ? btn("↓", "fxMove(" + i + ",1)", "tiny") : "") + btn("×", "fxMove(" + i + ",0)", "tiny") + "</div>" + (e.id==="eq8"?eqPanel(e,i):slider(e.id === "eq" ? tr("дБ") : tr("Сила"), e.v, e.id === "eq" ? -12 : e.id === "limit" ? 0.5 : 0, e.id === "eq" ? 12 : 1, 0.01, "fxChange(t=>t.rack[" + i + "].v=+this.value)")) + "</div>").join("")}</div>
- <div class="row">${masterEdit?"":btn("VST3","vstPanel(sel)")}${choose(fxnames, "eq", "void 0").replace("<select", '<select id="addFx"')}${btn(tr("+ Ефект"), "fxChange(t=>{let k=$('addFx').value;t.rack.push(fx(k,k==='limit'?.92:k==='eq'?2:.28))})")}</div></div>`;
+  $("body").innerHTML = '<studio-effects style="display:contents"></studio-effects>';
 }
 function lyricsPanel() {
-  let z = secAt(p, bar);
-  $("body").innerHTML =
-    '<div class="v padded">' +
-    choose(
-      p.sections.map((s) => sectionLabel(s) + " · " + (s.start + 1)),
-      p.sections.indexOf(z),
-      "goBar(p.sections[this.value].start)",
-    ) +
-    `<textarea id="words" placeholder="${tr("Текст секції…")}" onchange="commit(tr('Текст'),()=>p.lyrics[` +
-    z.start +
-    ']=this.value,true)">' +
-    esc(p.lyrics[z.start]) +
-    "</textarea>" +
-    btn(tr("Додати ідею хука"), "hookIdea()") +
-    "</div>";
+  $("body").innerHTML = '<studio-lyrics style="display:contents"></studio-lyrics>';
 }
 function hookIdea() {
   let r = rand(seed()),
@@ -280,41 +237,7 @@ let slices = [],
   sliceOrder = [],
   sliceId = "";
 function audioPanel() {
-  let t = current(),
-    n = t.notes[clipIndex],
-    e = bank[n?.src];
-  $("body").innerHTML =
-    '<div class="padded row">' +
-    btn(tr("Імпорт аудіо"), "$('files').click()") +
-    btn(
-      rec?.state === "recording" ? tr("Завершити запис") : tr("Записати дубль"),
-      "record().catch(fail)",
-      "record",
-    ) +
-    btn(tr("Бібліотека"), "navTo('library')") +
-    (latency
-      ? `<small>${tr("Оцінка браузера ≈")} ` + latency.toFixed(1) + ` ${tr("мс")}</small>`
-      : "") +
-    '</div><div id="clips" class="v padded"></div>';
-  if (!e) {
-    $("clips").innerHTML =
-      tr("Виберіть аудіокліп на таймлайні або додайте звук із бібліотеки.");
-    return;
-  }
-  $("clips").innerHTML =
-    choose(
-      t.notes.map(
-        (a) => soundName(bank[a.src]) + tr(" · такт ") + (1 + Math.floor(a.s / 16)),
-      ),
-      clipIndex,
-      "focusTrack(sel,Math.floor(current().notes[+this.value].s/16),+this.value)",
-    ) +
-    `<div class="clipWave"></div><div class="row">${btn(txt("Аудіошари","Audio layers"),"layerMenu()","primary")}${btn(tr("Прослухати"), "clipBuf(current().notes[clipIndex],p).then(preview).catch(fail)")}${btn(tr("Реверс"), "clipEdit('rev',!current().notes[clipIndex].rev)", n.rev ? "on" : "")}${btn(tr("До темпу й ладу"), "syncClip()")}${btn(tr("Прибрати кліп"), 'if(guard())commit(tr("Кліп"),()=>{current().notes.splice(clipIndex,1);clipIndex=0})'.replaceAll('"', "'"))}</div>
- <div class="grid">${slider("Fade in · s",num(n.fadeIn,0,30,.003),0,30,.001,"clipEdit('fadeIn',+this.value)")}${slider("Fade out · s",num(n.fadeOut,0,30,.006),0,30,.001,"clipEdit('fadeOut',+this.value)")}</div>
- <div class="grid">${slider(tr("Висота · півтони"), n.shift || 0, -12, 12, 1, "clipEdit('shift',+this.value)")}<label>${tr("Старт у кроках")} <input type="number" min="0" step=".01" value="${n.s.toFixed(2)}" onchange="clipEdit('s',num(this.value,0,bars(p)*16-1))"></label><label>${tr("Довжина")} <input type="number" min=".1" step=".25" value="${n.d.toFixed(2)}" onchange="clipEdit('d',num(this.value,.1,1024))"> ${tr("кроків")}</label></div>
- <div class="row">${t.takes.map((a, i) => btn(tr("Дубль ") + (i + 1), "if(guard())commit(tr('Вибір дубля'),()=>current().notes[clipIndex]=copy(current().takes[" + i + "]))")).join("")}</div>
- <div class="row">${btn(tr("Наспів → MIDI"), "vocalTool(false).catch(fail)")}${btn(tr("Корекція у лад"), "vocalTool(true).catch(fail)")}<small>${tr("Експериментально · один голос без акомпанементу, до 150 с. Результат на новій доріжці.")}</small></div>
- <details><summary>${tr("Слайсер")}</summary><div class="v"><div class="row">${btn(tr("За атаками"), "sliceAudio(0).catch(fail)")}${btn(tr("8 частин"), "sliceAudio(8).catch(fail)")}</div><div id="pads" class="row"></div></div></details>`;
+  $("body").innerHTML = '<studio-audio-panel style="display:contents"></studio-audio-panel>';
 }
 function clipEdit(k, v) {
   if (guard())
@@ -337,9 +260,11 @@ function syncClip() {
   });
 }
 async function sliceAudio(count) {
-  sliceId = current().notes[clipIndex].src;
-  let b = await decode(sliceId),
-    a = b.getChannelData(0);
+  const host = $("pads"), id = current().notes[clipIndex].src;
+  const b = await decode(id);
+  if (!host?.isConnected) return;
+  sliceId = id;
+  const a = b.getChannelData(0);
   slices = [0];
   if (count)
     for (let i = 1; i < count; i++) slices.push((i * b.duration) / count);
@@ -363,22 +288,8 @@ async function sliceAudio(count) {
   pads();
 }
 function pads() {
-  $("pads").innerHTML =
-    range(slices.length - 1)
-      .map((i) => btn(tr("Пед ") + (i + 1), "hitPad(" + i + ")"))
-      .join("") +
-    `<label>${tr("Мітка, с")} <input type="number" step=".01" id="marker"></label>` +
-    btn(
-      tr("Розрізати"),
-      "let n=+$('marker').value;if(n>0&&n<slices.at(-1)){slices=uniq([...slices,n]).sort((a,b)=>a-b);sliceOrder=[];pads()}",
-    ) +
-    btn(tr("Очистити чергу"), "sliceOrder=[];pads()") +
-    "<span>" +
-    sliceOrder.map((n) => n + 1).join(" → ") +
-    "</span>" +
-    (sliceOrder.length
-      ? btn(tr("Зібрати на новій доріжці"), "arrangeSlices()")
-      : "");
+  const host = $("pads");
+  if (host) host.innerHTML = '<studio-slice-pads style="display:contents"></studio-slice-pads>';
 }
 async function hitPad(i) {
   sliceOrder.push(i);
