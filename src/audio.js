@@ -17,7 +17,9 @@ function context() {
   return ac;
 }
 function bytes(s) {
-  return Uint8Array.from(atob(s), (x) => x.charCodeAt(0));
+  const text = atob(s), out = new Uint8Array(text.length);
+  for (let i = 0; i < out.length; i++) out[i] = text.charCodeAt(i);
+  return out;
 }
 function b64(u) {
   let s = "";

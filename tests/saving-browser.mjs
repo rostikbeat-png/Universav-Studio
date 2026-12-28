@@ -36,8 +36,8 @@ const send = (method, params = {}, sessionId) => new Promise((ok, no) => {
   pending.set(id, m => { clearTimeout(timer); m.error ? no(Error(m.error.message)) : ok(m.result); });
   chrome.stdio[3].write(JSON.stringify({ id, method, params, sessionId }) + '\0');
 });
-async function tab(url, ready) {
-  const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+async function tab(url, ready, browserContextId) {
+  const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
   const call = (method, params) => send(method, params, sessionId);
   async function E(expression) {
@@ -54,7 +54,8 @@ async function tab(url, ready) {
   }
   const close = () => send('Target.closeTarget', { targetId });
   await call('Runtime.enable');
-  await call('Network.enable');
+  // Without the limit Chrome reports every body in full, and megabytes of audio keep this process busy for seconds.
+  await call('Network.enable', { maxPostDataSize: 1024 });
   await call('Page.navigate', { url });
   await wait(ready);
   return { E, wait, call, close };
@@ -304,9 +305,107 @@ async function permanentError(a) {
   console.log('PASS a permanent error stops the retries and keeps the change');
 }
 
+// Audio is stored beside the project in parts, see server/audio.ts.
+async function audioBesideProject() {
+  const a = await tab(origin, signedIn);
+  await a.E(`window.sent=[];window.gone=0;window.realFetch=fetch;window.fetch=(u,o)=>{
+    if(o?.body instanceof Uint8Array){sent.push(u);if(gone-->0)return Promise.reject(TypeError('Failed to fetch'))}
+    return realFetch(u,o)}`);
+  // 44 s of stereo WAV: 7.4 MiB, so three parts. The connection breaks at one of them.
+  await a.E(`(async()=>{await localDesk.newProject();
+    const b=new AudioBuffer({length:44*44100,numberOfChannels:2,sampleRate:44100});
+    for(let c=0;c<2;c++){const d=b.getChannelData(c);for(let i=0;i<d.length;i++)d[i]=Math.sin(i*(c+1)/50)*.4}
+    window.wav=new Uint8Array(audioWav(b,16));window.sound=await addAsset('take.wav',wav);
+    const f=window.fetch;window.fetch=(u,o)=>{if(o?.body instanceof Uint8Array&&sent.length===1)gone=1;return f(u,o)};
+    commit('audio',()=>{const t=track(6,'Take','audio');t.notes=[{s:0,d:32,n:60,v:1,src:sound.id,sync:false,shift:0}];p.tracks.push(t)},true);
+    await localDesk.flush().catch(()=>{});})()`);
+  assert.equal(await a.E('saveState'), 'Не збережено · повторюю спробу');
+  await a.wait(saved);
+  assert.equal(await a.E('sent.length'), 4, 'only the part that did not arrive is sent again');
+  const id = await a.E('localDesk.active().id'), n = await a.E('p.tracks.length-1');
+  const parts = async t => (await stored(t, id)).project.assets.map(x => [x.parts?.length, 'audio' in x]);
+  assert.deepEqual(await parts(a), [[3, false]]);
+  assert.ok((await list(a)).find(r => r.id === id).bytes > 7 * 1048576);
+  await a.E("commit('x',()=>{p.bpm=97},true);localDesk.flush()");
+  assert.equal(await a.E('sent.length'), 4, 'an edit without new audio sends no audio');
+  console.log('PASS server audio: sent in parts, continues after a lost connection, not sent again on edits');
+
+  const b = await tab(origin, signedIn);
+  await b.E(`localDesk.open('${id}')`);
+  const same = t => t.E(`(async()=>{const a=bank[p.tracks[${n}].notes[0].src],u=bytes(a.audio);
+    const h=new Uint8Array(await crypto.subtle.digest('SHA-256',u));return [u.length,'parts' in a,(await decode(a.id)).duration,h.join()]})()`);
+  const wav = await a.E("(async()=>[wav.length,false,44,new Uint8Array(await crypto.subtle.digest('SHA-256',wav)).join()])()");
+  assert.deepEqual(await same(b), wav);
+  const file = await b.E(`(async()=>{const x=JSON.parse(await localDesk.exportFile('${id}'));const y=await fromJSON(x);
+    return [x.assets.length,x.assets[0].parts===undefined,bytes(bank[y.tracks[${n}].notes[0].src].audio).length]})()`);
+  assert.deepEqual(file, [1, true, wav[0]]);
+  console.log('PASS server audio: another tab gets the same bytes, the JSON file contains the audio');
+
+  // The server forgets audio that left the project. Undo has to bring it back.
+  // Only the sound that is missing there is sent, not the other one.
+  await b.E(`(async()=>{const w=new AudioBuffer({length:4410,numberOfChannels:1,sampleRate:44100});
+    window.click=await addAsset('click.wav',new Uint8Array(audioWav(w,16)));
+    commit('click',()=>{const t=track(7,'Click','audio');t.notes=[{s:0,d:4,n:60,v:1,src:click.id,sync:false,shift:0}];p.tracks.push(t)},true);
+    await localDesk.flush()})()`);
+  assert.deepEqual(await parts(b), [[3, false], [1, false]]);
+  await b.E("commit('cut',()=>{p.tracks.at(-1).notes=[]},true);localDesk.flush()");
+  assert.deepEqual(await parts(b), [[3, false]]);
+  await b.E(`window.sent=[];window.realFetch=fetch;window.fetch=(u,o)=>{if(o?.body instanceof Uint8Array)sent.push(o.body.length);return realFetch(u,o)};
+    recall();localDesk.flush()`);
+  await b.wait(saved);
+  assert.deepEqual(await parts(b), [[3, false], [1, false]]);
+  assert.ok(await b.E('sent.length===1&&sent[0]===bytes(click.audio).length'));
+  console.log('PASS server audio: undo after a save sends the audio again');
+
+  // A project from before: audio inside the JSON. It opens, stays as it is, and moves on an edit.
+  const old = await b.E(`(async()=>{const x=blankProject(8);x.name='Old audio';const t=track(6,'Take','audio');
+    t.notes=[{s:0,d:4,n:60,v:1,src:'uoldtake1',sync:false,shift:0}];x.tracks.push(t);
+    const w=new AudioBuffer({length:4410,numberOfChannels:1,sampleRate:44100});
+    x.assets=[{id:'uoldtake1',cat:'Власні',name:'old.wav',n:60,bpm:0,audio:b64(new Uint8Array(audioWav(w,16)))}];
+    window.oldAudio=x.assets[0].audio;
+    return (await localDesk.api('projects','POST',{project:x})).id})()`);
+  await b.E(`localDesk.reloadRows().then(()=>localDesk.open('${old}'))`);
+  assert.ok(await b.E('bank.uoldtake1.audio===oldAudio'));
+  let row = await stored(b, old);
+  assert.deepEqual([row.version, row.project.assets[0].audio.length > 0], [1, true]);
+  await b.E("commit('x',()=>{p.bpm=93},true);localDesk.flush()");
+  row = await stored(b, old);
+  assert.deepEqual([row.project.bpm, row.project.assets[0].parts.length, 'audio' in row.project.assets[0]], [93, 1, false]);
+  assert.ok(await b.E('bank.uoldtake1.audio===oldAudio'));
+  console.log('PASS old server project: opens unchanged, its audio moves out of the JSON on the next edit');
+
+  // Another account edits the shared project at the same time as its owner. The copy after the
+  // conflict belongs to that account, so the audio has to move there too.
+  const { browserContextId } = await send('Target.createBrowserContext');
+  const c = await tab(origin, "$('access')", browserContextId);
+  await c.E(`fetch('/api/register',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({name:'Editor',email:'editor@studio.invalid',password:'two-tabs-password'})}).then(()=>{setTimeout(()=>location.reload())})`);
+  await c.wait(signedIn);
+  await b.E(`localDesk.api('library/invite','POST',{id:'${old}',email:'editor@studio.invalid'})`);
+  await c.E(`localDesk.reloadRows().then(()=>localDesk.open('${old}'))`);
+  const heard = t => t.E("(async()=>bytes(bank.uoldtake1.audio).length+' '+(await decode('uoldtake1')).duration)()");
+  assert.equal(await heard(c), '17684 0.1');
+  await b.E("commit('x',()=>{p.bpm=94},true);localDesk.flush()");
+  await c.E("commit('y',()=>{p.bpm=141},true);localDesk.flush()");
+  await c.wait(saved + " && $('saveNotice')");
+  const mine = await c.E('localDesk.active().id');
+  assert.notEqual(mine, old);
+  const own = (await stored(c, mine)).project;
+  assert.deepEqual([own.bpm, own.assets.map(x => [x.id, x.parts.length])], [141, [['uoldtake1', 1]]]);
+  assert.deepEqual((await stored(b, old)).project.bpm, 94);
+  // The owner removes the shared project for good. The copy still has its sound.
+  await b.E(`window.confirm=()=>true;localDesk.reloadRows().then(()=>localDesk.edit('${old}',true)).then(()=>localDesk.api('library/purge','POST',{id:'${old}'}))`);
+  const d = await tab(origin, signedIn, browserContextId);
+  await d.E(`localDesk.open('${mine}')`);
+  assert.equal(await heard(d), '17684 0.1');
+  await Promise.all([a.close(), b.close(), c.close(), d.close()]);
+  console.log('PASS shared project: the copy after a conflict keeps its audio in the account of the editor');
+}
+
 try {
   const [, a] = await Promise.all([twoOfflineTabs().then(staleList).then(oldRowsAndStorage), server()]);
   await permanentError(a);
+  await audioBesideProject();
   assert.deepEqual(errors, []);
 } finally {
   const closed = once(chrome, 'exit');

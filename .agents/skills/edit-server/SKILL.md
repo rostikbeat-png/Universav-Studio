@@ -12,6 +12,7 @@ The server has no framework and no dependencies. `server/main.ts` contains `stud
 | `main.mjs` | Routes, sessions, password sign-in, start-up |
 | `projects.mjs` | `check()`, project validation, create/read/update/delete |
 | `library.mjs` | Trash, sharing, dashboard |
+| `audio.ts` | Audio of projects in parts, removal of parts that nobody uses |
 | `oauth.mjs`, `oidc.mjs` | Google and Apple sign-in |
 | `ai.mjs` | Quotas, consent, AI routes |
 | `provider.mjs`, `free-providers.mjs` | Calls to AI services |

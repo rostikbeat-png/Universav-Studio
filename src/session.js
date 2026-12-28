@@ -46,7 +46,7 @@ async function shelfDo(i,op){
     if(op==='preview')return localDesk.preview(id);
     if(op==='trash'||op==='rename')return localDesk.edit(id,op==='trash');
     await localDesk.flush();
-    if(op==='json')return download(r.name+'.json',JSON.stringify((await localDesk.api('projects/'+id)).project),'application/json');
+    if(op==='json')return download(r.name+'.json',await localDesk.exportFile(id),'application/json');
     const copyRow=await localDesk.api('library/copy','POST',{id,version:r.version,english:language==='en'});
     await localDesk.reloadRows();
     return localDesk.open(copyRow.id);
@@ -168,7 +168,7 @@ function vstPanel(index){
       if(!valid())throw Error(tr('Доріжку заблоковано'));
       const duration=projectSecs(p)+2,plugin=+$('nativePlugin').value,kind=$('nativeMode').value;
       if(duration>110||p.tracks.length>=80)throw Error('VST3 · 110 s / 80 tracks');
-      if(projectFile(p).length+duration*256000>31*1048576)throw Error(txt('Перевищено розмір проєкту','Project size limit'));
+      if(!localDesk.fits(p,duration*192000))throw Error(txt('Перевищено розмір проєкту','Project size limit'));
       const body={kind,plugin,duration};
       if(kind==='instrument'){
         body.notes=lane.notes.filter(n=>!n.muted&&n.v>0).map(n=>{
@@ -224,15 +224,15 @@ async function importStems(files){
     }else if(allowed(file.name,file.size))entries.push([file.name,new Uint8Array(await file.arrayBuffer())]);
   }
   if(!entries.length||entries.length+x.tracks.length>80)throw Error(txt('Перевір формат файлів і ліміт 80 доріжок','Check audio format and 80 track limit'));
-  const ready=[];let end=bars(x),size=hosted?projectFile(x).length:0;
+  const ready=[];let end=bars(x),size=0;
   for(let [path,bytes] of entries){
     const name=path.split(/[\\/]/).pop().slice(0,160);
     notify(txt('Імпорт ','Import ')+(ready.length+1)+' / '+entries.length);
     const decoded=await context().decodeAudioData(bytes.slice().buffer);
     if(!valid())throw Error(txt('Проєкт змінився','Project changed'));
     if(/\.(webm|mp4|mov)$/i.test(name))bytes=new Uint8Array(audioWav(decoded));
-    size+=Math.ceil(bytes.length/3)*4+2048;
-    if(hosted&&size>31.8*1048576)throw Error(txt('Для цих стемів відкрий офлайн-версію. Серверний ліміт 32 МіБ.','Use offline mode for these stems. Server limit is 32 MiB.'));
+    size+=bytes.length+2048;
+    if(hosted&&!localDesk.fits(x,size))throw Error(txt('Для цих стемів не вистачає місця на сервері. Видаліть непотрібні проєкти або відкрийте офлайн-версію.','Not enough space on the server for these stems. Delete projects you do not need or use offline mode.'));
     end=Math.max(end,Math.ceil((start+decoded.duration/unit(x))/16));
     if(end>512)throw Error(tr('Довше ніж 512 тактів'));
     ready.push({name,decoded,bytes});

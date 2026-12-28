@@ -32,11 +32,11 @@ Apple sign-in was removed on purpose. Do not restore it without a request.
 | Check | Result |
 | --- | --- |
 | `npm ci` and `npm run build` in a clean clone | Same bytes as the committed `dist/Studio.html`, with LF and with CRLF sources. Before this commit the result depended on the line endings of `offline/index.html`, so CI on Linux would have rejected `e807e29` |
-| `npm test` | `RESULT: all 38 checks green` |
-| `test:unit`, `test:server`, `test:audio` | 26/26, 13/13, 4/4 |
+| `npm test` | `RESULT: all 49 checks green` |
+| `test:unit`, `test:server`, `test:audio` | 32/32, 17/17, 5/5 |
 | `test:browser` | Every block prints PASS |
 | `npm audit` | 0 vulnerabilities |
-| GitHub Actions, including Docker | Green for `8ead23c`. Later commits were not pushed when this file was written |
+| GitHub Actions, including Docker | Green for `8790494`, all seven jobs. Later commits were not pushed when this file was written |
 
 Local runs used Node 26. CI uses Node 24.
 
@@ -50,8 +50,17 @@ P0: none found.
 
 ### P1, before a release
 
-1. **Server projects hold at most 32 MiB of base64 audio**, about 2 min 20 s of 16-bit 44.1 kHz stereo WAV in total.
-2. **Personal data in public Git history.** The current files are clean, the old commits are not. The owner decides about rewriting history.
+1. **Personal data in public Git history.** The current files are clean, the old commits are not. The owner decides about rewriting history.
+
+Closed in step 6.4: a server project held at most 32 MiB of base64 audio, about 2 min 20 s of stereo WAV, and every save sent all of it again. Audio now lives beside the project JSON, see "Storage" in [architecture.md](../ai-context/architecture.md). Chrome with a local server on the development computer, 10 minutes of 16-bit stereo WAV (101 MiB) imported through the page:
+
+| Step | Time |
+| --- | --- |
+| First save, 34 parts of 3 MiB | 3.0 s |
+| Save after the next edit, no audio is sent | 4 ms |
+| Open in another tab, same bytes | 3.4 s |
+
+The limit of an account did not change: 128 MiB for all projects with their audio, and 128 MiB for the trash. One song of this size fits, two do not. A higher limit (`capacity` in `server/projects.ts`) is a decision of the owner, because it is disk space for every user.
 
 Closed in step 6.3: slow edits in large projects. Time of one edit until the next frame, on the development computer:
 
@@ -90,6 +99,8 @@ Closed in step 6.1: overwriting between two tabs, server saves without a retry, 
 
 - Old projects keep the hard clip as their limiter (no oversampling) until the user switches to the smooth one. A 7 kHz tone gave an alias at 13 kHz, 22.6 dB below the tone.
 - A server project that was moved to the trash or is no longer shared cannot be saved from an open tab. The tab shows "Unsaved · export JSON" and keeps the change until it is closed.
+- The version before step 6.4 opens a project with stored audio without its sound and refuses to save, rename or copy it. Nothing is lost: the current version reads the audio again (checked on a test database). So copy the database before the first start of a version with 6.4.
+- A page that was open during that update cannot read projects saved by the new page. Reload it.
 - The project worker gets a full copy of the project after offline saves (now only in idle time) and nobody reads the answer (plan step 0.6, owner decides).
 - `dist/Studio.html` is 8 MB in every commit that changes it (plan step 5.2, owner decides).
 
@@ -130,7 +141,7 @@ The tests use a simulated microphone that reports its true delay. Drivers often 
 
 1. Phase A in `ai-context/migration-plan.md`: the key of the owner (A.2), ten real requests (A.3), the conversation (A.9).
 2. Continue 4.13 (dialogs that are still HTML strings), next: sharing and VST3. The replacement of `render()` waits for the approval of the order in `ai-context/render-audit.md`.
-3. 6.3a, 6.4 and 6.5.
+3. 6.5.
 
 Decisions for the owner: Git history (0.4), the project worker (0.6), database move and old scripts (1.3 to 1.5), distribution of `dist/Studio.html` (5.2).
 

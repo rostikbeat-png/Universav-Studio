@@ -1,4 +1,5 @@
 import {check, projectRoute, capacity} from './projects.ts';
+import {releaseParts} from './audio.ts';
 
 import type {DatabaseSync} from 'node:sqlite';
 import type {Project} from '../src/core/project.d.ts';
@@ -25,8 +26,11 @@ function geometry(x: Project,len: number){
   });
   return {key:x.key,mode:x.mode,lanes};
 }
+function expire(db: DatabaseSync,now: number){
+  if(db.prepare('DELETE FROM bin WHERE removed<=?').run(now-lifetime).changes)releaseParts(db);
+}
 export function archive(db: DatabaseSync,owner: number,id: string,now: number){
-  db.prepare('DELETE FROM bin WHERE removed<=?').run(now-lifetime);
+  expire(db,now);
   const bytes=db.prepare('SELECT coalesce(sum(bytes),0) total FROM bin WHERE owner=?').get(owner)!.total as number;
   const r=db.prepare('SELECT bytes FROM projects WHERE owner=? AND id=?').get(owner,id) as {bytes: number};
   check(bytes+r.bytes<=capacity,413,'Кошик заповнений. Відновіть проєкти або звільніть місце.');
@@ -52,7 +56,7 @@ export function dashboard(db: DatabaseSync,user: number,now: number){
   });
 }
 export function libraryAction(db: DatabaseSync,user: number,op: string,b: unknown,now: number){
-  db.prepare('DELETE FROM bin WHERE removed<=?').run(now-lifetime);
+  expire(db,now);
   if(op==='bin')return db.prepare('SELECT id,name,removed,bytes FROM bin WHERE owner=? ORDER BY removed DESC').all(user);
   check(typeof b==='object' && b!==null && 'id' in b && typeof b.id==='string');
   if(op==='restore'||op==='purge'){
@@ -60,6 +64,7 @@ export function libraryAction(db: DatabaseSync,user: number,op: string,b: unknow
     check(item,404);
     const result=op==='restore'?projectRoute(db,user,null,'POST',{project:JSON.parse(item.data as string)},now):{};
     db.prepare('DELETE FROM bin WHERE owner=? AND id=?').run(user,b.id);
+    releaseParts(db);
     return result;
   }
   const {owner,version}=accessible(db,user,b.id);
@@ -68,7 +73,8 @@ export function libraryAction(db: DatabaseSync,user: number,op: string,b: unknow
     check('version' in b && version===b.version,409);
     const x=JSON.parse(db.prepare('SELECT data FROM projects WHERE id=?').get(b.id)!.data as string);
     x.name=x.name.slice(0,135)+' · '+('english' in b && b.english?'Copy':'Копія');
-    return projectRoute(db,user,null,'POST',{project:x},now);
+    // The copy of a shared project takes its audio from the account of the owner.
+    return projectRoute(db,user,null,'POST',{project:x},now,owner);
   }
   check(owner===user,403);
   if(op==='invite'||op==='revoke'){

@@ -8,6 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, createHash, scrypt, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { check, text, capacity, maxBody, projectRoute, report } from './projects.ts';
+import { audioSchema, partBytes, readPart, storePart } from './audio.ts';
 import { normalizeEmail, oauth, trustedOrigin } from './oauth.ts';
 import { assistant } from './ai.ts';
 import { partApprovalBytes } from './part-protocol.ts';
@@ -27,8 +28,8 @@ const derive = (password: string,salt: string) => new Promise<Buffer>((resolve,r
   scrypt(password,salt,64,{N:131072,r:8,p:1,maxmem:160*1024*1024},
     (err,key) => err ? reject(err) : resolve(key)));
 const day = 86400000;
-async function json(req: IncomingMessage, limit: number) {
-  check(/^application\/json(?:;\s*charset=utf-8)?$/i.test(req.headers['content-type'] ?? ''),415);
+async function read(req: IncomingMessage, type: RegExp, limit: number) {
+  check(type.test(req.headers['content-type'] ?? ''),415);
   check(!req.headers['content-length'] || +req.headers['content-length'] <= limit,413);
   let length = 0;
   const chunks = [];
@@ -37,8 +38,12 @@ async function json(req: IncomingMessage, limit: number) {
     check(length <= limit,413);
     chunks.push(chunk);
   }
+  return Buffer.concat(chunks);
+}
+async function json(req: IncomingMessage, limit: number) {
+  const bytes = await read(req,/^application\/json(?:;\s*charset=utf-8)?$/i,limit);
   let data: unknown;
-  try { data = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks))); }
+  try { data = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)); }
   catch { check(false); }
   check(data && typeof data === 'object' && !Array.isArray(data));
   return data as Record<string,unknown>;
@@ -73,6 +78,7 @@ export function studio({file, daily = 8, clock = Date.now, env = {}, provider, t
       bytes INTEGER,data TEXT);
     CREATE INDEX IF NOT EXISTS by_owner ON projects(owner,updated);`);
   librarySchema(db);
+  audioSchema(db,clock());
   const vst=vstBridge(env,!!external);
   const ai = assistant({db,clock,daily,env,provider,timeout});
   const sounds = soundLibrary({fetcher:soundFetch,clock});
@@ -144,11 +150,13 @@ export function studio({file, daily = 8, clock = Date.now, env = {}, provider, t
       return {};
     }
     const match = /^\/api\/projects(?:\/([0-9a-f-]{36}))?$/.exec(path);
+    const sound = /^\/api\/projects\/([0-9a-f-]{36})\/audio\/([0-9a-f]{64})$/.exec(path);
     const session = () => db.prepare(`SELECT id,name,users.email,period,spent,g.email AS google FROM users JOIN sessions
       ON users.id=sessions.owner LEFT JOIN google_sessions g ON g.hash=sessions.hash
       WHERE sessions.hash=? AND expires>?`).get(hash,clock()) as Session | undefined;
     check(session(),401,'Увійдіть знову');
-    const body = method === 'GET' ? null : await json(req,(match && ['PUT','POST'].includes(method) || path==='/api/vst' && vst.list().length) ? maxBody :
+    const part = path === '/api/audio' && method === 'POST' ? await read(req,/^application\/octet-stream$/i,partBytes) : null;
+    const body = method === 'GET' || part ? null : await json(req,(match && ['PUT','POST'].includes(method) || path==='/api/vst' && vst.list().length) ? maxBody :
       path === '/api/parts/approve' ? partApprovalBytes : 4096);
     const user = session();
     check(user,401);
@@ -188,10 +196,17 @@ export function studio({file, daily = 8, clock = Date.now, env = {}, provider, t
       res.setHeader('Content-Disposition','inline; filename="sample.wav"');
       return res.end(bytes);
     }
+    if (method === 'GET' && sound) {
+      const bytes = readPart(db,accessible(db,id,sound[1]).owner,sound[1],sound[2]);
+      res.setHeader('Content-Type','application/octet-stream');
+      res.setHeader('Content-Length',String(bytes.length));
+      return res.end(bytes);
+    }
     db.exec('BEGIN IMMEDIATE');
     try {
       let result: unknown;
-      if(path.startsWith('/api/library/')&&method==='POST'){
+      if(part)result=storePart(db,id,part,clock());
+      else if(path.startsWith('/api/library/')&&method==='POST'){
         result=libraryAction(db,id,path.slice('/api/library/'.length),body,clock());
       } else if(match){
         const key=match[1];
@@ -200,7 +215,8 @@ export function studio({file, daily = 8, clock = Date.now, env = {}, provider, t
           const owner=key?accessible(db,id,key).owner:id;
           check(id===owner || ['GET','PUT'].includes(method),403);
           if(key && method==='DELETE')archive(db,id,key,clock());
-          result=projectRoute(db,owner,key,method,body,clock());
+          // New audio of an editor waits in the editor's account until the project is saved.
+          result=projectRoute(db,owner,key,method,body,clock(),id);
           if(key && owner!==id)(result as {shared?:boolean}).shared=true;
         }
       }
@@ -227,9 +243,9 @@ export function studio({file, daily = 8, clock = Date.now, env = {}, provider, t
       const data = await handle(req,res);
       if (!res.writableEnded) res.end(JSON.stringify(data));
     } catch (error) {
-      const e = error as Error & {status?:number};
+      const e = error as Error & {status?:number; missing?:string[]};
       res.statusCode = e.status || 500;
-      res.end(JSON.stringify({error:e.status ? e.message : 'Помилка локального сервера'}));
+      res.end(JSON.stringify({error:e.status ? e.message : 'Помилка локального сервера',missing:e.missing}));
     }
   });
   server.once('close',()=>db.close());

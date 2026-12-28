@@ -165,6 +165,6 @@ Order from the audit of 28 December 2026. 6.1 and 6.2 protect user work, so they
   Check: `npm run test:speed` (part of `test:browser`): one edit takes under 50 ms with 24 tracks and 11,500 notes. The first CI run (28 December 2026) passed with 36.2, 4.7 and 38.4 ms. Eight local runs gave the same medians within 3 ms, twice slower hardware misses the limit (numbers in `docs/HANDOFF.md`). Do not raise the limit. The other panels still go through `render()`, see 4.12.
 - [x] **6.3a Import without `rack`**: a missing `rack` takes the defaults of the studio, as a file without `master` always did: the hard limiter for the master, no effects for a track. A damaged list is refused with the name of the track.
   Check: `tests/session.mjs` covers missing, `null` and damaged `rack` for the master and for a track. Old files give the same project as before.
-- [ ] **6.4 Audio storage on the server** outside the project JSON.
-  Check: a project with 10 minutes of WAV saves. The migration is tested on a copy of a database.
+- [x] **6.4 Audio storage on the server** outside the project JSON. Parts of 3 MiB in the tables `audio` and `audio_use`, only new sounds are sent. Old projects move with their next save, nothing is converted at the start.
+  Check: `tests/audio-storage.mjs` (10 minutes of WAV, rights, trash, sharing, a database from before this step) and `npm run test:saving` (lost connection, undo, conflict, old project in Chrome). The databases of the tests are synthetic. The owner has not updated the real studio yet: copy its database first.
 - [ ] **6.5 Release**: 5.2, tags, and a manual check of sound, Google sign-in and one AI provider on a clean computer.
