@@ -192,8 +192,8 @@ await withStudio(async () => {
     await E('clip(4)');
     await E("$('clip-slice').click()");
     await wait("$('pads')?.querySelectorAll('button').length>4");
-    // Two seconds at 120 BPM are four beats.
-    await is('[slices,$("pads").closest("details").open]', [[0, .5, 1, 1.5, 2], true]);
+    // Two seconds at 120 BPM are four beats. A browser that plays at 44.1 kHz decodes the file into 1.99998 s.
+    await is('[slices.map(x=>Math.round(x*1000)/1000),$("pads").closest("details").open]', [[0, .5, 1, 1.5, 2], true]);
     await E("$('clip-layers').click()");
     await is("[$('modal').open,!!$('splitLayers')]", [true, true]);
     await E("$('modal').close()");
