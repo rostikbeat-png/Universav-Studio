@@ -63,7 +63,7 @@ The server entry point is `server/main.ts`. Run `npm start` to compile and start
 
 | Mode | Where |
 | --- | --- |
-| Offline | IndexedDB `UAStudio2` (stores `music`, `audio`) and localStorage keys `us2.*`, `us.language` |
+| Offline | IndexedDB `UAStudio2` (stores `music`, `audio`) and localStorage keys `us2.*`, `us.language`, `us.model` (last chosen AI model, server mode) |
 | Server | SQLite, path in `STUDIO_DB_PATH`, otherwise `studio-local.sqlite` in the repository root. In Docker: volume `studio-data`, file `/data/studio-local.sqlite` |
 
 SQLite runs in WAL mode. New data can sit in the `-wal` file next to the database. A copy of the `.sqlite` file alone can be empty: stop the server and copy all files that start with the database name.

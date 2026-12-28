@@ -11,7 +11,9 @@ export interface EngineView {
   hosted: boolean;
   original: boolean;
   studioMode: boolean;
-  groups: { label: string; items: { id: string; label: string; enabled: boolean }[] }[];
+  groups: { label: string; items: { id: string; label: string; enabled: boolean; locked: boolean }[] }[];
+  about: string;
+  guide: { title: string; models: { id: string; name: string; about: string; locked: boolean; state: string }[] };
   unavailable: boolean;
   blueprint: boolean;
   gptReady: boolean;

@@ -87,3 +87,23 @@ export async function checkFreeEngineUI(E,wait) {
     if(await E("language")!==initialLang)await E("$('language').click()");
   }
 }
+
+// The same server, another verified account in the same browser: the same models, no advice for the owner
+// of the server, own credits, and the model chosen last time in this browser.
+export async function checkFreeGuestUI(E,wait) {
+  await wait("$('mixModel') && localDesk.profile().ai.provider==='free'");
+  assert.equal(await E("localDesk.profile().owner"),false);
+  assert.deepEqual(await E("[localDesk.profile().quota.remaining,localDesk.profile().ai.sharedRemaining]"),[8,7]);
+  assert.ok(await E("$('mixModel').value===''"));
+  await E("$('mixModel').value='openrouter/free';$('mixModel').dispatchEvent(new Event('change'))");
+  await wait("$('mixModel').value==='openrouter/free' && document.querySelector('.modelAbout')");
+  assert.ok(await E("document.querySelector('.engineStatus').textContent.includes('OpenRouter') && document.querySelectorAll('.modelGuide [data-model]').length===3"));
+  assert.ok(await E("!/Configure-Free-Engines|STUDIO_|(?<![а-яіїє])ключ|білінг|OpenCode CLI/i.test($('aside').textContent)"),'owner advice is hidden');
+  await E("window.previousPage=true;location.reload()");
+  await wait("!window.previousPage && $('newLocal')");
+  await E("$('newLocal').click();localDesk.flush()");
+  await wait("$('mixModel')");
+  assert.ok(await E("$('mixModel').value==='openrouter/free' && $('mixConsent').required && !$('mixConsent').checked"));
+  await E("$('mixModel').value='';$('mixModel').dispatchEvent(new Event('change'))");
+  console.log("PASS another verified user: same free models, own credits, no setup advice, last model restored without consent");
+}

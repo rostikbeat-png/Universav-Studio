@@ -1,7 +1,7 @@
 "use strict";
 const coProducer = (() => {
   // Start with a new composition, never with an edit to the current session.
-  let model = "", promptText = "", pending = false, preview, feedback = "", original = true, created = "", createdId=null, isError=false, requestPhase="plan";
+  let model = "", promptText = "", pending = false, preview, feedback = "", original = true, created = "", createdId=null, isError=false, requestPhase="plan", restored=false;
   const constraints = {genre:"",tempo:"",key:"",bars:""};
   let studioMode=false, studioChoice="command", studioEngine="local", studioValues={}, studioPreview=null, studioReport=null, studioFeedback="";
   const t = (uk,en) => language==="en" ? en : uk;
@@ -28,18 +28,14 @@ const coProducer = (() => {
     {models:[],reason:tr("Для ШІ запустіть локальний сервер і ввійдіть через Google.")};
   // Names of supported engines are public; actual availability and capabilities
   // come from the server. A known model ID alone never enables dispatch.
-  const externalFreeConsent="external-free-v1";
-  const freeGroups=[
-    {id:"ollama",label:"Ollama / Qwen",ids:qwenModels,external:false},
-    {id:"openrouter",label:"OpenRouter",ids:["openrouter/free","openrouter/z-ai/glm-5.3:free","openrouter/nvidia/nemotron-3.5-super-vl:free"],external:true},
-    {id:"groq",label:"Groq",ids:["groq/openai/gpt-oss-20b","groq/openai/gpt-oss-120b"],external:true},
-    {id:"gemini",label:"Gemini",ids:["gemini/gemini-3.5-flash-lite"],external:true},
-  ];
+  const freeGroups=freeEngines.map(e=>({
+    id:e.id,label:e.group??e.label,ids:e.models.map(m=>m.id),models:e.models,pricing:e.pricing,external:e.pricing!=="local",
+  }));
   const groupOf=id=>freeGroups.find(g=>g.ids.includes(id));
   function freeDescriptor(id,ai=info()) {
     const group=groupOf(id),m=ai.provider==="free"&&Array.isArray(ai.modelInfo)&&ai.modelInfo.find(x=>x?.id===id);
     return group&&m&&m.provider===group.id&&m.free===true&&m.external===group.external&&
-      m.consent===(group.external?externalFreeConsent:true)&&Array.isArray(m.tasks)?m:null;
+      m.consent===aiTasks.mix.consent[group.external?"external":"local"]&&Array.isArray(m.tasks)?m:null;
   }
   function modelAvailable(id,task="mix",ai=info()) {
     if(!Array.isArray(ai.models)||!ai.models.includes(id))return false;
@@ -54,22 +50,31 @@ const coProducer = (() => {
   function providerName(id) {
     return paid(id)?"OpenAI / GPT":groupOf(id)?.label||t("локальний сумісний сервіс","local compatible service");
   }
-  function consentFor(id) {
-    if(paid(id))return paidConsent;
-    return groupOf(id)?.external?externalFreeConsent:true;
+  function consentFor(id,task) {
+    return aiTasks[task].consent[paid(id)?"paid":groupOf(id)?.external?"external":"local"];
+  }
+  // Setup advice is for the owner of the server. The offline page has no other users.
+  const forOwner = () => !hosted || localDesk.profile().owner===true;
+  function modelNote(id,ai) {
+    const model=groupOf(id)?.models.find(m=>m.id===id);
+    if(!model)return null;
+    const locked=freeDescriptor(id,ai)?.allowed===false;
+    return {id,name:model.name,about:model.about[language]??model.about.uk,locked,
+      state:locked?t("вищий рівень доступу","higher access level"):""};
   }
   function modelOptions(ai,task,current) {
-    const option = (id, label) => ({ id, label, enabled: modelAvailable(id, task, ai) });
+    const option = (id, label) => {
+      const note = modelNote(id,ai);
+      return { id, label:note?.locked ? "🔒 "+label+" · "+note.state : label, enabled: modelAvailable(id, task, ai), locked:!!note?.locked };
+    };
     const gpt = gptModels.filter(id => modelAvailable(id,task,ai) || id === current);
     const groups = freeGroups.map(g => {
       const rate = !g.external ? t("локально · 1 кр.","local · 1 cr.") :
-        g.id === "openrouter" ? t("безкоштовний API · 1 кр.","free-tier API · 1 cr.") :
+        g.pricing === "zero-price" ? t("безкоштовний API · 1 кр.","free-tier API · 1 cr.") :
           t("умовно безкоштовний API · 1 кр.","conditional free-tier API · 1 cr.");
       return {
         label: g.label + " · " + rate,
-        items: g.ids.map(id => option(id, freeDescriptor(id,ai)?.label ||
-          (g.id === "ollama" ? id : id === "openrouter/free" ? t("Безкоштовний маршрутизатор","Free router") :
-            id.slice(id.indexOf("/") + 1)))),
+        items: g.models.map(m => option(m.id,m.name)),
       };
     });
     if (gpt.length) groups.unshift({label:tr("OpenAI · платний API · 1 кр."), items:gpt.map(id=>option(id,id))});
@@ -83,7 +88,7 @@ const coProducer = (() => {
     const ua={
       "Ollama not reachable or no approved local Qwen models installed.":"Ollama недоступна або дозволені локальні моделі Qwen не встановлено.",
       "API key not configured.":"API-ключ не налаштовано.",
-      "Free Groq account confirmation required.":"Потрібне підтвердження безкоштовного облікового запису Groq.",
+      "This engine is not available now.":"Цей рушій зараз недоступний.",
       "Unbilled Gemini project confirmation required.":"Потрібне підтвердження Gemini-проєкту без оплати.",
       "Daily provider dispatch limit reached.":"Денний ліміт запитів рушія вичерпано.",
       "Shared daily dispatch limit reached.":"Спільний денний ліміт запитів вичерпано.",
@@ -96,9 +101,12 @@ const coProducer = (() => {
       "Configured zero-price routing; live access not verified.":"Налаштовано маршрутизацію з нульовою ціною; реальний доступ ще не перевірено.",
       "Operator-confirmed free tier; billing status is not independently verified. Keep billing disabled.":"Оператор підтвердив безкоштовний рівень; статус оплати незалежно не перевірено. Залишайте білінг вимкненим."
     };
-    return language==="uk"?(Object.hasOwn(ua,message)?ua[message]:message):tr(message);
+    if(language!=="uk")return tr(message);
+    const account=/^Free (.+) account confirmation required\.$/.exec(message);
+    return account?"Потрібне підтвердження безкоштовного облікового запису "+account[1]+".":Object.hasOwn(ua,message)?ua[message]:message;
   }
   function engineSummary(ai=info()) {
+    const owner=forOwner();
     const entries=freeGroups.map(g=>{
       const status=ai.provider==="free"&&Array.isArray(ai.engines)?ai.engines.find(e=>e?.id===g.id):null;
       const available=g.ids.some(id=>modelAvailable(id,"any",ai));
@@ -108,14 +116,18 @@ const coProducer = (() => {
         t("Не налаштовано або недоступно для цього сеансу.","Not configured or unavailable for this session.");
       const limit=Number.isInteger(status?.remaining)&&Number.isInteger(status?.limit)?
         " · "+t("ліміт ","allowance ")+status.remaining+" / "+status.limit:"";
-      const notices=[...new Set((status?.models||[]).map(m=>m.notice).filter(Boolean))].map(freeStatusText);
+      const notices=owner?[...new Set((status?.models||[]).map(m=>m.notice).filter(Boolean))].map(freeStatusText):[];
       return {id:g.id,label:g.label,available,description:reason+limit+(notices.length?" · "+notices.join(" · "):"")};
     });
     const compatible=ai.provider==="compatible"&&mixModels.some(id=>modelAvailable(id,"mix",ai));
-    entries.push({id:"opencode",label:"OpenCode",available:compatible,description:compatible?
+    if(owner||compatible)entries.push({id:"opencode",label:"OpenCode",available:compatible,description:compatible?
         t("Доступний виділений локальний сумісний сервіс, лише мікс.","Dedicated compatible local service available, mix only."):
         t("Окремий безкоштовний зовнішній API не підключено; доступ через OpenCode CLI не надає API для студії.","No separate free external API is connected; OpenCode CLI access does not provide a Studio API.")});
-    return {entries, title:t("Стан безкоштовних рушіїв","Free engine status"), hint:t("Зовнішні безкоштовні API потребують окремих ключів і власних лімітів. Groq та Gemini доступні після підтвердження безкоштовного небілінгового плану. Запустіть Configure-Free-Engines.cmd на своєму ПК, введіть ключі у захищеному локальному вікні, потім перезапустіть студію через free launcher. Ollama не потребує ключа. Не вводьте ключі в чаті чи браузері. Платні моделі не підставляються.","External free APIs require separate keys and provider limits. Groq and Gemini require confirmation of an unbilled free plan. Run Configure-Free-Engines.cmd on your PC, enter keys in the protected local window, then restart Studio using the free launcher. Ollama needs no key. Never enter keys in chat or the browser. No paid fallback.")};
+    const conditional=freeEngines.filter(e=>e.pricing==="conditional-free").map(e=>e.label);
+    const names=[conditional.slice(0,-1).join(", "),conditional.at(-1)].filter(Boolean).join(t(" та "," and "));
+    return {entries, title:t("Стан безкоштовних рушіїв","Free engine status"), hint:!owner?
+      t("Оберіть модель зі списку, більше нічого налаштовувати не треба. Один запит коштує 1 кредит студії.","Choose a model from the list, there is nothing else to set up. One request costs 1 Studio credit."):
+      t("Зовнішні безкоштовні API потребують окремих ключів і власних лімітів. "+names+" доступні після підтвердження безкоштовного небілінгового плану. Запустіть Configure-Free-Engines.cmd на своєму ПК, введіть ключі у захищеному локальному вікні, потім перезапустіть студію через free launcher. Ollama не потребує ключа. Не вводьте ключі в чаті чи браузері. Платні моделі не підставляються.","External free APIs require separate keys and provider limits. "+names+" require confirmation of an unbilled free plan. Run Configure-Free-Engines.cmd on your PC, enter keys in the protected local window, then restart Studio using the free launcher. Ollama needs no key. Never enter keys in chat or the browser. No paid fallback.")};
   }
   function engineView(command) {
     const ai = info(), current = command ? studioEngine : model;
@@ -123,6 +135,9 @@ const coProducer = (() => {
     return {
       current, pending, hosted, original, studioMode, toolsLabel:t("Інструменти","Studio tools"),
       groups: modelOptions(ai, command ? "actions" : "any", current),
+      about: modelNote(current, ai)?.about || "",
+      guide: {title:t("Що вміють моделі","What the models do"),
+        models:ai.provider==="free" ? freeGroups.flatMap(g=>g.ids).filter(id=>freeDescriptor(id,ai)).map(id=>modelNote(id,ai)) : []},
       unavailable: command && studioRemote() && !modelAvailable(current, "actions", ai),
       blueprint: supportsBlueprint(model), gptReady: gptModels.some(m => modelAvailable(m,"any",ai)),
       provider: ai.provider, reason: ai.reason ? freeStatusText(ai.reason) : "",
@@ -146,6 +161,24 @@ const coProducer = (() => {
   }
   function selectModel(value) {
     select(value,value!=="rules" && original && (!value || supportsBlueprint(value)));
+    // Not remember(): it keeps nothing about hosted projects. This is the id of a public model, like us.language.
+    if (model===value) try { localStorage.setItem("us.model",value); } catch {}
+  }
+  // The last choice of this browser, once, and only when the server says it can be used now.
+  function restoreModel() {
+    if (restored || !hosted || !info().provider) return;
+    restored = true;
+    let saved = null;
+    try { saved = localStorage.getItem("us.model"); } catch {}
+    if (!saved || saved==="rules" || model || studioMode || pending || preview || promptText) return;
+    if (modelAvailable(saved,"any")) {
+      model = saved;
+      original = supportsBlueprint(saved);
+    } else {
+      const name = groupOf(saved)?.models.find(m=>m.id===saved)?.name || [...gptModels,...mixModels].find(id=>id===saved);
+      if (name) feedback = t("Модель «"+name+"», яку ви обирали минулого разу, зараз недоступна. Працюють локальні правила. Оберіть іншу модель у списку.",
+        "The model “"+name+"” you chose last time is not available now. Local rules are active. Choose another model from the list.");
+    }
   }
   function setTask(creation) {
     if (pending || !studioMode && creation===original && mixer()) return;
@@ -334,6 +367,7 @@ const coProducer = (() => {
     return prefix+tr("Дозволяю передати")+" "+target+" "+data+caution;
   }
   function draw(head) {
+    restoreModel();
     if(studioMode)return drawStudio(head);
     if (preview && !currentPlan(preview)) {
       preview = null;isError=true;
@@ -398,7 +432,7 @@ const coProducer = (() => {
       const y = {model,id,version,rev:revision,state,original};
       verify(y);
       const result = await localDesk.api(original?"blueprint":"mix","POST",{
-        id,version,prompt:original?remoteBrief(prompt,params):prompt,model,consent:consentFor(model),request:crypto.randomUUID(),
+        id,version,prompt:original?remoteBrief(prompt,params):prompt,model,consent:consentFor(model,original?"blueprint":"mix"),request:crypto.randomUUID(),
       });
       verify(y);
       if (result.model !== model) throw Error(tr("Модель не збігається"));
@@ -741,7 +775,7 @@ const coProducer = (() => {
         if(!row)throw Error(tr("Спочатку збережіть проєкт"));
         const {id,version}=row;
         if(!modelAvailable(chosen,"actions"))throw Error(t("Рушій недоступний. Оберіть інший вручну.","Engine unavailable. Choose a different engine manually."));
-        const result=await localDesk.api("actions","POST",{id,version,prompt:v.command.trim().replace(/\s+/g," "),model:chosen,consent:consentFor(chosen),request:crypto.randomUUID()});
+        const result=await localDesk.api("actions","POST",{id,version,prompt:v.command.trim().replace(/\s+/g," "),model:chosen,consent:consentFor(chosen,"actions"),request:crypto.randomUUID()});
         if(!sameStamp(s)||localDesk.active()?.id!==id||localDesk.active()?.version!==version)throw Error(studioStale());
         if(result.model!==chosen||!Array.isArray(result.plan?.actions)||typeof result.token!=="string")throw Error(t("Неприпустимий план моделі.","Invalid model plan."));
         studioPreview={kind:"action",stamp:s,plan:producerActions.preview(result.plan.actions),remote:{id,version,model:chosen,token:result.token,plan:result.plan}};

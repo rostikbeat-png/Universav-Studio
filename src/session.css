@@ -120,6 +120,7 @@ nav .active,.tabs .active{color:var(--green);border-color:var(--green)}
 #aside #mixPrompt{padding:11px;min-height:110px;border:1px solid #393a46;border-radius:10px;font-size:13px}
 #aside .engineInfo{font-size:11px;color:var(--sub)}
 #aside .engineInfo summary{padding:3px 0}
+#aside .modelGuide .locked{opacity:.6}
 #aside .engineInfo[open]{display:flex;flex-direction:column;gap:7px}
 #aside .keksEntry{font-size:12px;padding:7px 10px;margin-bottom:9px}
 #aside .contextLine{padding:4px 0 8px;line-height:1.5}

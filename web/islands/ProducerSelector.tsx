@@ -18,9 +18,21 @@ export function onSelection(select: (value: string) => void) {
 function Models({ view }: { view: EngineView }) {
   return view.groups.map(group => <optgroup label={group.label} key={group.label}>
     {group.items.map(item => <option key={item.id} value={item.id} disabled={!item.enabled}>
-      {item.label + (item.enabled ? '' : ' · ' + tr("недоступно"))}
+      {item.label + (item.enabled || item.locked ? '' : ' · ' + tr("недоступно"))}
     </option>)}
   </optgroup>);
+}
+
+function ModelGuide({ view }: { view: EngineView }) {
+  return <>
+    {view.about && <small className="modelAbout">{view.about}</small>}
+    {view.guide.models.length > 0 && <details className="engineInfo modelGuide">
+      <summary>{view.guide.title}</summary>
+      {view.guide.models.map(m => <small key={m.id} data-model={m.id} className={m.locked ? 'locked' : ''}>
+        <b>{m.name}</b> · {m.about}{m.locked && <> <StudioIcon name="lock" size={12} /> {m.state}</>}
+      </small>)}
+    </details>}
+  </>;
 }
 
 function Allowance({ view }: { view: EngineView }) {
@@ -41,6 +53,7 @@ export function CommandEngine() {
       <option value="local">{tr("Локальні правила (без ШІ) · 0 кр.")}</option>
       <Models view={view} />
     </select>
+    <ModelGuide view={view} />
     {view.unavailable && <small>{tr("Вибрана модель наразі недоступна. Оберіть інший рушій вручну.")}</small>}
     <EngineStatus engines={view.engines} />
     <Allowance view={view} />
@@ -69,6 +82,7 @@ export function ProducerSelector() {
         <option value="rules">{tr("Мікшер · правила · 0 кр.")}</option>
         <Models view={view} />
       </select>
+      <ModelGuide view={view} />
       <details className="engineInfo">
         <summary>{tr("Стан підключення")}</summary>
         <small className={view.gptReady ? 'providerState ready' : 'providerState'}><span />

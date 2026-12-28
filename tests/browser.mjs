@@ -18,7 +18,7 @@ import {checkEditorPanes} from './editor-panes.mjs';
 import {checkHandoff} from './handoff-browser.mjs';
 import {checkMastering} from './mastering-browser.mjs';
 import {checkAudioTools} from './audio-tools.mjs';
-import {checkFreeEngineUI} from './free-engine-ui.mjs';
+import {checkFreeEngineUI,checkFreeGuestUI} from './free-engine-ui.mjs';
 import {checkOnlineHosted,checkOnlineOffline} from './online-browser.mjs';
 
 const dir = mkdtempSync(resolve('tests/chrome-'));
@@ -354,7 +354,7 @@ try {
   } finally { gapp.close(); gapp.closeAllConnections(); await once(gapp,'close'); }
   const ffile=resolve(dir,'free.sqlite');
   const fenv={STUDIO_AI_PROVIDER:'free',STUDIO_FREE_ACCESS:'verified-google',STUDIO_FREE_GLOBAL_DAILY_LIMIT:'10',
-    STUDIO_AI_PORT:'11555',STUDIO_OPENROUTER_API_KEY:'synthetic-only'};
+    STUDIO_AI_PORT:'11555',STUDIO_OPENROUTER_API_KEY:'synthetic-only',STUDIO_AI_OWNER_EMAIL:owner};
   let freeCalls=0;
   const fapp=studio({file:ffile,env:fenv,provider:freeEngine(fenv,async(url,o)=>{
     freeCalls++;
@@ -367,11 +367,18 @@ try {
   fapp.listen(0,'127.0.0.1');await once(fapp,'listening');
   try{
     const url='http://127.0.0.1:'+fapp.address().port;testOrigins.add(url);
-    await send('Network.setCookie',{url:url+'/api',path:'/api',httpOnly:true,name:'us05',value:fixture(ffile,'freeguest@studio.invalid').slice(5)});
+    await send('Network.setCookie',{url:url+'/api',path:'/api',httpOnly:true,name:'us05',value:fixture(ffile).slice(5)});
     await send('Page.navigate',{url:url+'/'});
     await wait("location.origin==='"+url+"' && $('newLocal')");
     await E("$('newLocal').click();localDesk.flush()");
     await checkFreeEngineUI(E,wait);
+    assert.equal(freeCalls,3);
+    await E("window.previousPage=true");
+    await send('Network.setCookie',{url:url+'/api',path:'/api',httpOnly:true,name:'us05',value:fixture(ffile,'freeguest@studio.invalid').slice(5)});
+    await send('Page.reload');
+    await wait("!window.previousPage && $('newLocal')");
+    await E("$('newLocal').click();localDesk.flush()");
+    await checkFreeGuestUI(E,wait);
     assert.equal(freeCalls,3);
   }finally{fapp.close(); fapp.closeAllConnections();await once(fapp,'close');}
   await send('Page.navigate',{url:pathToFileURL(resolve('dist/Studio.html')).href});
