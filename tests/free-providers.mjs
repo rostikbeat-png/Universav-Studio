@@ -7,8 +7,8 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {resolve,sep} from 'node:path';
 import {studio} from '../server/main.ts';
 import {freeEngine,configuredProvider} from '../server/provider.ts';
-import {freePolicy,verifiedFreeUser,freeModelInfo,externalFreeConsent} from '../server/free-providers.ts';
-import {qwenModels} from '../src/mix-plan.mjs';
+import {freePolicy,verifiedFreeUser,freeModelInfo} from '../server/free-providers.ts';
+import {qwenModels,externalFreeConsent} from '../src/mix-plan.mjs';
 import {owner,fixture,plan,blueprint} from './ai-fixture.mjs';
 import {project} from './project.mjs';
 
@@ -129,7 +129,7 @@ const me=async cookie=>(await call('me',cookie)).x;
 const request=(row,model,extra={})=>({id:row.id,version:row.version,model,
   prompt,request:randomUUID(),consent:qwenModels.includes(model)?true:externalFreeConsent,...extra});
 const used=()=>{
-  const db=new DatabaseSync(file);try{return Object.fromEntries(db.prepare('SELECT provider,attempts FROM free_daily_dispatch WHERE period=?').all(Math.floor(now/day)).map(r=>[r.provider,r.attempts]));}finally{db.close();}
+  const db=new DatabaseSync(file);try{return Object.fromEntries(db.prepare('SELECT engine,attempts FROM free_engine_dispatch WHERE period=?').all(Math.floor(now/day)).map(r=>[r.engine,r.attempts]));}finally{db.close();}
 };
 try {
   assert.deepEqual(freeModelInfo.map(m=>m.id),[qwenSmall,qwenLarge,router,'openrouter/z-ai/glm-5.3:free','openrouter/nvidia/nemotron-3.5-super-vl:free',groq20,groq120,gemini]);

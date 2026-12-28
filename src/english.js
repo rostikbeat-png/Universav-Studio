@@ -825,6 +825,7 @@ const english = {
   "До 6 запитів на хвилину": "Up to 6 requests per minute",
   "Повторний або паралельний запит": "Duplicate or concurrent request",
   "Кредити на сьогодні вичерпано": "Daily credits exhausted",
+  "Ця модель недоступна на вашому рівні доступу. Оберіть іншу модель.": "This model is not included in your access level. Choose another model.",
   "ШІ недоступний для цього сеансу": "AI unavailable for this session",
   "Цей сервіс не підтримує план аранжування": "This service does not support arrangement plans",
   "Проєкт недоступний": "Project unavailable",

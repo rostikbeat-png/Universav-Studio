@@ -5,23 +5,24 @@ import { configuredProvider,openaiPolicy,verifiedOpenaiUser } from './provider.t
 import { freePolicy,verifiedFreeUser } from './free-providers.ts';
 import { safeBrief } from './brief.ts';
 import { actionSnapshot, validateActions } from './action-protocol.ts';
-import { mixModels, qwenModels, paidConsent, mixSnapshot, validateMix, validateBlueprint } from '../src/mix-plan.mjs';
+import { aiTasks, freeEngines, modelLevels, mixModels, qwenModels, mixSnapshot, validateMix, validateBlueprint } from '../src/mix-plan.mjs';
 
 import type { DatabaseSync } from 'node:sqlite';
-import type { FreeRequest, freeProvider } from './free-providers.ts';
+import type { FreeRequest, Task, freeProvider } from './free-providers.ts';
+import type { Project } from '../src/core/project.d.ts';
 
 type User = {id:number; email:string; google:string|null};
 type FreeEngine = NonNullable<ReturnType<typeof freeProvider>>;
 type Provider = ((input:FreeRequest)=>Promise<unknown>) & {
   installed?: () => Promise<string[]>;
   openaiModels?: readonly string[];
-} & Partial<Pick<FreeEngine,'free'|'policy'|'engines'|'available'|'known'>>;
+} & Partial<Pick<FreeEngine,'free'|'policy'|'catalogue'|'engines'|'available'|'known'>>;
 export type AssistantOptions = {
   db: DatabaseSync; clock: () => number; daily: number; env?: NodeJS.ProcessEnv;
   provider?: Provider|null; timeout?: number;
 };
 type Preview = {
-  original:boolean; actions:boolean; hash:string; owner:number; id:string;
+  task:PlanTask; hash:string; owner:number; id:string;
   version:number; json:string; until:number;
 };
 
@@ -29,12 +30,25 @@ const uuid = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{8}
 const stale = 'Проєкт змінився. Підготуйте новий план.';
 const day = 86400000;
 
+// One entry per task that returns a plan for a project: the check of the answer and what the model gets.
+// The routes /api/<task> and /api/<task>/approve are listed in main.ts.
+type PlanTask = Exclude<Task,'mastering'>;
+const planTasks: Record<PlanTask,{validate:(plan:any,project:Project)=>unknown; context:(project:Project)=>Partial<FreeRequest>}> = {
+  mix:{validate:validateMix,context:project=>({metadata:mixSnapshot(project)})},
+  blueprint:{validate:validateBlueprint,context:()=>({original:true})},
+  actions:{validate:validateActions,context:project=>({actions:true,metadata:actionSnapshot(project)})},
+};
+
+// The only place that decides which models an account may use. Subscriptions will be read here.
+const levelOf = (_user: User) => 'free';
+const mayUse = (user: User,model: {level:string}) => modelLevels.indexOf(model.level)<=modelLevels.indexOf(levelOf(user));
+
 export function assistant({db,clock,daily,env={},provider = configuredProvider(env),timeout = 30000}: AssistantOptions) {
   const local = !!provider?.installed;
   const paid = provider?.openaiModels;
   const free = provider?.free===true;
   const localTimeout=free&&/^[1-9]\d{3,5}$/.test(env.STUDIO_FREE_LOCAL_TIMEOUT_MS||'')?Math.max(timeout,Math.min(120000,Number(env.STUDIO_FREE_LOCAL_TIMEOUT_MS))):timeout;
-  const freeConfig=freePolicy(env);
+  const freeConfig=freePolicy(env,provider?.catalogue??freeEngines);
   const freeConfigured=free&&!!freeConfig&&JSON.stringify(provider.policy)===JSON.stringify(freeConfig);
   const owner = typeof env.STUDIO_AI_OWNER_EMAIL==='string'?env.STUDIO_AI_OWNER_EMAIL.trim().normalize('NFKC').toLowerCase():undefined;
   const policy = openaiPolicy(env);
@@ -47,8 +61,18 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
     CREATE UNIQUE INDEX IF NOT EXISTS single_mix ON mix_requests(owner) WHERE state='pending';
     CREATE INDEX IF NOT EXISTS by_mix_started ON mix_requests(started);
     CREATE TABLE IF NOT EXISTS openai_daily_dispatch(period INTEGER PRIMARY KEY, attempts INTEGER NOT NULL CHECK(attempts>=0));
-    CREATE TABLE IF NOT EXISTS free_daily_dispatch(period INTEGER,provider TEXT CHECK(provider IN ('ollama','openrouter','groq','gemini')), attempts INTEGER NOT NULL CHECK(attempts>=0),PRIMARY KEY(period,provider));`);
+    CREATE TABLE IF NOT EXISTS free_engine_dispatch(period INTEGER NOT NULL,engine TEXT NOT NULL,
+      attempts INTEGER NOT NULL CHECK(attempts>=0),carried INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(period,engine));`);
+  // Up to 0.18 the counts were in free_daily_dispatch, which allows only four engine names. It stays as it is.
+  // "carried" is what was already taken from it, so a repeated start adds nothing and a return
+  // to the old version for some hours is still counted. One statement, so two servers cannot mix.
+  if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='free_daily_dispatch'").get())
+    db.exec(`INSERT INTO free_engine_dispatch(period,engine,attempts,carried)
+      SELECT period,provider,attempts,attempts FROM free_daily_dispatch WHERE period IS NOT NULL AND provider IS NOT NULL
+      ON CONFLICT(period,engine) DO UPDATE SET attempts=attempts+excluded.carried-carried,carried=excluded.carried
+        WHERE excluded.carried>carried`);
 
+  const isOwner = (user: User) => !!owner && user.google===owner && user.email===owner;
   function access(user: User) {
     if(free || env.STUDIO_AI_PROVIDER==='free') {
       if(!freeConfigured)return 'Free AI is disabled or not configured.';
@@ -60,9 +84,8 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
       if(!verifiedOpenaiUser(policy,user)) return 'GPT доступний лише дозволеним підтвердженим обліковим записам Google.';
       return '';
     }
-    const verified = !!owner && user.google === owner && user.email === owner;
     const reason = !owner ? 'ШІ вимкнено адміністратором.' :
-      !verified ? 'ШІ доступний лише власнику через Google.' :
+      !isOwner(user) ? 'ШІ доступний лише власнику через Google.' :
       !provider ? 'Сервіс ШІ не налаштовано або вимкнено.' : '';
     return reason;
   }
@@ -73,8 +96,8 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
   }
   function freeDispatchStatus(now: number) {
     const period=Math.floor(now/day),reset=(period+1)*day;
-    const rows=db.prepare('SELECT provider,attempts FROM free_daily_dispatch WHERE period=?').all(period) as {provider:string; attempts:number}[];
-    const used=Object.fromEntries(rows.map(row=>[row.provider,row.attempts]));
+    const rows=db.prepare('SELECT engine,attempts FROM free_engine_dispatch WHERE period=?').all(period) as {engine:string; attempts:number}[];
+    const used=Object.fromEntries(rows.map(row=>[row.engine,row.attempts]));
     const sharedRemaining=Math.max(0,freeConfig!.limit-rows.reduce((sum,row)=>sum+row.attempts,0));
     const per=Object.fromEntries(Object.entries(freeConfig!.limits).map(([id,limit])=>[id,{limit,remaining:Math.max(0,limit-(used[id]??0)),reset}]));
     return {sharedRemaining,sharedLimit:freeConfig!.limit,sharedReset:reset,per};
@@ -87,12 +110,13 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
       const engines=current.map(e=>{
         const quota=per[e.id],exhaustion=!shared.sharedRemaining?'Shared daily dispatch limit reached.':
           !quota.remaining?'Daily provider dispatch limit reached.':'';
-        return {...e,...quota,available:e.available&&!exhaustion,models:exhaustion?[]:e.models,
-          reason:e.reason||exhaustion};
+        return {...e,...quota,available:e.available&&!exhaustion,
+          models:exhaustion?[]:e.models.map(m=>({...m,allowed:mayUse(user,m)})),
+          reason:e.reason?isOwner(user)?e.reason:'This engine is not available now.':exhaustion};
       });
-      const modelInfo=engines.flatMap(e=>e.models);
-      return {provider:'free',access:freeConfig!.mode,models:modelInfo.map(m=>m.id),modelInfo,engines,...shared,
-        reason:modelInfo.length?'':!shared.sharedRemaining?'Shared daily dispatch limit reached.':'No free AI engine is ready.'};
+      const modelInfo=engines.flatMap(e=>e.models),models=modelInfo.filter(m=>m.allowed).map(m=>m.id);
+      return {provider:'free',access:freeConfig!.mode,models,modelInfo,engines,...shared,
+        reason:models.length?'':!shared.sharedRemaining?'Shared daily dispatch limit reached.':'No free AI engine is ready.'};
     }
     if (paid) {
       const summary=dispatchStatus(clock()),exhausted=summary.sharedRemaining===0;
@@ -133,7 +157,7 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
     if (pending) return transaction(()=>settle(id,pending.request,pending.started,false));
   }
 
-  function reserve(id:number,request:string,now:number,engine?:keyof NonNullable<typeof freeConfig>['limits']) {
+  function reserve(id:number,request:string,now:number,engine?:string) {
     const period = Math.floor(now/day);
     recover(id,now);
     transaction(()=>{
@@ -145,8 +169,8 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
         const quota=freeDispatchStatus(now);
         check(quota.sharedRemaining>0,429,'Shared daily dispatch limit reached.');
         check(quota.per[engine].remaining>0,429,'Daily provider dispatch limit reached.');
-        db.prepare('INSERT OR IGNORE INTO free_daily_dispatch(period,provider,attempts) VALUES(?,?,0)').run(period,engine);
-        check(db.prepare('UPDATE free_daily_dispatch SET attempts=attempts+1 WHERE period=? AND provider=? AND attempts<?')
+        db.prepare('INSERT OR IGNORE INTO free_engine_dispatch(period,engine,attempts) VALUES(?,?,0)').run(period,engine);
+        check(db.prepare('UPDATE free_engine_dispatch SET attempts=attempts+1 WHERE period=? AND engine=? AND attempts<?')
           .run(period,engine,freeConfig!.limits[engine]).changes,429,'Daily provider dispatch limit reached.');
       }
       if(paid) {
@@ -167,6 +191,8 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
     });
   }
 
+  const permit = (user:User,model:{level:string}|null|undefined) =>
+    check(!free||!!model&&mayUse(user,model),403,'Ця модель недоступна на вашому рівні доступу. Оберіть іншу модель.');
   async function route(path:string,input:unknown,session:()=>User|undefined,hash:string) {
     const user = session();
     check(user && !access(user),403,'ШІ недоступний для цього сеансу');
@@ -174,7 +200,8 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
     const body = input as Record<string,unknown>;
     if(path==='/api/mastering'){
       check((free||local)&&!paid&&Object.keys(body).length===5&&typeof body.model==='string'&&body.model===qwenModels[1]&&
-        uuid(body.request)&&body.consent===true&&typeof body.target==='string'&&Object.hasOwn(masterTargets,body.target)&&validMasterMetrics(body.metrics),400);
+        uuid(body.request)&&body.consent===aiTasks.mastering.consent.local&&typeof body.target==='string'&&Object.hasOwn(masterTargets,body.target)&&validMasterMetrics(body.metrics),400);
+      if(free)permit(user,provider!.known!(body.model));
       const models=await status(user);
       check(models.models.includes(body.model)&&(!free||provider!.known!(body.model)?.provider==='ollama'),503,'Local Qwen 4B is unavailable.');
       check(session()?.id===user.id,401);
@@ -184,7 +211,7 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
         const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error());},localTimeout);});
         let plan: unknown;try{
           const raw=await Promise.race([deadline,provider!({model:body.model,prompt:'Target '+body.target+' '+masterTargets[body.target as keyof typeof masterTargets]+' LUFS',metadata:body.metrics,mastering:true,signal:controller.signal})]);
-          if(typeof raw!=='string'||Buffer.byteLength(raw)>4096)throw Error();
+          if(typeof raw!=='string'||Buffer.byteLength(raw)>aiTasks.mastering.maxBytes)throw Error();
           plan=JSON.parse(raw);if(!validMasterTone(plan))throw Error();
         }catch{check(false,502,'Local mastering model failed. Credit returned.');}
         check(session()?.id===user.id&&!access(session()!),401);
@@ -192,11 +219,12 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
         check(success,409);return {model:body.model,plan};
       }finally{clearTimeout(timer);controller.abort();if(!success)transaction(()=>settle(user.id,body.request as string,now,false));}
     }
-    const original = path.startsWith('/api/blueprint');
-    const actions = path.startsWith('/api/actions');
-    check(!actions || paid || local || free,403,'GPT API для команд не підключено');
+    const task = path.split('/')[2] as PlanTask;
+    check(Object.hasOwn(planTasks,task),404);
+    const original = task==='blueprint', actions = task==='actions';
+    const {validate,context} = planTasks[task], {consent,maxBytes} = aiTasks[task];
     check(!original || local || paid || free,403,'Цей сервіс не підтримує план аранжування');
-    const validate = actions ? validateActions : original ? validateBlueprint : validateMix;
+    check(task==='mix' || paid || local || free,403,'GPT API для команд не підключено');
     let now = clock();
     for (const [k,v] of previews) if (v.until <= now) previews.delete(k);
     const read = () => {
@@ -209,26 +237,27 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
     if (path.endsWith('/approve')) {
       check(Object.keys(body).length === 4 && uuid(body.token));
       const preview = previews.get(body.token);
-      check(preview?.hash === hash && preview.owner===user.id && preview.original===original && preview.actions===actions && preview.id === body.id && preview.version === body.version &&
+      check(preview?.hash === hash && preview.owner===user.id && preview.task===task && preview.id === body.id && preview.version === body.version &&
         JSON.stringify(body.plan) === preview.json,409,stale);
       validate(body.plan,read());
       previews.delete(body.token);
       return {plan:body.plan};
     }
     const choice=free?provider!.known!(body.model):null;
-    check(typeof body.model==='string' && typeof body.prompt==='string' && Object.keys(body).length === 6 && body.consent === (free?choice?.consent:paid?paidConsent:true) &&
+    check(typeof body.model==='string' && typeof body.prompt==='string' && Object.keys(body).length === 6 && body.consent === (free&&choice?.external?consent.external:paid?consent.paid:consent.local) &&
       (free?!!choice:(paid ?? (local?qwenModels:mixModels)).includes(body.model)) &&
       uuid(body.request) && text(body.prompt,400) &&
       !/[@:/\\]|\bwww\.|[\p{L}\d-]+\.[\p{L}]{2,}/iu.test(body.prompt),
       400,'Потрібні модель, згода та короткий запит без посилань, адрес і файлів.');
     check(safeBrief(actions ? body.prompt.replace(/\bcopy\b|скопіювати|скопіюй|копіювати/giu,'duplicate') : body.prompt,original),400,'Лише загальний опис без копіювання, назв та виконавців. Перевірте словник запиту.');
-    const project = read();
-    const context = original ? {original:true} : actions ? {actions:true,metadata:actionSnapshot(project)} : {metadata:mixSnapshot(project)};
-    check(original || actions || context.metadata!.tracks.length,409,'Усі доріжки захищено');
+    permit(user,choice);
+    const project = read(), sent = context(project);
+    check(task!=='mix' || mixSnapshot(project).tracks.length,409,'Усі доріжки захищено');
     if(free) {
-      check(choice!.tasks.includes(actions?'actions':original?'blueprint':'mix'),400,'Selected free model does not support this task.');
+      check(choice!.tasks.includes(task),400,'Selected free model does not support this task.');
       check(await provider!.available!(body.model),503,'Selected free AI engine is unavailable.');
       const current=session();check(current?.id===user.id,401);check(!access(current),403,'Verified Google access is required.');
+      permit(current,choice);
     }
     if (local) {
       check((await status(user)).models.includes(body.model),503,'Модель Ollama недоступна');
@@ -245,9 +274,9 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
           timer = setTimeout(()=>{ controller.abort(); reject(Error()); },choice?.provider==='ollama'?localTimeout:timeout);
         });
         const raw = await Promise.race([deadline,provider!({
-          model:body.model,prompt:body.prompt,...context,signal:controller.signal,
+          model:body.model,prompt:body.prompt,...sent,signal:controller.signal,
         })]);
-        if (typeof raw !== 'string' || Buffer.byteLength(raw)>4096) throw Error();
+        if (typeof raw !== 'string' || Buffer.byteLength(raw)>maxBytes) throw Error();
         plan = JSON.parse(raw);
       } catch {
         check(false,controller.signal.aborted?504:502,controller.signal.aborted?
@@ -262,7 +291,7 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
       const token = randomUUID();
       check(transaction(()=>settle(user.id,body.request as string,now,true)),409,stale);
       success = true;
-      previews.set(token,{original,actions,hash,owner:user.id,id:body.id,version:body.version,json:JSON.stringify(plan),until:clock()+300000});
+      previews.set(token,{task,hash,owner:user.id,id:body.id,version:body.version,json:JSON.stringify(plan),until:clock()+300000});
       return {token,plan,model:body.model};
     } finally {
       clearTimeout(timer);
@@ -270,5 +299,5 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
       if (!success) transaction(()=>settle(user.id,body.request as string,now,false));
     }
   }
-  return {status,route,recover};
+  return {status,route,recover,isOwner};
 }

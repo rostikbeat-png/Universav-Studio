@@ -11,18 +11,29 @@
 // https://aistudio.google.com/docs/structured-output
 // Groq/Gemini have both paid and free account/project tiers. A key alone cannot
 // prove which tier is active; operator confirmation is necessary, never inferred.
-import {qwenModels} from '../src/mix-plan.mjs';
+import {aiTasks,freeEngines,modelLevels} from '../src/mix-plan.mjs';
 
-type Engine = keyof typeof engineNames;
-type Task = 'mix' | 'blueprint' | 'actions';
+export type Task = keyof typeof aiTasks;
+export type FreeEngineEntry = {
+  readonly id: string; readonly label: string; readonly group?: string;
+  readonly adapter: string; readonly pricing: string;
+  readonly limit: number; readonly maxLimit: number;
+  readonly url?: string; readonly body?: Readonly<Record<string,unknown>>; readonly tokenField?: string;
+  readonly models: readonly {
+    readonly id: string; readonly label: string; readonly level: string; readonly tasks: readonly string[];
+    readonly name: string; readonly about: Readonly<Record<'uk'|'en',string>>;
+  }[];
+};
 export type FreeRequest = {
-  model: string; prompt: string; metadata?: unknown;
+  model: string; prompt: string; metadata?: unknown; task?: Task;
   original?: boolean; actions?: boolean; mastering?: boolean; signal?: AbortSignal;
 };
+export type Protocol = {schemas: Partial<Record<Task,unknown>>; instructions: Partial<Record<Task,string>>};
 type Options = {
   send?: typeof fetch;
   local?: null | (((input: FreeRequest) => Promise<string>) & {installed(): Promise<string[]>});
-  protocol?: {schemas: Record<Task,unknown>; instructions: Record<Task,string>};
+  protocol?: Protocol;
+  catalogue?: readonly FreeEngineEntry[];
 };
 type Fields = Record<string,unknown>;
 function fields(value: unknown): Fields {
@@ -30,25 +41,48 @@ function fields(value: unknown): Fields {
   return value as Fields;
 }
 
-export const externalFreeConsent='external-free-v1';
-const tasks=Object.freeze(['mix','blueprint','actions']);
-const make=(id: string,label: string,provider: Engine,pricing: string,supported: readonly string[]=tasks)=>Object.freeze({id,label,provider,external:provider!=='ollama',
-  free:true,pricing,consent:provider==='ollama'?true:externalFreeConsent,tasks:Object.freeze([...supported]),
-  ...(provider==='groq'||provider==='gemini'?{notice:'Operator-confirmed free tier; billing status is not independently verified. Keep billing disabled.'}:
-    provider==='openrouter'?{notice:'Configured zero-price routing; live access not verified.'}:{})});
-export const freeModelInfo=Object.freeze([
-  make(qwenModels[0],'Qwen3 1.7B · Ollama (track planning)','ollama','local',['blueprint']),
-  make(qwenModels[1],'Qwen3 4B Instruct · Ollama (planning + mix)','ollama','local',['blueprint','mix','mastering']),
-  make('openrouter/free','OpenRouter Free Models Router','openrouter','zero-price'),
-  make('openrouter/z-ai/glm-5.3:free','GLM 5.3 Free · OpenRouter','openrouter','zero-price'),
-  make('openrouter/nvidia/nemotron-3.5-super-vl:free','Nemotron 3.5 Super VL Free · OpenRouter','openrouter','zero-price'),
-  make('groq/openai/gpt-oss-20b','Groq GPT-OSS 20B (conditional free tier)','groq','conditional-free'),
-  make('groq/openai/gpt-oss-120b','Groq GPT-OSS 120B (conditional free tier)','groq','conditional-free'),
-  make('gemini/gemini-3.5-flash-lite','Gemini 3.5 Flash-Lite (unbilled project)','gemini','conditional-free')
-]);
-const engineNames=Object.freeze({ollama:'Ollama',openrouter:'OpenRouter',groq:'Groq',gemini:'Gemini'});
-const defaultLimits={ollama:80,openrouter:30,groq:30,gemini:10};
-const highestLimits={ollama:1000,openrouter:50,groq:100,gemini:100};
+export const taskOf=({task,original,actions,mastering}: Pick<FreeRequest,'task'|'original'|'actions'|'mastering'>): Task=>
+  task??(mastering?'mastering':actions?'actions':original?'blueprint':'mix');
+// JSON escaping and the reasoning text make the envelope larger than the answer inside it.
+export const responseLimit=(task: Task)=>Math.max(32768,aiTasks[task].maxBytes*4);
+
+const pricingOf: Record<string,string>={ollama:'local',openrouter:'zero-price','openai-compatible':'conditional-free',gemini:'conditional-free'};
+const notices: Record<string,string>={
+  'conditional-free':'Operator-confirmed free tier; billing status is not independently verified. Keep billing disabled.',
+  'zero-price':'Configured zero-price routing; live access not verified.'};
+const modelInfo=(catalogue: readonly FreeEngineEntry[])=>Object.freeze(catalogue.flatMap(({id: provider,pricing,models})=>
+  models.map(({id,label,level,tasks})=>{
+    const external=pricing!=='local';
+    return Object.freeze({id,label,provider,external,free:true,pricing,level,
+      consent:external?aiTasks.mix.consent.external:aiTasks.mix.consent.local,tasks:Object.freeze([...tasks]),
+      ...(notices[pricing]?{notice:notices[pricing]}:{})});
+  })));
+export const freeModelInfo=modelInfo(freeEngines);
+
+function httpsUrl(value: unknown) {
+  if(typeof value!=='string'||!URL.canParse(value))return false;
+  const url=new URL(value);
+  return url.protocol==='https:'&&url.href===value&&!url.username&&!url.password&&!url.port&&!url.search&&!url.hash;
+}
+function checkCatalogue(catalogue: readonly FreeEngineEntry[]) {
+  const seen=new Set<string>();
+  const unique=(id: string)=>!seen.has(id)&&!!seen.add(id);
+  for(const e of catalogue){
+    // The id names the settings of the engine: "openai" would read the key of the paid API.
+    const valid=/^[a-z][a-z0-9]{1,23}$/.test(e.id)&&e.id!=='openai'&&unique(e.id)&&!!e.label&&
+      Object.hasOwn(pricingOf,e.adapter)&&pricingOf[e.adapter]===e.pricing&&(e.adapter==='ollama')===(e.id==='ollama')&&
+      Number.isInteger(e.limit)&&Number.isInteger(e.maxLimit)&&e.limit>=1&&e.limit<=e.maxLimit&&e.maxLimit<=1000&&
+      (e.adapter!=='openai-compatible'||httpsUrl(e.url))&&e.models.length>0&&
+      e.models.every(m=>unique(m.id)&&!!m.label&&!!m.name&&!!m.about.uk&&!!m.about.en&&modelLevels.includes(m.level)&&m.tasks.length>0&&m.tasks.every(t=>Object.hasOwn(aiTasks,t))&&
+        (e.adapter==='ollama'||m.id.startsWith(e.id+'/')&&/^[\w.-]+(?:\/[\w.-]+)*(?::free)?$/.test(m.id)));
+    if(!valid)throw Error('Invalid free engine entry: '+e.id);
+  }
+}
+const settingsOf=(id: string)=>{
+  const name=id.toUpperCase();
+  return {key:'STUDIO_'+name+'_API_KEY',limit:'STUDIO_FREE_'+name+'_DAILY_LIMIT',
+    confirm:id==='gemini'?'STUDIO_GEMINI_UNBILLED_CONFIRMED':'STUDIO_'+name+'_FREE_PLAN_CONFIRMED'};
+};
 const emailKey=(value: unknown)=>{
   if(typeof value!=='string')return null;
   const email=value.trim().normalize('NFKC').toLowerCase();
@@ -56,7 +90,7 @@ const emailKey=(value: unknown)=>{
 };
 const integerLimit=(raw: unknown,maximum: number)=>typeof raw==='string'&&/^[1-9]\d{0,3}$/.test(raw)&&+raw<=maximum?+raw:0;
 const validKey=(value: unknown)=>typeof value==='string'&&value.length>=8&&value.length<=512&&/^[!-~]+$/.test(value);
-export function freePolicy(env: NodeJS.ProcessEnv={}) {
+export function freePolicy(env: NodeJS.ProcessEnv={},catalogue: readonly FreeEngineEntry[]=freeEngines) {
   if(env.STUDIO_AI_PROVIDER!=='free'||![undefined,'0'].includes(env.STUDIO_FREE_DISABLED)||
      env.STUDIO_HTTPS_ORIGIN)return null; // deliberately local-only until a separate hosting review
   const mode=env.STUDIO_FREE_ACCESS??'owner', owner=emailKey(env.STUDIO_AI_OWNER_EMAIL);
@@ -64,10 +98,10 @@ export function freePolicy(env: NodeJS.ProcessEnv={}) {
   const limit=env.STUDIO_FREE_GLOBAL_DAILY_LIMIT===undefined&&mode==='owner'?100:
     integerLimit(env.STUDIO_FREE_GLOBAL_DAILY_LIMIT,1000);
   if(!limit)return null;
-  const limits={} as Record<Engine,number>;
-  for(const id of Object.keys(engineNames) as Engine[]){
-    const raw=env['STUDIO_FREE_'+id.toUpperCase()+'_DAILY_LIMIT'];
-    limits[id]=raw===undefined?defaultLimits[id]:integerLimit(raw,highestLimits[id]);
+  const limits: Record<string,number>={};
+  for(const {id,limit: usual,maxLimit} of catalogue){
+    const raw=env[settingsOf(id).limit];
+    limits[id]=raw===undefined?usual:integerLimit(raw,maxLimit);
     if(!limits[id])return null;
   }
   return Object.freeze({mode,owner,limit,limits:Object.freeze(limits)});
@@ -79,16 +113,16 @@ export function verifiedFreeUser(policy: ReturnType<typeof freePolicy>,user: unk
     (policy.mode==='verified-google'||email===policy.owner);
 }
 function hasUnexpected(v: unknown) {return Array.isArray(v)?v.length>0:!!v;}
-function chatText(data: Fields) {
+function chatText(data: Fields,maxBytes: number) {
   if(!Array.isArray(data.choices)||data.choices.length!==1)throw Error();
   const choice=fields(data.choices[0]), msg=fields(choice.message);
   if(data.error||data.refusal||
     choice.finish_reason!=='stop'||msg?.role!=='assistant'||msg.refusal||hasUnexpected(msg.tool_calls)||
     hasUnexpected(msg.function_call)||hasUnexpected(msg.executed_tools)||hasUnexpected(choice.executed_tools)||
-    typeof msg.content!=='string'||!msg.content.trim()||Buffer.byteLength(msg.content)>4096)throw Error();
+    typeof msg.content!=='string'||!msg.content.trim()||Buffer.byteLength(msg.content)>maxBytes)throw Error();
   return msg.content;
 }
-async function jsonResponse(send: typeof fetch,url: string,key: string,body: object,signal: AbortSignal,gemini=false) {
+async function jsonResponse(send: typeof fetch,url: string,key: string,body: object,signal: AbortSignal,cap: number,gemini=false) {
   const response=await send(url,{method:'POST',redirect:'error',credentials:'omit',cache:'no-store',signal,
     headers:{'Content-Type':'application/json',Accept:'application/json',
       ...(gemini?{'x-goog-api-key':key}:{Authorization:'Bearer '+key})},
@@ -97,7 +131,7 @@ async function jsonResponse(send: typeof fetch,url: string,key: string,body: obj
       !/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type')||'')||!response.body){
     try{await response.body?.cancel();}catch{}throw Error();
   }
-  const cap=32768,declared=response.headers.get('content-length');
+  const declared=response.headers.get('content-length');
   if(declared!==null&&(!/^\d+$/.test(declared)||Number(declared)>cap)){
     try{await response.body.cancel();}catch{}throw Error();
   }
@@ -116,18 +150,26 @@ const costZero=(d: unknown): d is Fields=>{
 };
 const safeFreeResult=(id: unknown)=>id==='openrouter/free'||typeof id==='string'&&/^[\w.-]+\/[\w.:-]+:free$/.test(id);
 
-export function freeProvider(env: NodeJS.ProcessEnv,{send=globalThis.fetch,local,protocol}: Options={}) {
-  const policy=freePolicy(env);
+type Call = {
+  engine: FreeEngineEntry; key: string; model: string; native: string; task: Task;
+  system: string; input: string; schema: unknown; signal: AbortSignal;
+};
+
+export function freeProvider(env: NodeJS.ProcessEnv,{send=globalThis.fetch,local,protocol,catalogue=freeEngines}: Options={}) {
+  checkCatalogue(catalogue);
+  const policy=freePolicy(env,catalogue);
   if(!policy||!protocol)return null;
-  const keys={openrouter:env.STUDIO_OPENROUTER_API_KEY,groq:env.STUDIO_GROQ_API_KEY,gemini:env.STUDIO_GEMINI_API_KEY};
-  const known=(id: unknown)=>freeModelInfo.find(m=>m.id===id);
+  const models=modelInfo(catalogue);
+  const engineOf=(id: string)=>catalogue.find(e=>e.id===id)!;
+  const known=(id: unknown)=>models.find(m=>m.id===id);
   let costStop=false;
-  function reason(id: Engine) {
-    if(id==='ollama')return local?'':'Ollama not reachable or no approved local Qwen models installed.';
-    if(!validKey(keys[id]))return 'API key not configured.';
-    if(id==='openrouter'&&costStop)return 'OpenRouter zero-cost verification failed. Restart after checking the account.';
-    if(id==='groq'&&env.STUDIO_GROQ_FREE_PLAN_CONFIRMED!=='1')return 'Free Groq account confirmation required.';
-    if(id==='gemini'&&env.STUDIO_GEMINI_UNBILLED_CONFIRMED!=='1')return 'Unbilled Gemini project confirmation required.';
+  function reason({id,label,adapter}: FreeEngineEntry) {
+    if(adapter==='ollama')return local?'':'Ollama not reachable or no approved local Qwen models installed.';
+    const names=settingsOf(id);
+    if(!validKey(env[names.key]))return 'API key not configured.';
+    if(adapter==='openrouter')return costStop?'OpenRouter zero-cost verification failed. Restart after checking the account.':'';
+    if(env[names.confirm]!=='1')return adapter==='gemini'?'Unbilled Gemini project confirmation required.':
+      'Free '+label+' account confirmation required.';
     return '';
   }
   async function localModels(){
@@ -135,72 +177,81 @@ export function freeProvider(env: NodeJS.ProcessEnv,{send=globalThis.fetch,local
   }
   async function available(id: string){
     const model=known(id);
-    return !!model&&!reason(model.provider)&&(model.provider!=='ollama'||(await localModels()).includes(id));
+    return !!model&&!reason(engineOf(model.provider))&&(model.external||(await localModels()).includes(id));
   }
   async function engines(){
     const installed=await localModels();
-    return Object.entries(engineNames).map(([id,label])=>{
-      let why=reason(id as Engine);
-      const models=why?[]:freeModelInfo.filter(m=>m.provider===id&&(id!=='ollama'||installed.includes(m.id)));
-      if(!models.length&&!why)why='Ollama not reachable or no approved local Qwen models installed.';
-      return {id,label,available:!!models.length,reason:why,models};
+    return catalogue.map(engine=>{
+      let why=reason(engine);
+      const ready=why?[]:models.filter(m=>m.provider===engine.id&&(m.external||installed.includes(m.id)));
+      if(!ready.length&&!why)why='Ollama not reachable or no approved local Qwen models installed.';
+      return {id:engine.id,label:engine.label,available:!!ready.length,reason:why,models:ready};
     });
   }
 
-  async function run({model,prompt,metadata,original=false,actions=false,mastering=false,signal=AbortSignal.timeout(30000)}: FreeRequest) {
-    const m=known(model);
-    if(!m||typeof prompt!=='string'||!prompt.trim()||prompt.length>400||
-        original&&actions||!m.tasks.includes(mastering?'mastering':actions?'actions':original?'blueprint':'mix')||!(await available(model)))throw Error();
-    if(m.provider==='ollama')return local!({model,prompt,metadata,original,actions,mastering,signal});
-    // Only the explicit user prompt and server-constructed redacted metadata.
-    const input=JSON.stringify(original?{prompt}:{prompt,metadata});
-    if(Buffer.byteLength(input)>8192)throw Error();
-    const kind=actions?'actions':original?'blueprint':'mix',schema=protocol!.schemas[kind],system=protocol!.instructions[kind];
-    const format={type:'json_schema',json_schema:{name:'studio_'+kind,strict:true,schema}};
-    const messages=[{role:'system',content:system},{role:'user',content:input}];
-    if(m.provider==='openrouter'){
-      const data=await jsonResponse(send,'https://openrouter.ai/api/v1/chat/completions',keys.openrouter!,{
-        model:model==='openrouter/free'?model:model.slice('openrouter/'.length),messages,stream:false,max_tokens:1536,temperature:0.15,
-        response_format:format,provider:{allow_fallbacks:false,require_parameters:true,
+  const chatBody=({native,task,system,input,schema}: Call)=>({
+    model:native,messages:[{role:'system',content:system},{role:'user',content:input}],stream:false,temperature:0.15,
+    response_format:{type:'json_schema',json_schema:{name:'studio_'+task,strict:true,schema}},
+  });
+  const adapters: Record<string,(call: Call)=>Promise<string>>={
+    async openrouter(call){
+      const {key,model,task,signal}=call,native=model==='openrouter/free'?model:call.native;
+      const data=await jsonResponse(send,'https://openrouter.ai/api/v1/chat/completions',key,{
+        ...chatBody({...call,native}),max_tokens:aiTasks[task].maxTokens,
+        provider:{allow_fallbacks:false,require_parameters:true,
           data_collection:'deny',max_price:{prompt:0,completion:0,request:0,image:0}},
-      },signal);
+      },signal,responseLimit(task));
       // Free router may return the actual selected free variant. Never silently
       // accept a paid model or an absent/nonzero/unverified cost field.
-      if(!costZero(data)||!safeFreeResult(data.model)||model!=='openrouter/free'&&data.model!==model.slice('openrouter/'.length)){costStop=true;throw Error();}
-      return chatText(data);
-    }
-    if(m.provider==='groq'){
-      // Current free-plan models have strict structured outputs. Do not send
-      // tool, browsing, code-execution, batch or other paid product parameters.
-      const native=model.slice('groq/'.length);
-      const data=fields(await jsonResponse(send,'https://api.groq.com/openai/v1/chat/completions',keys.groq!,{
-        model:native,messages,stream:false,max_completion_tokens:1536,temperature:0.15,
-        reasoning_effort:'low',response_format:format,
-      },signal));
+      if(!costZero(data)||!safeFreeResult(data.model)||model!=='openrouter/free'&&data.model!==native){costStop=true;throw Error();}
+      return chatText(data,aiTasks[task].maxBytes);
+    },
+    // Do not send tool, browsing, code-execution, batch or other paid product parameters.
+    async 'openai-compatible'(call){
+      const {engine,key,native,task,signal}=call;
+      const data=fields(await jsonResponse(send,engine.url!,key,{
+        ...engine.body,...chatBody(call),[engine.tokenField??'max_completion_tokens']:aiTasks[task].maxTokens,
+      },signal,responseLimit(task)));
       if(data.model!==native)throw Error();
-      return chatText(data);
-    }
-    const native='gemini-3.5-flash-lite';
+      return chatText(data,aiTasks[task].maxBytes);
+    },
     // Dedicated unbilled Gemini Developer API project, no search/grounding,
     // cache, tools, images, audio, batches, files or stateful interaction IDs.
-    const data=fields(await jsonResponse(send,
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
-      keys.gemini!,{systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text:input}]}],
-        generationConfig:{responseMimeType:'application/json',responseJsonSchema:schema,maxOutputTokens:1536,temperature:0.15},
-        tools:[]},signal,true));
-    if(!Array.isArray(data.candidates)||data.candidates.length!==1)throw Error();
-    const c=fields(data.candidates[0]),content=fields(c.content);
-    if(data.error||(data.promptFeedback as Fields | undefined)?.blockReason||data.modelVersion!==native||
-       c.finishReason!=='STOP'||
-       content.role!=='model'||c.groundingMetadata||c.urlContextMetadata||
-       !Array.isArray(content.parts))throw Error();
-    const parts=content.parts.map(fields);
-    if(parts.some(p=>typeof p?.text!=='string'||p.functionCall||p.functionResponse||p.executableCode||
-      p.codeExecutionResult||p.inlineData||p.fileData))throw Error();
-    const output=parts.filter(p=>p.thought!==true);
-    if(output.length!==1||typeof output[0].text!=='string'||!output[0].text.trim()||Buffer.byteLength(output[0].text)>4096)throw Error();
-    return output[0].text;
-  }
-  return Object.assign(run,{free:true,policy,known,available,engines});
-}
+    async gemini({key,native,task,system,input,schema,signal}){
+      const {maxTokens,maxBytes}=aiTasks[task];
+      const data=fields(await jsonResponse(send,
+        `https://generativelanguage.googleapis.com/v1beta/models/${native}:generateContent`,
+        key,{systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text:input}]}],
+          generationConfig:{responseMimeType:'application/json',responseJsonSchema:schema,maxOutputTokens:maxTokens,temperature:0.15},
+          tools:[]},signal,responseLimit(task),true));
+      if(!Array.isArray(data.candidates)||data.candidates.length!==1)throw Error();
+      const c=fields(data.candidates[0]),content=fields(c.content);
+      if(data.error||(data.promptFeedback as Fields | undefined)?.blockReason||data.modelVersion!==native||
+         c.finishReason!=='STOP'||
+         content.role!=='model'||c.groundingMetadata||c.urlContextMetadata||
+         !Array.isArray(content.parts))throw Error();
+      const parts=content.parts.map(fields);
+      if(parts.some(p=>typeof p?.text!=='string'||p.functionCall||p.functionResponse||p.executableCode||
+        p.codeExecutionResult||p.inlineData||p.fileData))throw Error();
+      const output=parts.filter(p=>p.thought!==true);
+      if(output.length!==1||typeof output[0].text!=='string'||!output[0].text.trim()||Buffer.byteLength(output[0].text)>maxBytes)throw Error();
+      return output[0].text;
+    },
+  };
 
+  async function run(request: FreeRequest) {
+    const {model,prompt,metadata,original=false,actions=false,signal=AbortSignal.timeout(30000)}=request;
+    const m=known(model),task=taskOf(request);
+    if(!m||typeof prompt!=='string'||!prompt.trim()||prompt.length>400||
+        original&&actions||!m.tasks.includes(task)||!(await available(model)))throw Error();
+    if(!m.external)return local!({...request,signal});
+    const schema=protocol!.schemas[task],system=protocol!.instructions[task],engine=engineOf(m.provider);
+    if(!schema||!system)throw Error();
+    // Only the explicit user prompt and server-constructed redacted metadata.
+    const input=JSON.stringify(task==='blueprint'?{prompt}:{prompt,metadata});
+    if(Buffer.byteLength(input)>aiTasks[task].inputBytes)throw Error();
+    return adapters[engine.adapter]({engine,key:env[settingsOf(engine.id).key]!,model,
+      native:model.slice(engine.id.length+1),task,system,input,schema,signal});
+  }
+  return Object.assign(run,{free:true,policy,catalogue,known,available,engines});
+}

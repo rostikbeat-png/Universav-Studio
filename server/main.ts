@@ -158,7 +158,8 @@ export function studio({file, daily = 8, clock = Date.now, env = {}, provider, t
     }
     if (path === '/api/me' && method === 'GET') {
       const current = ai.recover(id,clock()) ? session()! : user;
-      return {id,name,email,capacity,...(vst.list().length?{vst:vst.list()}:{}),quota:quota(current.period === period ? current.spent : 0),ai:await ai.status(current)};
+      // The interface shows setup advice only to the owner of the server.
+      return {id,name,email,capacity,owner:ai.isOwner(user),...(vst.list().length?{vst:vst.list()}:{}),quota:quota(current.period === period ? current.spent : 0),ai:await ai.status(current)};
     }
     if(method==='POST' && path==='/api/vst'){
       const output=await vst.render(body);
