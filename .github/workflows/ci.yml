@@ -21,7 +21,7 @@ jobs:
           python-version: "3.12"
       - run: npm ci
       - run: npm run typecheck
-      - run: node vite-build.mjs
+      - run: npm run build
       - run: git diff --exit-code --quiet -- dist/Studio.html
       - run: python -B build.py
       - run: git diff --exit-code --quiet -- dist/Studio.html

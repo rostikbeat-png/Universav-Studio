@@ -25,7 +25,7 @@ The project is being moved step by step from Windows scripts to Docker and from 
 
 ## Rules that always apply
 
-1. Never edit `dist/Studio.html` by hand. Edit `src/` and run `node vite-build.mjs`.
+1. Never edit `dist/Studio.html` by hand. Edit `src/` and run `npm run build`.
 2. Never read, print, copy or commit secrets, `.env` files or real `*.sqlite` databases.
 3. Never delete user data. No `docker compose down -v`, no `docker volume rm`, no `git clean`.
 4. Never weaken a security check or a test to make something pass.

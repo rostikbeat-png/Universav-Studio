@@ -4,7 +4,7 @@ Current implementation of 0.18. See [dependency map, proposed contracts and migr
 
 ## Build
 
-`vite-build.mjs` uses Vite to bundle the React portion and joins CSS, `src/pack.json` (7 MB of sounds), `src/fflate.js`, `src/mix-plan.mjs`, the TypeScript files listed in `typed` and the legacy scripts into `dist/Studio.html`. `build.py` only starts `vite-build.mjs`. `src/project-worker.js` goes into the page as text and runs in a Web Worker. The server reads `dist/Studio.html` once at start and changes three strings in it (title, `data-local`, network permission).
+`vite.offline.config.mjs` is the canonical offline build. Vite processes the HTML/CSS entry, bundles React, and the offline plugin embeds legacy scripts, typed browser modules, licenses, `src/pack.json`, `src/fflate.js`, `src/mix-plan.mjs` and `src/project-worker.js` into one `dist/Studio.html`. `build.py` invokes the same Vite config. The server reads `dist/Studio.html` once at start and changes three strings in it (title, `data-local`, network permission).
 
 Browser TypeScript modules have no imports. The build erases types and removes top-level export prefixes before joining the scripts. Keep the public names unique. Unit tests import these modules directly without loading the editor. Use `npm run test:unit` to check them and the integrated session.
 
@@ -12,11 +12,10 @@ Node 24 is the CI baseline. Run `npm ci` for TypeScript and Node development typ
 
 ## Browser code
 
-Legacy scripts share one global scope. The order in `vite-build.mjs` matters. A file can use later names only inside functions. `account.js` is last because its last line starts the app.
+Legacy scripts share one global scope. Their order in `vite.offline.config.mjs` matters. A file can use later names only inside functions. `account.js` is last because its last line starts the app.
 
 Vite bundles `web/main.tsx` and React into a second inline script. The offline build still uses one file. Run `npm ci` before the first build. The help dialog mounts through `<studio-help-dialog>` and unmounts on close. Components read editor state through `web/bridge.ts`. The legacy implementation in `src/bridge.js` notifies subscribers after rendering or editing in place.
 
-An isolated proof build is available as `npm run build:vite-proof` via `vite.proof.config.mjs`. It writes only under ignored `node_modules/.vite-proof`; the canonical offline build is `npm run build` / `node vite-build.mjs`.
 
 | Files | Job |
 | --- | --- |

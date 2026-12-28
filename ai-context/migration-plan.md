@@ -104,8 +104,7 @@ Small and independent pieces first.
 
 ## Phase 5. Clean-up
 
-- [ ] **5.0 Proof slice**: isolated Vite IIFE build of `web/main.tsx` is available via `npm run build:vite-proof`; `build.mjs` remains authoritative until 5.1.
-- [ ] **5.1** Vite builds the whole page. Legacy `build.mjs` is removed.
-  - [x] Canonical `vite-build.mjs` uses Vite for React and assembles the offline page; legacy `build.mjs` is removed.
-  - [ ] Replace custom legacy/CSS/asset HTML assembly with a full Vite page pipeline.
+- [x] **5.0 Proof slice**: isolated Vite IIFE React build was validated before the canonical offline Vite pipeline.
+- [x] **5.1** Vite builds the whole page. Legacy `build.mjs` is removed.
+  - [x] `vite.offline.config.mjs` uses Vite for HTML/CSS/React and emits the self-contained offline page.
 - [ ] **5.2** `dist/Studio.html` is no longer in Git (8 MB for every change). Users get it from GitHub Releases, and Docker builds it in its own stage (ask).
