@@ -1877,4 +1877,14 @@ aside {
 .studioDesk details {border:1px solid #354354;border-radius:8px;padding:8px}
 .studioDesk pre {white-space:pre-wrap;overflow-wrap:anywhere;font-size:10px;line-height:1.45}
 .studioDesk small {overflow-wrap:anywhere}
+.partOption {gap:6px;border-top:1px solid #354958;padding-top:9px}
+.partNotes {height:46px;padding:4px;background:#11131a;border-radius:7px;color:var(--c)}
+.partNotes svg {width:100%;height:100%}
+.partPlaces {gap:4px;max-height:92px;overflow:auto}
+.studioDesk #part-track {text-overflow:ellipsis}
+.partSong .creationRoles .todo,.partSong .creationRoles .skipped {background:none;border-color:var(--line);color:var(--sub)}
+.partSong .creationRoles .current {border-color:var(--green);color:#e4eaef}
+.studioDesk #partEngine {width:100%;font-size:12px;padding:7px;min-height:36px;border-color:#455165}
+.studioDesk #partSend,.studioDesk #partNext {min-height:38px}
+.studioDesk #partStatus {color:#dae6ed;font-size:12px;overflow-wrap:anywhere}
 @media(max-height:820px){.studioDesk .creationIntro{padding:9px}.creationTabs button{min-height:40px}}

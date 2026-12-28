@@ -1,3 +1,5 @@
+import type { Note } from '../src/core/project.d.ts';
+
 export interface EngineSummary {
   title: string;
   hint: string;
@@ -14,6 +16,7 @@ export interface EngineView {
   groups: { label: string; items: { id: string; label: string; enabled: boolean; locked: boolean }[] }[];
   about: string;
   guide: { title: string; models: { id: string; name: string; about: string; locked: boolean; state: string }[] };
+  parts: boolean;
   unavailable: boolean;
   blueprint: boolean;
   gptReady: boolean;
@@ -43,6 +46,18 @@ export interface ProducerActions {
   engineView(command: boolean): EngineView;
   producerTask(creation: boolean): void;
   producerTools(): void;
+  producerParts(): void;
+  partsView(): PartsView;
+  editPart(field: 'role' | 'from' | 'to' | 'track' | 'prompt', value: string): void;
+  partPlace(from: number, to: number): void;
+  partEngine(id: string): void;
+  requestParts(data: FormData): void;
+  // Without a number: the song as it is now.
+  listenPart(index: number | null): void;
+  choosePart(index: number): void;
+  rejectParts(): void;
+  nextPart(): void;
+  songStep(action: 'start' | 'skip' | 'stop'): void;
   producerModel(model: string): void;
   commandEngine(model: string): void;
 }
@@ -74,6 +89,41 @@ export interface ToolsView {
   hint?: string;
   disabled: boolean;
   remote: { remaining: number; daily: number; consent: string } | null;
+}
+
+export interface PartsView {
+  pending: boolean;
+  outcome: Outcome | null;
+  status: string;
+  error: boolean;
+  formKey: number;
+  consentKey: number;
+  last: number;
+  rangeText: string;
+  request: { track: number | 'new'; role: string; from: number; to: number; mode: 'add' | 'replace' };
+  // Notes that a rewrite takes away.
+  replaced: number;
+  prompt: string;
+  from: string;
+  to: string;
+  roles: Pair[];
+  places: { from: number; to: number; label: string; active: boolean }[];
+  tracks: Pair[];
+  remote: { remaining: number; daily: number; consent: string } | null;
+  disabled: boolean;
+  submit: string;
+  options: {
+    title: string; replaced: number; rules: boolean; model: string; phrase: number; color: string; drum: boolean;
+    items: { name: string; notes: Note[]; low: string; high: string }[];
+  } | null;
+  next: string | null;
+  song: {
+    done: number; total: number;
+    rows: {
+      from: number; to: number; label: string;
+      parts: { label: string; state: 'done' | 'skipped' | 'current' | 'todo'; note: string }[];
+    }[];
+  } | null;
 }
 
 export interface BriefView {

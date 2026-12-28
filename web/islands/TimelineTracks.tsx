@@ -26,7 +26,7 @@ function noteShape(width: number, height: number) {
 
 const MOST_LAYERS = 8;
 
-function MidiPreview({ notes, start, end, drum }: {
+export function MidiPreview({ notes, start, end, drum }: {
   notes: Lane['track']['notes']; start: number; end: number; drum: boolean;
 }) {
   let lo = 127, hi = 0;

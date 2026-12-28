@@ -15,8 +15,8 @@ export function onSelection(select: (value: string) => void) {
   };
 }
 
-function Models({ view }: { view: EngineView }) {
-  return view.groups.map(group => <optgroup label={group.label} key={group.label}>
+function Models({ groups }: { groups: EngineView['groups'] }) {
+  return groups.map(group => <optgroup label={group.label} key={group.label}>
     {group.items.map(item => <option key={item.id} value={item.id} disabled={!item.enabled}>
       {item.label + (item.enabled || item.locked ? '' : ' · ' + tr("недоступно"))}
     </option>)}
@@ -51,7 +51,7 @@ export function CommandEngine() {
     <label htmlFor="studio-engine">{tr("Рушій команд")}</label>
     <select id="studio-engine" defaultValue={view.current} disabled={view.pending} ref={onSelection(actions.commandEngine)}>
       <option value="local">{tr("Локальні правила (без ШІ) · 0 кр.")}</option>
-      <Models view={view} />
+      <Models groups={view.groups} />
     </select>
     <ModelGuide view={view} />
     {view.unavailable && <small>{tr("Вибрана модель наразі недоступна. Оберіть інший рушій вручну.")}</small>}
@@ -60,27 +60,45 @@ export function CommandEngine() {
   </>;
 }
 
-export function ProducerSelector() {
+export function PartEngine() {
   const view = actions.engineView(false);
+  return <>
+    <label htmlFor="partEngine">{tr("Рушій / модель")}</label>
+    <select key={view.current} id="partEngine" defaultValue={view.current} disabled={view.pending} ref={onSelection(actions.partEngine)}>
+      <option value="rules">{tr("Без ШІ · правила студії · 0 кр.")}</option>
+      <Models groups={view.groups} />
+    </select>
+    <ModelGuide view={view} />
+    {view.unavailable && <small>{tr("Вибрана модель наразі недоступна. Оберіть інший рушій вручну.")}</small>}
+    <details className="engineInfo">
+      <summary>{tr("Стан підключення")}</summary>
+      <EngineStatus engines={view.engines} />
+      <Allowance view={view} />
+    </details>
+  </>;
+}
+
+export function ProducerSelector() {
+  const view = actions.engineView(false), tools = view.studioMode || view.parts;
   const tabs = [
-    ['spark', tr("Створити трек"), !view.studioMode && view.original, () => actions.producerTask(true)],
-    ['sliders-vertical', tr("Редагувати мікс"), !view.studioMode && !view.original, () => actions.producerTask(false)],
+    ['spark', tr("Створити трек"), !tools && view.original, () => actions.producerTask(true)],
+    ['layers', tr("Написати партію"), view.parts, actions.producerParts],
+    ['sliders-vertical', tr("Редагувати мікс"), !tools && !view.original, () => actions.producerTask(false)],
     ['settings', view.toolsLabel, view.studioMode, actions.producerTools],
   ] as const;
   return <>
-    <div className="creationTabs" style={{ gridTemplateColumns: 'repeat(3,minmax(0,1fr))' }}
-      role="group" aria-label={tr("Режим CoProducer")}>
+    <div className="creationTabs" role="group" aria-label={tr("Режим CoProducer")}>
       {tabs.map(([icon, text, active, select]) => <button key={icon} type="button" className={active ? 'active' : ''}
         aria-pressed={active} disabled={view.pending} onClick={select}>
         <StudioIcon name={icon} size={16} />{text}
       </button>)}
     </div>
-    {!view.studioMode && <section className="mixSelect v">
+    {!tools && <section className="mixSelect v">
       <label htmlFor="mixModel">{tr("Рушій / модель")}</label>
       <select id="mixModel" defaultValue={view.current} disabled={view.pending} ref={onSelection(actions.producerModel)}>
         <option value="">{tr("Продюсер · правила · 0 кр.")}</option>
         <option value="rules">{tr("Мікшер · правила · 0 кр.")}</option>
-        <Models view={view} />
+        <Models groups={view.groups} />
       </select>
       <ModelGuide view={view} />
       <details className="engineInfo">

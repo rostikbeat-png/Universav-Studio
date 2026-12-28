@@ -7,9 +7,9 @@ const coProducer = (() => {
   // The report after an edit. It lives until the next request or the next change of the project.
   let outcome=null;
   const t = (uk,en) => language==="en" ? en : uk;
-  const mixer = () => studioMode || original || !!model;
+  const mixer = () => producerParts.shown || studioMode || original || !!model;
   const studioRemote = () => studioMode && studioChoice==="command" && studioEngine!=="local";
-  const local = () => studioMode ? !studioRemote() : !model || model === "rules";
+  const local = () => producerParts.shown ? producerParts.local() : studioMode ? !studioRemote() : !model || model === "rules";
   const paid = id => gptModels.includes(id??model);
   const supportsBlueprint = id => modelAvailable(id,"blueprint");
   const redraw = () => { if ($("aside")) drawProducer(); };
@@ -46,7 +46,7 @@ const coProducer = (() => {
       return !!m&&(task==="any"?m.tasks.some(k=>k==="mix"||k==="blueprint"):m.tasks.includes(task));
     }
     if(ai.provider==="openai")return gptModels.includes(id);
-    if(ai.provider==="ollama")return qwenModels.includes(id);
+    if(ai.provider==="ollama")return qwenModels.includes(id)&&(task!=="parts"||!!groupOf(id)?.models.find(m=>m.id===id).tasks.includes(task));
     return ai.provider==="compatible"&&mixModels.includes(id)&&(task==="mix"||task==="any");
   }
   function providerName(id) {
@@ -132,15 +132,15 @@ const coProducer = (() => {
       t("Зовнішні безкоштовні API потребують окремих ключів і власних лімітів. "+names+" доступні після підтвердження безкоштовного небілінгового плану. Запустіть Configure-Free-Engines.cmd на своєму ПК, введіть ключі у захищеному локальному вікні, потім перезапустіть студію через free launcher. Ollama не потребує ключа. Не вводьте ключі в чаті чи браузері. Платні моделі не підставляються.","External free APIs require separate keys and provider limits. "+names+" require confirmation of an unbilled free plan. Run Configure-Free-Engines.cmd on your PC, enter keys in the protected local window, then restart Studio using the free launcher. Ollama needs no key. Never enter keys in chat or the browser. No paid fallback.")};
   }
   function engineView(command) {
-    const ai = info(), current = command ? studioEngine : model;
+    const ai = info(), parts = producerParts.shown, current = command ? studioEngine : parts ? producerParts.engine : model;
     const shared = Number.isInteger(ai.sharedRemaining) && Number.isInteger(ai.sharedLimit);
     return {
-      current, pending, hosted, original, studioMode, toolsLabel:t("Інструменти","Studio tools"),
-      groups: modelOptions(ai, command ? "actions" : "any", current),
+      current, pending:pending || producerParts.busy(), hosted, original, studioMode, parts, toolsLabel:t("Інструменти","Studio tools"),
+      groups: modelOptions(ai, command ? "actions" : parts ? "parts" : "any", current),
       about: modelNote(current, ai)?.about || "",
       guide: {title:t("Що вміють моделі","What the models do"),
         models:ai.provider==="free" ? freeGroups.flatMap(g=>g.ids).filter(id=>freeDescriptor(id,ai)).map(id=>modelNote(id,ai)) : []},
-      unavailable: command && studioRemote() && !modelAvailable(current, "actions", ai),
+      unavailable: command ? studioRemote() && !modelAvailable(current, "actions", ai) : parts && !local() && !modelAvailable(current, "parts", ai),
       blueprint: supportsBlueprint(model), gptReady: gptModels.some(m => modelAvailable(m,"any",ai)),
       provider: ai.provider, reason: ai.reason ? freeStatusText(ai.reason) : "",
       shared: shared ? {remaining:ai.sharedRemaining, limit:ai.sharedLimit} : null,
@@ -151,9 +151,9 @@ const coProducer = (() => {
     return '<studio-producer-selector style="display:contents"></studio-producer-selector>';
   }
   function select(value,blueprint=false) {
-    if (pending || (value && value!=="rules" && !modelAvailable(value,"any"))) return;
+    if (pending || producerParts.busy() || (value && value!=="rules" && !modelAvailable(value,"any"))) return;
     stop();
-    clearStudio(); studioMode=false;
+    producerParts.hide(); clearStudio(); studioMode=false;
     model = value;
     original = !!blueprint && (local() || supportsBlueprint(value));
     promptText = "";
@@ -161,10 +161,11 @@ const coProducer = (() => {
     feedback = created = "";createdId=null;isError=false;
     redraw();
   }
+  const rememberModel = value => { try { localStorage.setItem("us.model",value); } catch {} };
   function selectModel(value) {
     select(value,value!=="rules" && original && (!value || supportsBlueprint(value)));
     // Not remember(): it keeps nothing about hosted projects. This is the id of a public model, like us.language.
-    if (model===value) try { localStorage.setItem("us.model",value); } catch {}
+    if (model===value) rememberModel(value);
   }
   // The last choice of this browser, once, and only when the server says it can be used now.
   function restoreModel() {
@@ -183,7 +184,7 @@ const coProducer = (() => {
     }
   }
   function setTask(creation) {
-    if (pending || !studioMode && creation===original && mixer()) return;
+    if (pending || !studioMode && !producerParts.shown && creation===original && mixer()) return;
     if (creation) select(supportsBlueprint(model)?model:"",true);
     else select(modelAvailable(model,"mix")?model:"rules",false);
   }
@@ -356,20 +357,22 @@ const coProducer = (() => {
     stop(); preview=null; feedback=t("Опис змінено. Підготуйте новий план.","Brief changed. Prepare a new plan.");
     document.querySelector("studio-producer-plan").refresh();
   }
-  function consentText(id,task) {
+  function consentText(id,task,range="") {
     const data=task==="blueprint"?tr("лише цей запит без даних проєкту."):task==="mix"?
       tr("запит, темп, кількість секцій та для кожної доступної доріжки номер, тип, рівень, панораму й кількість подій. Без аудіо та нот."):
+      task==="parts"?t("ноти незаблокованих MIDI-доріжок ("+range+"), номери й типи цих доріжок, кількість заблокованих, типи секцій, темп, тональність і ваше побажання. Без назв, імен, текстів пісень та аудіо.","the notes of unlocked MIDI tracks ("+range+"), the numbers and types of these tracks, how many are locked, section types, the tempo, the key and your wish. No names, lyrics or audio."):
       t("текст завдання, номери й типи незаблокованих доріжок, кількість подій, межі й типи секцій, темп/тональність та налаштування. Назва в лапках для перейменування лишається у браузері. Без назв доріжок, нот, аудіо та файлів.","task text, unlocked track indices/types, event counts, section spans and kinds, tempo/key and settings. A quoted name for renaming stays in the browser. No track names, notes, audio or files.");
     const m=freeDescriptor(id),name=providerName(id);
     const target=paid(id)?"OpenAI":name;
     const prefix=paid(id)?tr("Погоджуюся на платний запит до OpenAI API. Можливе списання навіть за помилки чи повернення кредиту студії. "):
       m?.external?t("Окремо погоджуюся на зовнішній запит безкоштовного рівня API "+name+" (1 кредит студії). Дані передаються зовнішньому сервісу; діють його ліміти. Платні моделі не підставляються. ","I separately consent to an external free-tier API request to "+name+" (1 Studio credit). Data goes to the external provider and its limits apply. No paid fallback. "):
       t("Окремо погоджуюся на локальний запит (1 кредит студії). ","I separately consent to a local model request (1 Studio credit). ");
-    const caution=task==="actions"?t(" Не вводьте імена, приватні дані, посилання, нотний текст або назви творів."," Do not enter names, private data, links, notes or song titles."):"";
+    const caution=task==="actions"||task==="parts"?t(" Не вводьте імена, приватні дані, посилання, нотний текст або назви творів."," Do not enter names, private data, links, notes or song titles."):"";
     return prefix+tr("Дозволяю передати")+" "+target+" "+data+caution;
   }
   function draw(head) {
     restoreModel();
+    if(producerParts.shown)return producerParts.draw(head);
     if(studioMode)return drawStudio(head);
     if (preview && !currentPlan(preview)) {
       preview = null;isError=true;
@@ -516,11 +519,17 @@ const coProducer = (() => {
     studioReport=outcome=null; studioFeedback="";
   }
   function showStudio() {
-    if(pending||studioMode)return;
-    clearStudio(); stop();
+    if(pending||producerParts.busy()||studioMode)return;
+    producerParts.hide(); clearStudio(); stop();
     studioMode=true; preview=proposal=null;
     studioEngine="local"; studioChoice="command"; studioValues={};
     redraw();
+  }
+  function showParts() {
+    if(pending||producerParts.shown)return;
+    clearStudio(); stop();
+    studioMode=false; preview=proposal=null; feedback="";
+    producerParts.show(model);
   }
   function stamp() {const project=documentStore.project;return {project,id:project.id,revision:documentStore.revision,state:JSON.stringify(project),track:editorSelection.track,bar,clip:editorSelection.clip,user:hosted?localDesk.profile()?.id:null};}
   function sameStamp(s) {
@@ -860,6 +869,8 @@ const coProducer = (() => {
   return {
     mixer, local, selector, draw, engineSummary, engineView, engineMessage:freeStatusText,
     select, selectModel, setTask, showStudio, chooseStudio, chooseStudioEngine,
+    showParts, stamp, sameStamp, modelAvailable, rememberModel, consentText, consentFor, focusLabels,
+    setOutcome, outcomeView, clearOutcome:()=>{outcome=null;}, modelName:id=>modelNote(id,info())?.name||id,
     toolsView, editTool, studioRequest, studioApply, rejectTool,
     producerForm, editBrief, request,
     planView, listen, approvePlan, rejectPlan, openCreated,

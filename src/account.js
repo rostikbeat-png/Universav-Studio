@@ -44,7 +44,7 @@ const localDesk = (() => {
     const r = await fetch("/api/" + path, {
       method, headers: {"Content-Type":"application/json", ...(user && {"X-Studio-User":user.id})},
       body: typeof data === "string" ? data : data && JSON.stringify(data),
-      signal: AbortSignal.timeout(path==="vst"?105000:qwenModels.includes(data?.model)&&['mix','blueprint','actions','mastering'].includes(path)?135000:45000),
+      signal: AbortSignal.timeout(path==="vst"?105000:qwenModels.includes(data?.model)&&['mix','blueprint','actions','mastering','parts'].includes(path)?135000:45000),
     }).catch(lost);
     const value = await r.json().catch(lost);
     if (!r.ok) throw Object.assign(Error(coProducer.engineMessage(value.error)), {status:r.status});
