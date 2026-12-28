@@ -73,7 +73,7 @@ SQLite runs in WAL mode. New data can sit in the `-wal` file next to the databas
 
 Audio on the server is not in the project JSON. The browser cuts a sound into parts of at most 3 MiB, sends them to `POST /api/audio` and then saves the project, whose asset lists the parts by SHA-256. `server/audio.ts` keeps them in two tables:
 
-- `audio`: the parts of an account. Equal parts are stored once.
+- `audio`: the parts of an account. Equal parts are stored once. Each row keeps its full `bytes` for display. The owner sees `accountBytes` with duplicate parts counted once across active projects. The trash has a separate 128 MiB limit, with the same rule.
 - `audio_use`: which project or trash row uses a part. A part goes when nobody uses it any more. Parts that no project took are removed after an hour, or earlier when the waiting parts of an account exceed 128 MiB.
 
 If a save names parts that the server does not have (undo, a copy of a shared project), it answers 410 with `missing`, and `drain()` in `src/account.js` sends these sounds again. A project saved before step 6.4 keeps base64 in its JSON. It opens as before and moves to parts with its next save from the page.

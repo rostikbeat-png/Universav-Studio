@@ -85,6 +85,27 @@ function storedProject(data: unknown): Fields {
   return project;
 }
 
+// Each project shows its full size. Charge its metadata in full but count a
+// stored part only once among live projects, and once separately in the bin.
+// Exclude the old version and price the proposed replacement before writing.
+export function storageUsage(db: DatabaseSync, owner: Owner, bin = false,
+  exclude = '', incoming?: {bytes: number; parts: ReadonlySet<string>}) {
+  const table = bin ? 'bin' : 'projects';
+  const totals = db.prepare(`SELECT count(*) n,coalesce(sum(bytes),0) used
+    FROM ${table} WHERE owner=? AND id<>?`).get(owner,exclude);
+  check(totals && typeof totals.n === 'number' && typeof totals.used === 'number', 500);
+  let used = totals.used + (incoming?.bytes ?? 0);
+  const parts = db.prepare(`SELECT u.hash,a.bytes,count(*) refs FROM audio_use u
+    JOIN ${table} p ON p.id=u.project AND p.owner=u.owner
+    JOIN audio a ON a.owner=u.owner AND a.hash=u.hash
+    WHERE u.owner=? AND u.project<>? GROUP BY u.hash`);
+  for (const {hash,bytes,refs} of parts.iterate(owner,exclude)) {
+    check(typeof hash === 'string' && typeof bytes === 'number' && typeof refs === 'number', 500);
+    used -= bytes * (refs - 1 + (incoming?.parts.has(hash) ? 1 : 0));
+  }
+  return {count:totals.n, used};
+}
+
 export function projectRoute(db: DatabaseSync, owner: Owner, id: string | null | undefined,
   method: string, body: unknown, now: number, source: Owner = owner) {
   const query = (sql: string) => db.prepare(sql);
@@ -111,7 +132,7 @@ export function projectRoute(db: DatabaseSync, owner: Owner, id: string | null |
   if (!id && typeof body.key === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(body.key)) {
     // The client repeats a create request with the same key when the answer was lost.
     const existing = query(`SELECT ${columns} FROM projects WHERE owner=? AND id=?`).get(owner, body.key);
-    if (existing) return existing;
+    if (existing) return {...existing,accountBytes:storageUsage(db,owner).used};
     if (!query('SELECT 1 FROM projects WHERE id=? UNION ALL SELECT 1 FROM bin WHERE id=?').get(body.key, body.key))
       created = body.key;
   }
@@ -119,19 +140,19 @@ export function projectRoute(db: DatabaseSync, owner: Owner, id: string | null |
   x.id = projectId;
   x.name = savedName;
   const data = JSON.stringify(x), size = Buffer.byteLength(data), bytes = size + measureParts(db,owner,source,projectId,parts);
-  const totals = query('SELECT count(*) n,coalesce(sum(bytes),0) used FROM projects WHERE owner=?').get(owner);
-  const previousBytes = row?.bytes || 0;
-  check(totals && typeof totals.n === 'number' && typeof totals.used === 'number' &&
-    typeof previousBytes === 'number', 500);
-  check((id || totals.n < 64) && size <= maxBody - 64 &&
-    totals.used + bytes - previousBytes <= capacity, 413, 'Ліміт сховища. Експортуйте JSON');
+  const usage = storageUsage(db, owner, false, projectId, {bytes, parts});
+  check(usage.count < 64 && size <= maxBody - 64 && usage.used <= capacity,
+    413, 'Ліміт сховища. Експортуйте JSON');
   const values = [savedName, bpm, bars, tracks, now, bytes, data, owner, projectId];
   if (id) query(`UPDATE projects SET name=?,bpm=?,bars=?,tracks=?,updated=?,bytes=?,data=?,
     version=version+1 WHERE owner=? AND id=?`).run(...values);
   else query(`INSERT INTO projects(name,bpm,bars,tracks,updated,bytes,data,owner,id)
     VALUES(?,?,?,?,?,?,?,?,?)`).run(...values);
   useParts(db,owner,source,projectId,parts,now);
-  return query(`SELECT ${columns} FROM projects WHERE owner=? AND id=?`).get(owner, projectId);
+  const saved = query(`SELECT ${columns} FROM projects WHERE owner=? AND id=?`).get(owner, projectId);
+  // A collaborator must not see the owner's storage usage.
+  if (saved && owner === source) saved.accountBytes = usage.used;
+  return saved;
 }
 
 export function report(db: DatabaseSync, owner: Owner, id: string, version: unknown) {

@@ -124,7 +124,9 @@ const localDesk = (() => {
   // this check only saves a long upload. Equal audio counts once, as on the server.
   function fits(x, extra = 0) {
     const id = links.get(x.id)?.id, row = rows.find(r => r.id === id);
-    const others = row?.shared ? 0 : rows.reduce((n,r) => n + (r.shared || r.id === id ? 0 : r.bytes),0);
+    // A conflict copy shares existing parts with the original. The server
+    // checks the exact set of hashes, including any newly uploaded audio.
+    const others = row?.shared || copies.has(x.id) ? 0 : Math.max(0, storage().used - (row?.bytes ?? 0));
     const sounds = new Set(projectData(x).assets.map(a => a?.audio ?? ""));
     const audio = [...sounds].reduce((n,s) => n + s.length * 3 / 4,0);
     return others + JSON.stringify(x).length + audio + extra <= user.capacity - 65536;
@@ -458,7 +460,7 @@ const localDesk = (() => {
   }
   function storage() {
     const own = rows.filter(r => !r.shared);
-    const used = own.reduce((sum, r) => sum + r.bytes, 0);
+    const used = own[0]?.accountBytes ?? own.reduce((sum, r) => sum + r.bytes, 0);
     return { used, capacity: user.capacity, usedMB: mb(used), capacityMB: mb(user.capacity), count: own.length };
   }
   async function analyze() {

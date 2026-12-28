@@ -1,4 +1,4 @@
-import {check, projectRoute, capacity} from './projects.ts';
+import {check, projectRoute, capacity, storageUsage} from './projects.ts';
 import {releaseParts} from './audio.ts';
 
 import type {DatabaseSync} from 'node:sqlite';
@@ -31,10 +31,9 @@ function expire(db: DatabaseSync,now: number){
 }
 export function archive(db: DatabaseSync,owner: number,id: string,now: number){
   expire(db,now);
-  const bytes=db.prepare('SELECT coalesce(sum(bytes),0) total FROM bin WHERE owner=?').get(owner)!.total as number;
-  const r=db.prepare('SELECT bytes FROM projects WHERE owner=? AND id=?').get(owner,id) as {bytes: number};
-  check(bytes+r.bytes<=capacity,413,'Кошик заповнений. Відновіть проєкти або звільніть місце.');
   db.prepare('INSERT INTO bin SELECT id,owner,name,?,bytes,data FROM projects WHERE owner=? AND id=?').run(now,owner,id);
+  // archive and deletion share the transaction in handle().
+  check(storageUsage(db,owner,true).used<=capacity,413,'Кошик заповнений. Відновіть проєкти або звільніть місце.');
 }
 export function accessible(db: DatabaseSync,user: number,id: string){
   const row=db.prepare('SELECT owner,version FROM projects WHERE id=? AND (owner=? OR EXISTS (SELECT 1 FROM editors WHERE project=? AND member=?))').get(id,user,id,user) as Access | undefined;
@@ -44,6 +43,7 @@ export function accessible(db: DatabaseSync,user: number,id: string){
 export function dashboard(db: DatabaseSync,user: number,now: number){
   const rows=db.prepare(`SELECT id,name,bpm,bars,tracks,updated,version,bytes,owner FROM projects WHERE owner=? OR id IN
     (SELECT project FROM editors WHERE member=?) ORDER BY updated DESC LIMIT 128`).all(user,user) as DashboardRow[];
+  const accountBytes = storageUsage(db,user).used;
   return rows.map(({owner,...r})=>{
     let preview: ReturnType<typeof geometry>;
     const cached=db.prepare('SELECT info FROM previews WHERE project=? AND version=?').get(r.id,r.version);
@@ -52,7 +52,7 @@ export function dashboard(db: DatabaseSync,user: number,now: number){
       preview=geometry(JSON.parse(db.prepare('SELECT data FROM projects WHERE id=?').get(r.id)!.data as string),r.bars);
       db.prepare('INSERT OR REPLACE INTO previews VALUES(?,?,?)').run(r.id,r.version,JSON.stringify(preview));
     }
-    return {...r,preview,shared:owner!==user};
+    return {...r,preview,shared:owner!==user,...(owner===user ? {accountBytes} : {})};
   });
 }
 export function libraryAction(db: DatabaseSync,user: number,op: string,b: unknown,now: number){

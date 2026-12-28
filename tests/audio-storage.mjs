@@ -82,6 +82,23 @@ try {
   const edited = await call('projects/' + long.id, 'PUT', A, { version: 1, project: { ...song(asset(parts)), bpm: 90 } });
   assert.equal(edited.version, 2);
   assert.equal(hashes().length, 34);
+  // A conflict creates a second project with the same large recording. Its
+  // metadata counts twice, but the sound occupies space only once per account.
+  const conflict = await call('projects', 'POST', A, { project: { ...song(asset(parts)), bpm:111 } });
+  const expected = edited.bytes + conflict.bytes - wav.length;
+  assert.equal(conflict.accountBytes, expected);
+  const ownRows = await call('projects', 'GET', A);
+  assert.ok(ownRows.filter(r => !r.shared).every(r => r.accountBytes === expected));
+  const updatedCopy = await call('projects/' + conflict.id, 'PUT', A,
+    { version:1, project:{ ...song(asset(parts)), bpm:112 } });
+  assert.equal(updatedCopy.accountBytes, expected);
+  const duplicate = await call('library/copy', 'POST', A, { id:long.id, version:edited.version });
+  await call('projects/' + conflict.id, 'DELETE', A, updatedCopy);
+  await call('projects/' + duplicate.id, 'DELETE', A, duplicate);
+  for (const id of [conflict.id, duplicate.id]) await call('library/purge', 'POST', A, {id});
+  assert.equal(hashes().length, 34);
+  assert.equal((await call('projects', 'GET', A))[0].accountBytes, edited.bytes);
+  console.log('PASS large conflict copies share audio quota, including edits and the separate trash limit');
   // The account limit is the same as before and counts audio.
   pretend(1, 'e'.repeat(64), 28 * MiB);
   await call('projects', 'POST', A, { project: song(asset(['e'.repeat(64)])) }, 413);
@@ -190,6 +207,8 @@ try {
   const both = song(asset([hash]), asset([h2], 'uaudio2'));
   const joint = await call('projects/' + shared.id, 'PUT', E, { version: 1, project: both });
   assert.ok((await send(`projects/${shared.id}/audio/${h2}`, 'GET', D)).data.equals(two), 'the owner hears the audio of the editor');
+  assert.equal('accountBytes' in joint, false, 'shared save hides owner storage');
+  assert.equal('accountBytes' in (await call('projects','GET',E)).find(r=>r.id===shared.id), false);
   const taken = await call('library/copy', 'POST', E, { id: shared.id, version: joint.version });
   await call('library/revoke', 'POST', D, { id: shared.id, email: 'e@studio.invalid' });
   await call(`projects/${shared.id}/audio/${hash}`, 'GET', E, undefined, 404);
