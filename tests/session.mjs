@@ -83,8 +83,25 @@ for (const [change, message] of [
   ['data.bpm = 301', 'Невірний проєкт'],
   ['data.tracks[0].map[128] = "uBad"', 'Мапа MIDI'],
   ['data.tracks[0].notes = [{n:60,s:256,d:1,v:1}]', 'Некоректна нота'],
+  ['delete data.tracks[0].notes', 'Невірний проєкт'],
+  ['data.tracks[2] = null', 'Невірний проєкт'],
   ['data.tracks[0].takes = [{n:60,s:0,d:1,v:1,src:"uMissing"}]', 'Немає семпла'],
 ]) await assert.rejects(importFixture(change), {message:run('tr(' + JSON.stringify(message) + ')')});
+// Without a list of effects the studio takes its defaults. A broken list gets a message that names the place.
+const full = await importFixture('delete data.master');
+for (const change of ['data.master = null', 'delete data.master.rack; data.master.vol = 0.86', 'data.master = {vol:0.86,rack:null}'])
+  assert.deepEqual(JSON.parse(JSON.stringify((await importFixture(change)).master)), JSON.parse(JSON.stringify(full.master)), change);
+assert.ok(full.master.rack.some(f => f.id === 'limit' && !f.smooth));
+assert.equal((await importFixture('delete data.master.rack; data.master.vol = 0.5')).master.vol, 0.5);
+for (const change of ['delete data.tracks[1].rack', 'data.tracks[1].rack = null'])
+  assert.equal((await importFixture(change)).tracks[1].rack.length, 0);
+assert.equal((await importFixture('data.master.rack = []')).master.rack.length, 0, 'an empty list stays empty');
+for (const bad of ['"x"', '{}', '5', '[null]', '["limit"]', '[[]]']) {
+  await assert.rejects(importFixture('data.master.rack = ' + bad), {message:run('tr("Пошкоджено список ефектів:")+" "+tr("Майстер")')});
+  await assert.rejects(importFixture('data.tracks[1].name = "Bass 7"; data.tracks[1].rack = ' + bad), /Bass 7$/);
+}
+await assert.rejects(importFixture('data.master = "loud"'), {message:run('tr("Пошкоджено список ефектів:")+" "+tr("Майстер")')});
+console.log('PASS files without lists of effects open, damaged lists are named');
 console.log('PASS legacy tracks, sample remapping, clip limits and invalid JSON project fields');
 const separate=run('separateSignal');
 const L=new Float32Array(48713),R=new Float32Array(L.length);

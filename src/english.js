@@ -758,6 +758,7 @@ const english = {
   "Параметри поза межами": "Settings out of range",
   "Невідома схема": "Unknown structure",
   "Секції пошкоджено": "Corrupt sections",
+  "Пошкоджено список ефектів:": "The list of effects is damaged:",
   "Довжина поза межами": "Length out of range",
   "Пошкоджене аудіо": "Corrupt audio",
   "Некоректна нота": "Invalid note",

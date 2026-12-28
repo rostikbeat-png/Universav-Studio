@@ -84,6 +84,11 @@ export function readProjectSections(
   return { sections, bars: start };
 }
 
+// The studio always writes the list of effects, other programs may leave it out. Then the defaults of the studio apply,
+// as for a file without a master. A list that is there but broken is refused: nobody knows how it should sound.
+const isEffects = (rack: unknown) => rack == null ||
+  Array.isArray(rack) && rack.every((f) => !!f && typeof f === "object" && !Array.isArray(f));
+
 // Check project settings before the editor imports any embedded audio.
 export function prepareProjectImport(input: unknown, defaults: ProjectDefaults) {
   const { scale, sectionNames, styleNames, schemeNames, progress, grooves, projectBase, uid, num, tr } = defaults;
@@ -111,8 +116,19 @@ export function prepareProjectImport(input: unknown, defaults: ProjectDefaults) 
       v: 2,
       log: [tr("Імпорт проєкту")],
     };
+  const damaged = (name: string) => Error(tr("Пошкоджено список ефектів:") + " " + name);
+  x.master ??= base.master;
+  if (typeof x.master !== "object" || Array.isArray(x.master) || !isEffects(x.master.rack)) throw damaged(tr("Майстер"));
   // A file without a master was made before the smooth limiter: keep the sound it had.
-  if (!obj.master) x.master.rack.forEach(f => delete f.smooth);
+  if (!(obj.master as Partial<JsonProject["master"]> | null | undefined)?.rack) {
+    base.master.rack.forEach(f => delete f.smooth);
+    x.master.rack = base.master.rack;
+  }
+  obj.tracks.forEach((t: unknown, i) => {
+    if (!t || typeof t !== "object" || !Array.isArray((t as JsonTrack).notes)) throw Error(tr("Невірний проєкт"));
+    // Files of the first version have no lists, their effects are made from separate amounts.
+    if (!old && !isEffects((t as JsonTrack).rack)) throw damaged(String((t as JsonTrack).name ?? i + 1).slice(0, 50));
+  });
   delete x.assets;
   delete x.history;
   x.seed = base.seed;
@@ -213,7 +229,7 @@ export function finishProjectImport(
     if (a.inst === "drum") a.mix = num(a.mix, 0, 1, 0.6);
     a.notes = a.notes.map(checkNote);
     a.takes = (a.takes || []).map(checkNote);
-    a.rack = rack(a.rack);
+    a.rack = rack(a.rack ?? []);
     for (let n in a.map) {
       if (!/^\d+$/.test(n) || +n > 127) throw Error(tr("Мапа MIDI"));
       a.map[n] = ref(a.map[n]);

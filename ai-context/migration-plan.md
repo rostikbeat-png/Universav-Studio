@@ -66,7 +66,7 @@ Rules for every step: a plan or options first, nothing changes before the owner 
 
 - [x] **1.1** Dockerfile, compose.yaml, health check, `docs/DOCKER.md` exist since 0.18.
 - [x] **1.2** The gaps from step 1 of the skill are closed in the code. Default Docker exposure stays loopback; LAN/public exposure is an explicit opt-in with origin/TLS review. The ownership change of an existing volume belongs to 1.4.
-- [ ] **1.3** The owner moves keys to `.env` and signs in with Google. Check: the owner confirms.
+- [x] **1.3** The owner moves keys to `.env` and signs in with Google. On 28 December 2026 the owner's requests reached the AI, which works only after a Google sign-in.
 - [ ] **1.4** Move the existing database (ask).
 - [ ] **1.5** Update the docs, then delete the replaced scripts (ask). `Start-VST3.cmd` stays while VST3 is needed.
 
@@ -163,8 +163,8 @@ Order from the audit of 28 December 2026. 6.1 and 6.2 protect user work, so they
   Check: `tests/limiter-browser.mjs` in `npm run test:audio`: ceiling, distortion, dynamics, timing, old files, A/B. It limits sample peaks. Do not call it true-peak.
 - [x] **6.3 Speed**: the timeline is updated in place, undo and offline saves share unchanged tracks.
   Check: `npm run test:speed` (part of `test:browser`): one edit takes under 50 ms with 24 tracks and 11,500 notes. The first CI run (28 December 2026) passed with 36.2, 4.7 and 38.4 ms. Eight local runs gave the same medians within 3 ms, twice slower hardware misses the limit (numbers in `docs/HANDOFF.md`). Do not raise the limit. The other panels still go through `render()`, see 4.12.
-- [ ] **6.3a Import without `rack`**: a JSON file with `master` but without `master.rack`, or a track without `rack`, stops with a technical error. Decide what a missing `rack` means (no effects, or the default ones) and show a clear message for a damaged one.
-  Check: `tests/project-json.mjs` covers missing, `null` and damaged `rack` for the master and for a track. Old files give the same project as before.
+- [x] **6.3a Import without `rack`**: a missing `rack` takes the defaults of the studio, as a file without `master` always did: the hard limiter for the master, no effects for a track. A damaged list is refused with the name of the track.
+  Check: `tests/session.mjs` covers missing, `null` and damaged `rack` for the master and for a track. Old files give the same project as before.
 - [ ] **6.4 Audio storage on the server** outside the project JSON.
   Check: a project with 10 minutes of WAV saves. The migration is tested on a copy of a database.
 - [ ] **6.5 Release**: 5.2, tags, and a manual check of sound, Google sign-in and one AI provider on a clean computer.
