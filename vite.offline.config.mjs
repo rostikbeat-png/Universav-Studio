@@ -7,7 +7,7 @@ import { stripTypeScriptTypes } from 'node:module';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
-const typed = ['core/edit-history', 'core/document-store', 'core/project-rows', 'core/editor-selection', 'core/editor-navigation', 'core/project-time', 'core/clip-regions', 'core/midi', 'core/project-json', 'core/music-theory', 'core/composition', 'core/reference-analysis', 'core/vocal-pitch', 'core/project-similarity', 'core/audio-buffer', 'core/limiter', 'core/audio-timing', 'core/signal-analysis', 'separate-signal'];
+const typed = ['core/edit-history', 'core/document-store', 'core/project-rows', 'core/editor-selection', 'core/editor-navigation', 'core/project-time', 'core/clip-regions', 'core/midi', 'core/project-json', 'core/music-theory', 'core/composition', 'core/reference-analysis', 'core/vocal-pitch', 'core/project-similarity', 'core/audio-buffer', 'core/limiter', 'core/audio-timing', 'core/time-stretch', 'core/signal-analysis', 'separate-signal'];
 const modules = 'icons english i18n music audio io producer ui editor panels desk desktop roll mixing analysis audio-tools mastering limiter-compare producer-actions handoff coproducer online separate session bridge account'.split(' ');
 const embed = (id, path) => `<script type="application/json" id="${id}">${read(path).replaceAll('</', '<\\/')}</script>`;
 
