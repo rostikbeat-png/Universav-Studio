@@ -98,20 +98,20 @@ function resetSessionView(){clipMode='';customCycle=null;}
 function journal(){
   modal(txt('Нотатки проєкту','Project notes'),'<studio-notes style="display:contents"></studio-notes>');
 }
+// Who may edit the open project, or null when only a copy can be shared.
+let shareMembers=null;
 async function sharing(op='members',email=''){
-  const title=txt('Поділитися проєктом','Share project');
-  const saveCopy=tool("export",`download(documentStore.project.name+'.json',projectFile(documentStore.project),'application/json')`,txt("Проєкт зі звуками · JSON","Project with audio · JSON"));
-  if(!hosted)return modal(title,saveCopy+'<small>'+txt('Інший користувач може імпортувати цю копію. Спільне редагування доступне на локальному сервері.','Import the file on another computer. Shared editing requires the local server.')+'</small>');
-  await localDesk.flush();
-  const id=localDesk.active()?.id;
-  if(!id||localDesk.rows().find(r=>r.id===id)?.shared)return modal(title,saveCopy);
-  const members=await localDesk.api('library/'+op,'POST',{id,email});
-  if(id!==localDesk.active()?.id)return;
-  modal(title,saveCopy+`<p>${txt('Редактор отримає весь проєкт із записами у своєму акаунті на цьому сервері. Зміни оновлюються під час паузи. Одночасні правки не об’єднуються.','Editors on this server can access the full project and recordings. Updates sync when idle. Simultaneous edits are not merged.')}</p>
-   <div class="row"><input type="email" placeholder="Email" id="memberEmail" class="grow">
-   ${btn(txt('Додати редактора','Add editor'),"sharing('invite',$('memberEmail').value).catch(fail)",'primary')}</div>
-   ${members.map((m,i)=>`<div class="row"><b class="grow">${esc(m.email)}</b><button data-revoke="${i}">${txt('Закрити доступ','Revoke')}</button></div>`).join('')}`);
-  $('modal').querySelectorAll('[data-revoke]').forEach(el=>el.onclick=()=>sharing('revoke',members[+el.dataset.revoke].email).catch(fail));
+  let members=null;
+  if(hosted){
+    await localDesk.flush();
+    const id=localDesk.active()?.id;
+    if(id&&!localDesk.rows().find(r=>r.id===id)?.shared){
+      members=await localDesk.api('library/'+op,'POST',{id,email});
+      if(id!==localDesk.active()?.id)return;
+    }
+  }
+  shareMembers=members;
+  modal(tr('Поділитися проєктом'),'<studio-share style="display:contents"></studio-share>');
 }
 function cycleDialog(){
   modal(txt('Межі циклу · такти','Loop range · bars'),'<studio-loop-range style="display:contents"></studio-loop-range>');
@@ -151,49 +151,45 @@ function producerTools(){
 function timelineHistory(){
   modal(txt('Історія сеансу','Session history'),'<studio-session-history style="display:contents"></studio-session-history>');
 }
+let vstTrack=0;
+const vstNames=()=>hosted&&localDesk.profile()?.vst||[];
 function vstPanel(index){
-  const names=hosted&&localDesk.profile()?.vst;
-  if(!names?.length)return modal('VST3',txt('Запусти Start-VST3.cmd для локального рендера в Windows. Потрібні Python 3.12, Pedalboard і встановлені VST3 у Common Files.','Run Start-VST3.cmd on Windows. Requires Python 3.12, Pedalboard and installed Common Files VST3 plugins.'));
-  const lane=p.tracks[index],option=lane.inst==='audio'?'effect':'instrument';
-  const kind=lane.inst==='audio'?{effect:'FX'}:{instrument:'MIDI → VST3',effect:'FX'};
-  const label=txt('Рендер із початковим пресетом на нову аудіодоріжку. До 110 с разом із затуханням. Оригінал буде вимкнено.','Render the default preset to a new audio track. Up to 110 s including tail. The original will be muted.');
-  modal('VST3 · '+lane.name,`<p>${label}</p><label>VST3<select id="nativePlugin">${opts(names,0)}</select></label>
-  <select id="nativeMode">${opts(kind,option)}</select>
-  <button class="primary" id="nativeRender">${txt('Рендер','Render')}</button>`);
-  const el=$('nativeRender');
-  el.onclick=async()=>{
-    el.disabled=true;el.textContent=txt('Обробка…','Rendering…');
-    try{
-      const project=documentStore.project,stamp=documentStore.revision,valid=()=>documentStore.project===project&&documentStore.revision===stamp&&el.isConnected&&$('modal').open&&project.tracks[index]===lane&&!lane.lock;
-      if(!valid())throw Error(tr('Доріжку заблоковано'));
-      const duration=projectSecs(p)+2,plugin=+$('nativePlugin').value,kind=$('nativeMode').value;
-      if(duration>110||p.tracks.length>=80)throw Error('VST3 · 110 s / 80 tracks');
-      if(!localDesk.fits(p,duration*192000))throw Error(txt('Перевищено розмір проєкту','Project size limit'));
-      const body={kind,plugin,duration};
-      if(kind==='instrument'){
-        body.notes=lane.notes.filter(n=>!n.muted&&n.v>0).map(n=>{
-          const s=n.s+(Number.isInteger(n.s)&&n.s%2?p.swing:0);
-          return [n.n,s*unit(p),Math.min((s+n.d)*unit(p),duration),n.v];
-        });
-      }else{
-        const x=copy(p);x.master.rack=[];x.master.vol=1;
-        body.audio=b64(new Uint8Array(audioWav(await bounce(x,index,true),16)));
-      }
-      if(!valid())return;
-      const response=await localDesk.api('vst','POST',body);
-      if(!valid())return;
-      const asset=await addAsset(names[plugin]+'.wav',bytes(response.audio),{valid});
-      if(!asset||!valid())return;
-      $('modal').close();
-      commit('VST3 · '+names[plugin],()=>{
-        const t=track(7,(lane.name+' · '+names[plugin]).slice(0,125),'audio');
-        t.rack=[];t.vol=kind==='effect'?1:lane.vol;t.pan=kind==='effect'?0:lane.pan;
-        t.cut=20000;t.solo=lane.solo;lane.mute=true;lane.solo=false;
-        t.notes=[{n:60,v:1,s:0,d:bars(p)*16,src:asset.id,shift:0,sync:false}];
-        editorSelection.track=p.tracks.push(t)-1;editorSelection.clip=0;pane='audio';panelState='both';resetPick();
-      });
-    }catch(e){el.disabled=false;el.textContent=txt('Рендер','Render');fail(e);}
-  };
+  vstTrack=index;
+  modal(vstNames().length?'VST3 · '+p.tracks[index].name:'VST3','<studio-vst style="display:contents"></studio-vst>');
+}
+function vstDialog(){
+  return {names:vstNames(),kinds:p.tracks[vstTrack].inst==='audio'?{effect:'FX'}:{instrument:'MIDI → VST3',effect:'FX'}};
+}
+async function renderVst(plugin,kind){
+  const index=vstTrack,lane=p.tracks[index],name=vstNames()[plugin],dialog=$('modal').querySelector('studio-vst');
+  const project=documentStore.project,stamp=documentStore.revision,valid=()=>documentStore.project===project&&documentStore.revision===stamp&&dialog.isConnected&&$('modal').open&&project.tracks[index]===lane&&!lane.lock;
+  if(!valid())throw Error(tr('Доріжку заблоковано'));
+  const duration=projectSecs(p)+2;
+  if(duration>110||p.tracks.length>=80)throw Error('VST3 · 110 s / 80 tracks');
+  if(!localDesk.fits(p,duration*192000))throw Error(txt('Перевищено розмір проєкту','Project size limit'));
+  const body={kind,plugin,duration};
+  if(kind==='instrument'){
+    body.notes=lane.notes.filter(n=>!n.muted&&n.v>0).map(n=>{
+      const s=n.s+(Number.isInteger(n.s)&&n.s%2?p.swing:0);
+      return [n.n,s*unit(p),Math.min((s+n.d)*unit(p),duration),n.v];
+    });
+  }else{
+    const x=copy(p);x.master.rack=[];x.master.vol=1;
+    body.audio=b64(new Uint8Array(audioWav(await bounce(x,index,true),16)));
+  }
+  if(!valid())return;
+  const response=await localDesk.api('vst','POST',body);
+  if(!valid())return;
+  const asset=await addAsset(name+'.wav',bytes(response.audio),{valid});
+  if(!asset||!valid())return;
+  $('modal').close();
+  commit('VST3 · '+name,()=>{
+    const t=track(7,(lane.name+' · '+name).slice(0,125),'audio');
+    t.rack=[];t.vol=kind==='effect'?1:lane.vol;t.pan=kind==='effect'?0:lane.pan;
+    t.cut=20000;t.solo=lane.solo;lane.mute=true;lane.solo=false;
+    t.notes=[{n:60,v:1,s:0,d:bars(p)*16,src:asset.id,shift:0,sync:false}];
+    editorSelection.track=p.tracks.push(t)-1;editorSelection.clip=0;pane='audio';panelState='both';resetPick();
+  });
 }
 
 function openStems(){

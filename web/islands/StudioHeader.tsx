@@ -1,4 +1,5 @@
 import { bridge } from '../bridge';
+import { LanguageButton } from '../LanguageButton';
 import { IconButton, StudioIcon } from '../StudioIcon';
 
 const { actions, tr } = bridge;
@@ -28,14 +29,13 @@ function Navigation({ tab }: { tab: string }) {
 }
 
 export function StudioHeader() {
-  const { tab, hosted, language } = actions.headerView();
+  const { tab, hosted } = actions.headerView();
   const home = tab === 'projects';
   return <>
     <Brand home={home} hosted={hosted} />
     {!home && <Navigation tab={tab} />}
     <div className={home ? 'homeTopActions' : 'flex headActions'}>
-      <button type="button" className="language" id="language" aria-label={language.label}
-        title={language.label} onClick={actions.toggleLanguage}>{language.text}</button>
+      <LanguageButton />
       <IconButton name="circle-question-mark" label={tr("Довідка")} extra="helpBtn" onClick={actions.help} />
       {!home && <>
         <button className="ghost importBtn" aria-label={tr("Імпорт")} onClick={actions.importFiles}>

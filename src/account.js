@@ -1,7 +1,7 @@
 "use strict";
 const localDesk = (() => {
   if (!hosted) return;
-  let user, rows = [], timer, writing, analyzing = false, resetTimer, switching = false, rowsEpoch=0, listTicket=0, listState="ready";
+  let user, rows = [], timer, writing, analyzing = false, report, resetTimer, switching = false, rowsEpoch=0, listTicket=0, listState="ready";
   const pending = new Map(), links = new Map();
   // Requests without an answer, ids for projects being created, copies made after a conflict.
   const unanswered = new Map(), createKeys = new Map(), copies = new Map(), resent = new Set();
@@ -151,11 +151,7 @@ const localDesk = (() => {
     const publicSite = location.protocol === "https:";
     authView = { register: register && !publicSite, publicSite, outcome };
     outcome = "";
-    $("app").innerHTML = `<div class="gate"><section>
-      <div class="row spread"><div class="signature">UNIVERSAL / STUDIO <span>0.18 LOCAL</span></div>${languageButton()}</div>
-      <div class="gateArt">${soundArt()}</div>
-      <studio-sign-in style="display:contents"></studio-sign-in>
-    </section></div>`;
+    $("app").innerHTML = '<studio-sign-in style="display:contents"></studio-sign-in>';
   }
   async function signIn(values) {
     await api(authView.register ? "register" : "login", "POST", values);
@@ -466,12 +462,10 @@ const localDesk = (() => {
       await flush();
       if (!active()) return notify(tr("Спочатку збережіть проєкт"));
       const {id,version} = active();
-      const {summary:s,quota} = await api("analysis","POST",{id,version});
+      const {summary,quota} = await api("analysis","POST",{id,version});
       user.quota = quota;
-      modal(tr("Аранжування · −1 кредит"), `<div class="v">
-        <h3>${s.active} ${tr("з")} ${s.total} ${tr("доріжок активні")}</h3>
-        <p>${tr("Порожні такти:")} ${s.empty} ${tr("з")} ${s.bars}${tr(". Майстер:")} ${s.master}${tr("%. Фейдери вище 100%:")} ${s.high}.</p>
-        <small>${tr("Розраховано за подіями, M/S та фейдерами збереженої версії. Аудіосигнал і піки не вимірюються.")}</small></div>`);
+      report = summary;
+      modal(tr("Аранжування · −1 кредит"), '<studio-arrangement-report style="display:contents"></studio-arrangement-report>');
     } finally {
       analyzing = false;
       document.querySelectorAll(".audit").forEach(el=>el.disabled=!user.quota.remaining);
@@ -513,7 +507,7 @@ const localDesk = (() => {
     {$("projectSearch").value=search;filter(search);}
   }
   const filter=filterHome;
-  return {auth,authView:()=>authView,signIn,start,hub,credits,storage,accountView,schedule,flush,refresh,open,newProject,preview,edit,logout,analyze,rescue,filter,
+  return {auth,authView:()=>authView,signIn,start,hub,credits,storage,accountView,schedule,flush,refresh,open,newProject,preview,edit,logout,analyze,report:()=>report,rescue,filter,
     active, api, soundBytes, fits, exportFile, rows:()=>rows, reloadRows, checkRevision, saveOriginal, profile:()=>user};
 })();
 (hosted ? localDesk.start() : init()).catch(fail);

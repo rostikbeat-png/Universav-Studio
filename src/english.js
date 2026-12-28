@@ -932,5 +932,20 @@ const english = {
   "Головна": "Home",
   "Твоя музична студія": "Your music studio",
   "Створи новий проєкт або продовжуй роботу над збереженим треком.": "Create a new project or continue working on a saved track.",
-  "Повернутися до редактора": "Return to editor"
+  "Повернутися до редактора": "Return to editor",
+  "Поділитися проєктом": "Share project",
+  "Проєкт зі звуками · JSON": "Project with audio · JSON",
+  "Інший користувач може імпортувати цю копію. Спільне редагування доступне на локальному сервері.": "Import the file on another computer. Shared editing requires the local server.",
+  "Редактор отримає весь проєкт із записами у своєму акаунті на цьому сервері. Зміни оновлюються під час паузи. Одночасні правки не об’єднуються.": "Editors on this server can access the full project and recordings. Updates sync when idle. Simultaneous edits are not merged.",
+  "Додати редактора": "Add editor",
+  "Закрити доступ": "Revoke",
+  "Запусти Start-VST3.cmd для локального рендера в Windows. Потрібні Python 3.12, Pedalboard і встановлені VST3 у Common Files.": "Run Start-VST3.cmd on Windows. Requires Python 3.12, Pedalboard and installed Common Files VST3 plugins.",
+  "Рендер із початковим пресетом на нову аудіодоріжку. До 110 с разом із затуханням. Оригінал буде вимкнено.": "Render the default preset to a new audio track. Up to 110 s including tail. The original will be muted.",
+  "Обробка…": "Rendering…",
+  "Рендер": "Render",
+  "Проєкт змінено в іншій вкладці": "This project was changed in another tab",
+  "Обидві версії збережено. Зміни з іншої вкладки:": "Both versions are saved. Changes from the other tab:",
+  " (у кошику)": " (in the trash)",
+  "Зміни з цієї вкладки:": "Changes from this tab:",
+  "Зрозуміло": "Got it"
 };

@@ -272,18 +272,13 @@ function showSaveNotice(notice) {
 function paintSaveNotice() {
   let box = $("saveNotice");
   if (!saveNotice) return box?.remove();
-  if (!box) {
-    box = document.createElement("div");
-    box.id = "saveNotice";
-    box.setAttribute("role", "alert");
-    document.body.append(box);
-  }
-  const {original, copy:own, removed} = saveNotice;
-  const place = "«" + esc(original) + "»" + (removed ? txt(" (у кошику)", " (in the trash)") : "");
-  box.innerHTML = "<b>" + txt("Проєкт змінено в іншій вкладці", "This project was changed in another tab") + "</b><p>" +
-    txt("Обидві версії збережено. Зміни з іншої вкладки: " + place + ". Зміни з цієї вкладки: «" + esc(own) + "».",
-      "Both versions are saved. Changes from the other tab: " + place + ". Changes from this tab: «" + esc(own) + "».") +
-    "</p>" + btn(txt("Зрозуміло", "Got it"), "showSaveNotice(null)", "primary");
+  if (box) return box.firstElementChild.refresh();
+  box = document.createElement("div");
+  box.id = "saveNotice";
+  box.setAttribute("role", "alert");
+  document.body.append(box);
+  // Screen readers announce what appears inside an alert that is already in the page.
+  box.innerHTML = '<studio-save-notice style="display:contents"></studio-save-notice>';
 }
 // Without persistent storage the browser may delete offline projects when space is low.
 let storagePersistent = null, storageAsked = false;

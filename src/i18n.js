@@ -21,11 +21,6 @@ function languageControl() {
   const label = en ? "Switch to Ukrainian · Українська" : "Перейти на англійську · English";
   return { label, text: en ? "УКР" : "EN" };
 }
-function languageButton() {
-  const { label, text } = languageControl();
-  return `<button type="button" class="language" id="language" aria-label="${label}" title="${label}"
-    onclick="toggleLanguage()">${text}</button>`;
-}
 function toggleLanguage() {
   language = language === "uk" ? "en" : "uk";
   document.documentElement.lang = language;
@@ -33,7 +28,6 @@ function toggleLanguage() {
   if ($("access")) {
     // Refresh labels without replacing fields or restarting a pending request.
     document.querySelector("studio-sign-in").refresh();
-    $("language").outerHTML = languageButton();
   } else {
     const search = $("projectSearch")?.value;
     render();
