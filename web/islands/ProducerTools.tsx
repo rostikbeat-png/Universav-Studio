@@ -4,6 +4,7 @@ import type { ToolsView } from '../producer';
 import { IconButton } from '../StudioIcon';
 import { ChangeList, NotDone, OutcomeReport } from './OutcomeReport';
 import { CommandEngine, onSelection } from './ProducerSelector';
+import { ProducerSounds, soundTools } from './ProducerSounds';
 
 const { actions, tr } = bridge;
 
@@ -94,7 +95,7 @@ export function ProducerTools() {
       <Metrics items={report.items} />
       {report.warnings.map((w, i) => <small key={i}>{w}</small>)}
     </div>}
-    <ToolForm view={view} />
+    {Object.hasOwn(soundTools, choice) ? <ProducerSounds tool={choice} /> : <ToolForm view={view} />}
     <small>{tr("Створення оригінальних частин, зареєстровані команди та локальні інструменти. Розділення готового аудіоміксу на вокал/інструменти не підтримано.")}</small>
   </section>;
 }

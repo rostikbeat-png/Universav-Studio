@@ -1887,4 +1887,18 @@ aside {
 .studioDesk #partEngine {width:100%;font-size:12px;padding:7px;min-height:36px;border-color:#455165}
 .studioDesk #partSend,.studioDesk #partNext {min-height:38px}
 .studioDesk #partStatus {color:#dae6ed;font-size:12px;overflow-wrap:anywhere}
+.producerSounds,.producerSounds .v {min-width:0}
+.producerSounds {gap:10px}
+.producerSounds select,.producerSounds input {width:100%;min-height:36px;padding:7px;font-size:12px}
+.producerSounds form button,.producerSounds>button {min-height:38px}
+.producerSounds p {margin:0 0 6px;font-size:12px;line-height:1.5}
+.foundActions {flex-wrap:wrap}
+.remoteActions.foundActions button {display:inline-flex;align-items:center;gap:4px;padding:5px 6px;font-size:11px}
+.foundActions svg {width:14px}
+.soundStep {padding:10px;gap:7px}
+.levels {margin:0;display:grid;gap:7px;font-size:12px}
+.levels dt {color:var(--sub)}
+.levels dd {margin:0;font-weight:650}
+.studioDesk #level-advice {margin:0;font-size:12px;line-height:1.5}
+.studioDesk #level-advice li {margin-bottom:5px}
 @media(max-height:820px){.studioDesk .creationIntro{padding:9px}.creationTabs button{min-height:40px}}

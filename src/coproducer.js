@@ -563,7 +563,7 @@ const coProducer = (() => {
         ["track",tr("Додати доріжку")],["clip",t("Копіювати, перемістити, розрізати кліп","Copy, move or split clip")],
         ["automation",t("Автоматизація гучності","Volume automation")]
       ]],
-      [t("Звуки й аудіо","Sounds and audio"),[
+      [t("Звуки й аудіо","Sounds and audio"),[...producerSounds.tools(),
         ["library",tr("Бібліотека звуків")],["online",t("Пошук онлайн CC0","Search online CC0")],
         ["import",t("Імпортувати аудіо / MIDI","Import audio / MIDI")],["record",t("Запис мікрофона","Microphone recording")],
         ["pitch",t("Монофонічне аудіо → MIDI","Monophonic audio → MIDI")],...(audioTools.supports?.("mid-side")?[["mid-side",t("Стерео → Mid / Side","Stereo → Mid / Side")]]:[])
@@ -572,7 +572,7 @@ const coProducer = (() => {
         ["gain",t("Гучність доріжки / мастера","Track / master gain")],["pan",tr("Панорама")],
         ["mute",t("Вимкнути / увімкнути звук","Mute / unmute")],["solo","Solo"],["fx",t("Ефекти: EQ, compressor, limiter та інші","Effects: EQ, compressor, limiter and more")]
       ]],
-      [t("Аналіз та експорт","Analysis and export"),[
+      [t("Аналіз та експорт","Analysis and export"),[["measure",t("Виміряти","Measure")],
         ["analysis",t("Аналіз кліпу, доріжки, секції або міксу","Analyze clip, track, section or mix")],
         ["reference",t("Аналіз власного аудіофайлу","Analyze your audio file")],
         ["export",t("Експорт WAV, MIDI, стеми ZIP, JSON","Export WAV, MIDI, stems ZIP, JSON")]

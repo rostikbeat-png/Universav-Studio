@@ -73,6 +73,7 @@ async function searchOnlineSounds(page, fresh) {
   finally{s.busy=false;if(source===onlineSource)paintOnlineSounds(true);}
 }
 function paintOnlineSounds(reset=false) {
+  producerSounds.refresh();
   if (soundMode !== "online" || !hosted) return;
   const panel = document.querySelector("studio-online, studio-online-rail");
   if (!panel) return;

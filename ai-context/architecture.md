@@ -24,6 +24,7 @@ Vite bundles `web/main.tsx` and React into a second inline script. The offline b
 | `core/section-edits.ts` | Insert, resize, delete and shift a section with everything in it. The commands that use it are in project-commands.ts. |
 | `core/reference-analysis.ts` | Tempo, key, chords and loudness steps of a reference track. The page and the file input remain in analysis.js. |
 | `core/vocal-pitch.ts` | Pitch of a sung clip and tuning to the key. The new tracks are made in analysis.js. |
+| `core/sound-search.ts`, `core/mix-advice.ts` | Library search by words in both languages, order by measured length and brightness, and advice from measured levels by fixed limits. The panel state is in producer-sounds.js, the measurement in audio-tools.js. |
 | `core/time-stretch.ts` | Length and pitch of an audio clip, trim and reverse. `clipBuf()` in audio.js decodes the file, creates the AudioBuffer and keeps the results. |
 | `core/producer-plan.ts` | Style, tempo, key and length in a request, note edits by rules, key change, added and removed notes. New songs, descriptions and approval remain in producer.js. |
 | `core/project-commands.ts` | Text commands and the tempo, key, clip, section, fade, name and note edits that they make. Instruments, drums, mixer and effects, the preview and its approval remain in producer-actions.js. |
@@ -48,7 +49,7 @@ Vite bundles `web/main.tsx` and React into a second inline script. The offline b
 | `editor.js`, `roll.js`, `mixing.js` | Editor mounting, selection, drag and resize gestures, guarded edits, playback updates and mixer operations. Audio decoding and the scheduler stay outside React. |
 | `desk.js`, `panels.js`, `online.js` | Sound browser, library, export dialog, online sounds |
 | `session.js`, `account.js` | Project home page; server mode: sign-in, sync, sharing (`localDesk`) |
-| `coproducer.js`, `producer.js`, `producer-actions.js`, `handoff.js` | Assistant: rules, AI plans, preview, apply |
+| `coproducer.js`, `producer.js`, `producer-actions.js`, `producer-sounds.js`, `handoff.js` | Assistant: rules, AI plans, sounds and audio, preview, apply |
 | `analysis.js`, `audio-tools.js`, `mastering.js`, `separate.js` | Sound analysis and processing |
 | `i18n.js`, `english.js` | `tr()` and the English dictionary. Ukrainian text is the key |
 | `icons.js`, `fflate.js`, `pack.json` | Icons, ZIP library and sounds. Do not read them, they are huge |

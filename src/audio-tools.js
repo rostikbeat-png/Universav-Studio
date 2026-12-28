@@ -1,7 +1,7 @@
 // Local signal tools. No audio or project data leaves the browser.
 // Confidence values are heuristic signal scores, not calibrated probabilities.
 const audioTools = (() => {
-  const MAX_RENDER=90, MAX_PITCH=30;
+  const MAX_RENDER=90, MAX_PITCH=30, MAX_MEASURE=600;
   const { round, mean, signalStats, tempo, spectrum, pitchFrames, segments } = signalAnalysis;
   const uk={
     'Open a project first.':'Спочатку відкрийте проєкт.',
@@ -70,8 +70,9 @@ const audioTools = (() => {
     return {scope,x:copy(project),trackIndex,clip,t,n,asset,valid,sourceAudio:asset?.audio,
       clipSignature:n?JSON.stringify(n):null};
   }
-  function ensureClip(s,edit=false) {
-    require(s.t?.inst==='audio'&&s.n?.src?.startsWith('u')&&s.asset?.audio,
+  // Measuring also accepts a library sound placed as a clip, edits need an imported one.
+  function ensureClip(s,edit=false,library=false) {
+    require(s.t?.inst==='audio'&&(library||s.n?.src?.startsWith('u'))&&s.asset?.audio,
       'Select an imported audio clip in an audio track.');
     require(!edit||!s.t.lock,'The source track is locked.');
     require(!edit||p.tracks.length<80,'The project already has 80 tracks.');
@@ -81,8 +82,8 @@ const audioTools = (() => {
     require(s.valid(selection)&&(!selection||(s.sourceAudio===s.asset?.audio&&s.clipSignature===JSON.stringify(s.n))),
       'The project or clip changed. Run the tool again.');
   }
-  async function clipSignal(s,max,edit=false) {
-    ensureClip(s,edit);
+  async function clipSignal(s,max,edit=false,library=false) {
+    ensureClip(s,edit,library);
     const requested=s.n.d*unit(s.x);
     require(requested<=max+.001,'Trim the selected clip to '+max+' seconds or less.');
     const original=await decode(s.n.src);
@@ -97,7 +98,7 @@ const audioTools = (() => {
     require(duration>0,'The selected clip has no playable audio.');
     return {buffer:b,length:Math.min(b.length,Math.round(duration*b.sampleRate)),warnings:[]};
   }
-  function rangeOf(s) {
+  function rangeOf(s,max=MAX_RENDER) {
     let start=0,end=bars(s.x)*16,stem=-1,name=s.x.name;
     if(s.scope==='track'){
       require(s.x.tracks[s.trackIndex],'Select a track.');
@@ -109,13 +110,13 @@ const audioTools = (() => {
       name=(language==='en'?'Bars ':'Такти ')+(section.start+1)+'–'+(section.start+section.bars);
     }
     const requested=(end-start)*unit(s.x),warnings=[];
-    if(requested>MAX_RENDER) {
-      end=start+MAX_RENDER/unit(s.x);
-      warnings.push('Only the first '+MAX_RENDER+' seconds of this scope were rendered. Select a smaller section for a full measurement.');
+    if(requested>max) {
+      end=start+max/unit(s.x);
+      warnings.push('Only the first '+max+' seconds of this scope were rendered. Select a smaller section for a full measurement.');
     }
     return {start,end,stem,name,requested,warnings};
   }
-  async function renderSignal(s,r) {
+  async function renderSignal(s,r,raw=false) {
     const x=s.x, {start,end,stem}=r, warnings=[...r.warnings];
     // Warm only material intersecting the rendered time range. Keep kick events
     // for the original sidechain schedule. Other tracks remain empty for a solo render.
@@ -128,7 +129,7 @@ const audioTools = (() => {
     require(events<=12000,'This selection is too dense for a local render. Analyze a smaller section.');
     await warm(x);still(s,false);
     const rate=48000,length=Math.max(1,Math.ceil((end-start)*unit(x)*rate));
-    const delay=delaysOf(x,stem,rate).total,c=new OfflineAudioContext(2,length+delay,rate),g=graph(c,x,c.destination,stem);
+    const delay=delaysOf(x,stem,rate,raw).total,c=new OfflineAudioContext(2,length+delay,rate),g=graph(c,x,c.destination,stem,raw);
     schedule(c,x,g,start,end,0,true,false,end);
     const buffer=await c.startRendering();
     removeDelay(buffer,delay);
@@ -201,6 +202,30 @@ const audioTools = (() => {
       audio:{...out,tempo:t,key:spec.key,chords:spec.chords,pitch,timbre:spec.timbre},
       midi:r?midiStats(s.x,r.start,r.end,r.stem):null,warnings:warnings.map(message)};
   });}
+  // Loudness needs 48 kHz and two channels. A mono clip plays in both.
+  async function standardSignal(b,length) {
+    if(b.sampleRate===48000&&b.numberOfChannels===2&&b.length===length)return b;
+    const c=new OfflineAudioContext(2,Math.max(1,Math.round(length/b.sampleRate*48000)),48000),source=c.createBufferSource();
+    source.buffer=b;source.connect(c.destination);source.start();
+    return c.startRendering();
+  }
+  // Loudness, peak, balance, tempo and key together. The project is only read.
+  async function measure({scope='mix'}={}) {return guarded(async()=>{
+    require(['clip','track','mix'].includes(scope),'Choose an analysis scope.');
+    const s=snapshot(scope),clip=scope==='clip',r=clip?null:rangeOf(s,MAX_MEASURE);
+    // The output protection hides an overload, so the peak is taken before it. Both renders run together.
+    const [taken,open]=clip?[await clipSignal(s,MAX_MEASURE,false,true)]:await Promise.all([renderSignal(s,r),renderSignal(s,r,true)]),
+      b=await standardSignal(taken.buffer,taken.length),bare=clip?b:open.buffer;
+    still(s,clip);
+    const stats=signalStats(b,b.length),before=clip?stats:signalStats(bare,bare.length),loud=analyzeMix(b);
+    const levels=Number.isFinite(loud.lufs)&&loud.lufs>=-65?masteringMetrics(b,()=>Error(message('The selected clip has no playable audio.'))):null;
+    const part=b.getChannelData(stats.dominant).subarray(0,MAX_RENDER*b.sampleRate);
+    return {scope,name:clip?soundName(s.asset):r.name,duration:round(taken.length/taken.buffer.sampleRate),
+      lufs:levels?.lufs??null,peak:before.peakDb,outputPeak:stats.peakDb,crest:levels?.crest??null,
+      low:levels?.low??null,mid:levels?.mid??null,high:levels?.high??null,
+      tempo:tempo(part,b.sampleRate),key:spectrum(part,b.sampleRate).key,projectBpm:s.x.bpm,
+      estimated:round(Math.min(MAX_RENDER,b.length/b.sampleRate),1),warnings:clip?[]:r.warnings.map(message)};
+  });}
   async function preview({operation='pitch-to-midi'}={}) {return guarded(async()=>{
     require(['pitch-to-midi','mid-side'].includes(operation),'Unsupported audio edit.');
     pending=null;
@@ -239,7 +264,8 @@ const audioTools = (() => {
         'Polyphonic audio and source separation are not supported. The original source and existing notes will remain unchanged.']};
     plan.warnings=plan.warnings.map(message);pending={s,plan};return copy(plan);
   });}
-  async function apply(id) {
+  // `dress` can give the new MIDI track another instrument in the same undo step.
+  async function apply(id,dress) {
     require(!running&&pending?.plan.id===id,'No matching pending audio preview.');
     const {s,plan,buffers}=pending;
     pending=null;
@@ -279,6 +305,7 @@ const audioTools = (() => {
       const layer=track(3,(language==='en'?'Pitch to MIDI':'Аудіо в MIDI')+' · '+s.t.name,'synth');
       layer.notes=copy(plan.notes);
       layer.wave='sine';layer.second='sine';layer.detune=0;
+      dress?.(layer);
       const before=rev;
       commit(language==='en'?'Pitch to MIDI':'Аудіо в MIDI',()=>{
         editorSelection.track=p.tracks.push(layer)-1;pane='notes';editorSelection.clip=0;editorSelection.note=null;
@@ -288,6 +315,6 @@ const audioTools = (() => {
     });
   }
   function cancel(id) {if(pending?.plan.id===id){pending=null;return true;}return false;}
-  return Object.freeze({analyze,preview,apply,cancel,supports:operation=>['pitch-to-midi','mid-side'].includes(operation),message});
+  return Object.freeze({analyze,measure,preview,apply,cancel,supports:operation=>['pitch-to-midi','mid-side'].includes(operation),message});
 })();
 

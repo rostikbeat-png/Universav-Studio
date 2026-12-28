@@ -16,6 +16,7 @@ const studioBridge = (() => {
     commit: (label, fn, keep) => commit(label, () => fn(p), keep),
     tr: key => tr(key),
     actions: {
+      ...producerSounds.actions,
       splitter: event => splitter(event),
       resetSplit() { split = .55; layoutPanels(); },
       moveClip: (event, i, j) => moveTimelineClip(event, i, j),

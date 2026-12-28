@@ -4,6 +4,7 @@ import type * as Editor from './editor';
 import { useCallback, useRef, useSyncExternalStore } from 'react';
 
 import type { ProducerActions, EngineSummary } from './producer';
+import type { ProducerSoundActions } from './producer-sounds';
 import type { Project } from '../src/core/project.d.ts';
 
 interface ReferenceAnalysis {
@@ -32,7 +33,7 @@ export interface StudioBridge {
   notify(): void;
   commit(label: string, fn: (project: Project) => void, keep?: boolean): void;
   tr(key: string): string;
-  actions: ProducerActions & Editor.EditorActions & TimelineActions & DialogActions & {
+  actions: ProducerActions & ProducerSoundActions & Editor.EditorActions & TimelineActions & DialogActions & {
     transportView(): {
       bpm: number; tone: string; tones: Record<string, string>; producerVisible: boolean;
     };

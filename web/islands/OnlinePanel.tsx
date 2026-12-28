@@ -16,6 +16,28 @@ export function SoundTabs() {
   </div>;
 }
 
+export function OnlineCard({ s, index: i }: { s: View; index: number }) {
+  const e = s.items[i];
+  const valid = e.available && !s.busy;
+  return <article className="remoteSound">
+    <div className="remoteTop"><span className="remoteBadge">{e.source.toUpperCase()}</span><b title={e.name}>{e.name}</b></div>
+    {e.details && <small>{e.details}</small>}
+    <small className="remoteCredit">{e.creator || tr("Автор не вказаний")} · {e.licenseUrl ?
+      <a href={e.licenseUrl} target="_blank" rel="noopener noreferrer">{e.license}</a> : e.license} · <a
+      href={e.sourceUrl} target="_blank" rel="noopener noreferrer" title={tr("Оригінальна сторінка")}>{tr("Джерело")}</a></small>
+    <div className="remoteActions">
+      <IconButton name={e.active ? 'stop' : 'play'} extra="remotePreview" disabled={!valid && !e.active}
+        label={e.active ? tr("Зупинити прослуховування") : tr("Прослухати")}
+        onClick={e.active ? actions.stopSound : () => actions.previewOnline(i)} />
+      <button className="ghost remoteKeys" disabled={!valid || s.importing} onClick={() => actions.importOnline(i, true)}>
+        <StudioIcon name="keys" size={16} /><span>{tr("Семплер")}</span></button>
+      <button className="remoteClip" disabled={!valid || s.importing} onClick={() => actions.importOnline(i, false)}>
+        <StudioIcon name="plus" size={16} /><span>{tr("Кліп")}</span></button>
+    </div>
+    {!e.available ? <small>{tr("Лише сторінка джерела")}</small> : e.loading && <small>{tr("Завантаження аудіо…")}</small>}
+  </article>;
+}
+
 function OnlineResults({ s }: { s: View }) {
   const open = s.source === 'openverse';
   return <>
@@ -28,26 +50,7 @@ function OnlineResults({ s }: { s: View }) {
       {s.error && <div role="alert" className="onlineMessage error">{tr(s.error)}</div>}
       {s.notice && <small className="remoteNotice">{open ? tr("Лише короткі звукові ефекти CC0 з перевіреними метаданими. Лічильник провайдера не враховує додаткову фільтрацію. Перегляд і додавання в Openverse недоступні.") : s.notice}</small>}
       {s.done && <div className="remoteCount">{open && tr("За даними провайдера:") + " "}{s.total ?? s.items.length} {tr("результатів")}{s.q && " · " + s.q}</div>}
-      <div className="remoteGrid">{s.items.map((e, i) => {
-        const valid = e.available && !s.busy;
-        return <article className="remoteSound" key={e.id}>
-          <div className="remoteTop"><span className="remoteBadge">{e.source.toUpperCase()}</span><b title={e.name}>{e.name}</b></div>
-          {e.details && <small>{e.details}</small>}
-          <small className="remoteCredit">{e.creator || tr("Автор не вказаний")} · {e.licenseUrl ?
-            <a href={e.licenseUrl} target="_blank" rel="noopener noreferrer">{e.license}</a> : e.license} · <a
-            href={e.sourceUrl} target="_blank" rel="noopener noreferrer" title={tr("Оригінальна сторінка")}>{tr("Джерело")}</a></small>
-          <div className="remoteActions">
-            <IconButton name={e.active ? 'stop' : 'play'} extra="remotePreview" disabled={!valid && !e.active}
-              label={e.active ? tr("Зупинити прослуховування") : tr("Прослухати")}
-              onClick={e.active ? actions.stopSound : () => actions.previewOnline(i)} />
-            <button className="ghost remoteKeys" disabled={!valid || s.importing} onClick={() => actions.importOnline(i, true)}>
-              <StudioIcon name="keys" size={16} /><span>{tr("Семплер")}</span></button>
-            <button className="remoteClip" disabled={!valid || s.importing} onClick={() => actions.importOnline(i, false)}>
-              <StudioIcon name="plus" size={16} /><span>{tr("Кліп")}</span></button>
-          </div>
-          {!e.available ? <small>{tr("Лише сторінка джерела")}</small> : e.loading && <small>{tr("Завантаження аудіо…")}</small>}
-        </article>;
-      })}</div>
+      <div className="remoteGrid">{s.items.map((e, i) => <OnlineCard key={e.id} s={s} index={i} />)}</div>
     </div>
     <div id="remotePages" className="onlinePages">{s.done && <>
       <IconButton name="left" label={tr("Назад")} disabled={s.busy || s.page <= 1} onClick={() => actions.searchOnline(s.page - 1)} />
