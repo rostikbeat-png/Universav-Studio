@@ -124,6 +124,7 @@ export interface EditorActions {
   moveEffect(index: number, direction: -1 | 0 | 1): void;
   effectValue(index: number, value: number, band?: number): void;
   addEffect(id: string): void;
+  compareLimiter(index: number): void;
   showVst(): void;
   editorView(): EditorView;
   openPane(key: Pane): void;

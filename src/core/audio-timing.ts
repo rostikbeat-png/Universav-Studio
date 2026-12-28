@@ -1,4 +1,6 @@
-type Effect = { id: string; v: number; on?: boolean };
+import { finalLimit, isSmoothLimit, limiterFrames } from './limiter.ts';
+
+type Effect = { id: string; v: number; on?: boolean; smooth?: boolean };
 type MixTracks = { tracks: readonly { rack: readonly Effect[] }[]; master: { rack: readonly Effect[] } };
 
 // Browsers build DynamicsCompressorNode with a fixed 6 ms look-ahead and do not report it.
@@ -8,17 +10,20 @@ export const compressorFrames = (rate: number) => Math.floor(rate * .006);
 // An effect that is off or set to zero is not in the signal path at all.
 const compressors = (rack: readonly Effect[]) => rack.filter(f => f.id === 'comp' && f.on && f.v).length;
 
+const rackFrames = (rack: readonly Effect[], rate: number) =>
+  compressors(rack) * compressorFrames(rate) + rack.filter(isSmoothLimit).length * limiterFrames(rate);
+
 // Delays in whole sample frames. `tracks[i]` is the extra delay of a track that brings it
 // level with the slowest one, `aligned` is where all tracks meet, `total` includes the master.
-// A stem is rendered alone, so it is compared only with itself.
-export function mixDelays(x: MixTracks, stem: number, rate: number, masteringCompressor: boolean) {
-  const frames = compressorFrames(rate);
-  const own = x.tracks.map((t, i) => stem < 0 || i === stem ? compressors(t.rack) * frames : 0);
+// A stem is rendered alone, so it is compared only with itself. A raw render has no output stage.
+export function mixDelays(x: MixTracks, stem: number, rate: number, masteringCompressor: boolean, raw = false) {
+  const own = x.tracks.map((t, i) => stem < 0 || i === stem ? rackFrames(t.rack, rate) : 0);
   const aligned = Math.max(0, ...own);
   return {
     tracks: own.map(n => aligned - n),
     aligned,
-    total: aligned + (compressors(x.master.rack) + Number(masteringCompressor)) * frames,
+    total: aligned + rackFrames(x.master.rack, rate) + Number(masteringCompressor) * compressorFrames(rate) -
+      (raw && finalLimit(x.master.rack) ? limiterFrames(rate) : 0),
   };
 }
 

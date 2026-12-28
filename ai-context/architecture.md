@@ -24,6 +24,7 @@ Vite bundles `web/main.tsx` and React into a second inline script. The offline b
 | `music.js` | Project model, composing rules, `$`, `esc`, `copy` |
 | `core/edit-history.ts` | Typed undo and redo stacks. Retains 18 edits in memory and exports the last 12 undo entries in the existing offline format. |
 | `core/document-store.ts` | Owns active document, revision and session status. Normal edits preserve document identity for playback. Opening, restoring and applying an approved replacement publish a new reference. The dashboard placeholder is inactive. |
+| `core/limiter.ts` | Look-ahead peak limiter from standard Web Audio nodes. No AudioWorklet, because the server CSP allows no script URLs. |
 | `core/audio-timing.ts` | Delays of the mix in sample frames, removal of the delay from a render, and the position of the first beat inside a recorded file. |
 | `core/project-rows.ts` | Offline project rows in IndexedDB. Reads and writes a row in one transaction and refuses to overwrite a version that this tab did not open or write. |
 | `core/editor-selection.ts` | Track, clip, focused note and multi-selection. Selection stays out of project files and undo snapshots. Restore rechecks track and clip bounds. |
@@ -77,6 +78,14 @@ Saving never replaces work it has not seen:
 - A take stays on the bar line. Its `from` hides the part of the file before the moment when the performer heard the first beat: output delay (`getOutputTimestamp`), input delay (`getSettings().latency`), the delay of the mix and the 6.5 ms that Chrome's Opus encoder adds without declaring it.
 - The browser does not tell which 10 ms block starts a `MediaRecorder` file. Three short probe recorders start 2.5 ms apart before the take. A probe with the same first samples got the same block.
 - The offset is measured once, when playback starts. An edit during recording restarts playback, and the rest of that take is then late by the gap.
+
+## Limiters
+
+- A rack effect `limit` with `smooth: true` is the look-ahead limiter. Without the flag it is the hard clip of older projects. Never add the flag on import: it changes the sound. `limiter()` in `music.js` makes a new one.
+- The last smooth limiter of the master works after the fader and mastering and replaces the output saturation. A `raw` render leaves it out, because mastering measures the signal before the output stage.
+- The delay is 255 frames at 44.1 and 48 kHz, 511 at 96 kHz. `mixDelays()` compensates it.
+- It holds the ceiling for samples. Between samples a tone was 3 dB higher, so it is not a true-peak limiter.
+- `src/limiter-compare.js` renders both versions of up to 20 seconds and lets the user switch by hand.
 
 ## Server facts that surprise people
 

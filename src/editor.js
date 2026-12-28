@@ -197,7 +197,7 @@ function fxPreset(k) {
       [fx("eq", -4), fx("crush", 0.6), fx("chorus", 0.3), fx("drive", 0.14)],
       [fx("phaser", 0.4), fx("delay", 0.28), fx("verb", 0.5)],
     ][k];
-    if (masterEdit) t.rack.push(fx("limit", 0.92));
+    if (masterEdit) t.rack.push(limiter());
   });
 }
 function fxPanel() {

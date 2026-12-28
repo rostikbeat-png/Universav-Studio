@@ -315,7 +315,7 @@ const producerActions = (() => {
       require(all.length||lane.rack.length<128,"Ланцюг ефектів заповнений.","Effect rack is full.");
       const state=f=>f?`${eq?`${f.v} dB`:pct(f.v)} · ${f.on?t("Увімкнено","On"):t("Обійдено","Bypassed")}`:t("Відсутній","Not present");
       const before=state(all[0]),next={id:a.effect,v:eq?a.value:a.value/100,on:a.on??true};
-      if(all.length)Object.assign(all[0],next);else lane.rack.push(next);
+      if(all.length)Object.assign(all[0],next);else lane.rack.push(lim?{...next,smooth:true}:next);
       return summary(`${name} · ${fxnames[a.effect]}`,before,state(next),a.track==="master"&&lim&&!next.on?t("Захист майстра обійдено. Перевірте піки перед експортом.","Master limiter bypassed. Check peaks before export."):t(all.length?"Змінено наявний ефект.":"Додано до кінця ланцюга.",all.length?"Updated existing effect.":"Added at the end of the rack."));
     }
     require(integer(a.bar,1,bars(x))&&number(a.value,0,150),"Автоматизація секції: такт проєкту й 0–150%.","Section automation: project bar and 0–150%.");

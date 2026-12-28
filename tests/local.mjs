@@ -127,6 +127,12 @@ try {
   await call(path,'DELETE',B,current,403);
   const changed=await call(path,'PUT',B,{version:current.version,project:{...project,memo:'Live',tracks:project.tracks.map(t=>({...t,rack:[{id:'eq8',on:true,gains:[1,0,3,-2,0,2,1,-1],v:1}]}))}});
   assert.equal((await lib('revision',A,grant)).body.version,changed.body.version);
+  // The limiter algorithm is saved with the project, anything but a boolean is refused.
+  const limited=smooth=>({version:changed.body.version,project:{...project,memo:'Live',master:{...project.master,rack:[{id:'limit',on:true,v:.92,smooth}]}}});
+  await call(path,'PUT',B,limited('yes'),400);
+  const chosen=await call(path,'PUT',B,limited(true));
+  assert.equal((await call(path,'GET',A)).body.project.master.rack[0].smooth,true);
+  changed.body=chosen.body;
   await call(path,'PUT',A,{version:current.version,project},409);
   await lib('revoke',A,grant);
   await call(path,'GET',B,undefined,404);

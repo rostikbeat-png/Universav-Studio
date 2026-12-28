@@ -111,6 +111,8 @@ export function prepareProjectImport(input: unknown, defaults: ProjectDefaults) 
       v: 2,
       log: [tr("Імпорт проєкту")],
     };
+  // A file without a master was made before the smooth limiter: keep the sound it had.
+  if (!obj.master) x.master.rack.forEach(f => delete f.smooth);
   delete x.assets;
   delete x.history;
   x.seed = base.seed;
@@ -170,6 +172,7 @@ export function finishProjectImport(
       .map(f=>({
         ...fx(f.id,num(f.v,f.id==='eq'?-12:0,f.id==='eq'?12:1)),
         on:f.on!==false,
+        ...(f.id==='limit'&&f.smooth===true?{smooth:true}:{}),
         ...(f.id==='eq8'?{gains:Array.from({length:8},(_,i)=>num(f.gains?.[i],-12,12,0))}:{})
       }));
   x.tracks = x.tracks.map((t: JsonTrack & { drive?: number; verb?: number; delay?: number }, i) => {

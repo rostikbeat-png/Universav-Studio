@@ -47,7 +47,7 @@ function Instrument({ view }: { view: EffectsView }) {
 function EffectRack({ view: { rack, names, track } }: { view: EffectsView }) {
   const selector = useRef<HTMLSelectElement>(null);
   return <>
-    <div className="grid">{rack.map(({ id, on, gains, v }, i) =>
+    <div className="grid">{rack.map(({ id, on, gains, v, smooth }, i) =>
       <div className="card v" key={i}>
         <div className="row">
           <button title={tr("Увімкнути / обійти")} className={on ? 'on' : ''} aria-pressed={on}
@@ -64,6 +64,10 @@ function EffectRack({ view: { rack, names, track } }: { view: EffectsView }) {
         </div> : <EditorSlider label={id === 'eq' ? tr("дБ") : tr("Сила")} value={v}
           min={id === 'eq' ? -12 : id === 'limit' ? .5 : 0} max={id === 'eq' ? 12 : 1}
           step={.01} onCommit={value => actions.effectValue(i, value)}/>}
+        {id === 'limit' && <div className="row">
+          <small>{smooth ? tr("Плавний алгоритм") : tr("Попередній алгоритм")}</small>
+          <button className="tiny compareLimiter" onClick={() => actions.compareLimiter(i)}>{tr("Порівняти A/B")}</button>
+        </div>}
       </div>)}</div>
     <div className="row">
       {track && <button onClick={actions.showVst}>VST3</button>}

@@ -7,8 +7,8 @@ import { stripTypeScriptTypes } from 'node:module';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
-const typed = ['core/edit-history', 'core/document-store', 'core/project-rows', 'core/editor-selection', 'core/editor-navigation', 'core/project-time', 'core/midi', 'core/project-json', 'core/music-theory', 'core/composition', 'core/project-similarity', 'core/audio-buffer', 'core/audio-timing', 'core/signal-analysis', 'separate-signal'];
-const modules = 'icons english i18n music audio io producer ui editor panels desk desktop roll mixing analysis audio-tools mastering producer-actions handoff coproducer online separate session bridge account'.split(' ');
+const typed = ['core/edit-history', 'core/document-store', 'core/project-rows', 'core/editor-selection', 'core/editor-navigation', 'core/project-time', 'core/midi', 'core/project-json', 'core/music-theory', 'core/composition', 'core/project-similarity', 'core/audio-buffer', 'core/limiter', 'core/audio-timing', 'core/signal-analysis', 'separate-signal'];
+const modules = 'icons english i18n music audio io producer ui editor panels desk desktop roll mixing analysis audio-tools mastering limiter-compare producer-actions handoff coproducer online separate session bridge account'.split(' ');
 const embed = (id, path) => `<script type="application/json" id="${id}">${read(path).replaceAll('</', '<\\/')}</script>`;
 
 export default defineConfig(async () => {
@@ -29,7 +29,9 @@ export default defineConfig(async () => {
     reactChunk.code.replaceAll('</script', '<\\/script').replaceAll('<script>', '\\x3cscript>');
   const licenses = ['Lucide', 'Manrope', 'fflate'].map(name => read(name + '-LICENSE.txt')).join('');
   const legacy = read('src/mix-plan.mjs').replace(/^export /gm, '') +
-    typed.map(name => stripTypeScriptTypes(read(`src/${name}.ts`)).trimStart().replace(/^export /gm, '')).join('\n') +
+    // All modules share one scope, so an import between two core modules is only for tsc and Node.
+    typed.map(name => stripTypeScriptTypes(read(`src/${name}.ts`).replace(/^import \{[^}]*\} from '\.\/[\w-]+\.ts';\n/gm, ''))
+      .trimStart().replace(/^export /gm, '')).join('\n') +
     modules.map(name => read(`src/${name}.js`)).join('\n');
 
   return {

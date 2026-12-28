@@ -18,7 +18,7 @@ const record = (v: unknown): v is Fields => !!v && typeof v === 'object' && !Arr
 const waves = ['sine','square','triangle','sawtooth'];
 const effects = ['eq8','highpass','lowpass','eq','comp','drive','crush','chorus','flanger','phaser','delay','verb','limit'];
 const volume = (t: unknown): t is Fields & {vol: number} => record(t) && within(t.vol, 0, 1.35) && list(t.rack, 128) &&
-  t.rack.every(f => record(f) && typeof f.id === 'string' && effects.includes(f.id) && within(f.v,-12,12) && typeof f.on === 'boolean' && (f.gains===undefined||list(f.gains,8)&&f.gains.length===8&&f.gains.every(g=>within(g,-12,12))));
+  t.rack.every(f => record(f) && typeof f.id === 'string' && effects.includes(f.id) && within(f.v,-12,12) && typeof f.on === 'boolean' && (f.smooth===undefined||typeof f.smooth==='boolean') && (f.gains===undefined||list(f.gains,8)&&f.gains.length===8&&f.gains.every(g=>within(g,-12,12))));
 
 function validate(x: Fields): Pick<ProjectFile, 'name' | 'bpm'> & { bars: number; tracks: number } {
   check(x.v === 2 && (x.memo===undefined || typeof x.memo==='string' && x.memo.length<=16000) && typeof x.name === 'string' && text(x.name, 160) && within(x.bpm, 35, 300) &&

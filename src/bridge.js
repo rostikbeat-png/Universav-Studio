@@ -199,8 +199,9 @@ const studioBridge = (() => {
       },
       addEffect(id) {
         if (Object.hasOwn(fxnames, id))
-          fxChange(t => t.rack.push(fx(id, id === 'limit' ? .92 : id === 'eq' ? 2 : .28)));
+          fxChange(t => t.rack.push(id === 'limit' ? limiter() : fx(id, id === 'eq' ? 2 : .28)));
       },
+      compareLimiter: index => limiterCompare.open(index),
       showVst: () => vstPanel(editorSelection.track),
       editorView() {
         const { inst, kind, name } = current();

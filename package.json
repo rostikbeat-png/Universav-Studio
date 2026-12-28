@@ -17,7 +17,7 @@
     "test:server": "npm run build:server && cd .server-build && node --no-experimental-strip-types --test tests/brief.mjs tests/actions-api.mjs tests/ai.mjs tests/free-providers.mjs tests/local.mjs tests/mastering-api.mjs tests/multiuser-ai.mjs tests/oauth.mjs tests/ollama.mjs tests/online-library.mjs tests/openai.mjs tests/provider.mjs tests/sound-api.mjs",
     "test:browser": "node tests/browser.mjs && npm run test:saving",
     "test:saving": "node tests/saving-browser.mjs",
-    "test:audio": "node --test --test-concurrency=1 tests/audio-tools.mjs tests/sound-browser.mjs tests/timing-browser.mjs",
+    "test:audio": "node --test --test-concurrency=1 tests/audio-tools.mjs tests/sound-browser.mjs tests/timing-browser.mjs tests/limiter-browser.mjs",
     "test:full": "npm test && npm run test:browser && npm run test:audio",
     "prestart": "npm run build:server",
     "start": "node .server-build/server/main.js 8",

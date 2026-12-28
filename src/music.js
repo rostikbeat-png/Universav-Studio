@@ -181,6 +181,8 @@ const fxnames = labels({
   limit: "Лімітер",
 });
 const fx = (id, v) => ({ id, v, on: true });
+// New limiters look ahead. Saved ones without the flag stay the hard clip they were made with.
+const limiter = (v = 0.92) => ({ ...fx("limit", v), smooth: true });
 function track(i, name, inst = "synth") {
   return {
     kind: i,
@@ -371,7 +373,7 @@ function projectBase(style, s, variation, opts) {
       rack: [
         fx("eq", 0),
         fx("comp", g === 14 ? 0.15 : 0.37),
-        fx("limit", 0.92),
+        limiter(),
       ],
     },
     log: [],
@@ -400,7 +402,7 @@ function blankProject(length = 16) {
     if (t.inst === "drum") t.mix = 0;
     t.rack = [];
   }
-  x.master.rack = [fx("limit", 0.92)];
+  x.master.rack = [limiter()];
   return x;
 }
 function create(style = 0, s = seed(), variation = false, opts = {}) {

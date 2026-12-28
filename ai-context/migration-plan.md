@@ -121,8 +121,8 @@ Order from the audit of 28 December 2026. 6.1 and 6.2 protect user work, so they
   Check: `npm run test:saving` covers two tabs, a lost connection and a version conflict.
 - [x] **6.2 Recording and mix timing**: latency compensation for takes, delay compensation for the compressor, the ceiling of the limiter is tested.
   Check: `tests/timing-browser.mjs` in `npm run test:audio`. A recorded test pulse lands within 5 ms of the grid. A real audio device is checked by hand, see "Real audio device" in `docs/HANDOFF.md`.
-- [ ] **6.2a Smooth limiter (owner decides)**: `limit` is a hard clip. A look-ahead limiter changes the sound, so it needs a separate effect or a flag for new projects.
-  Check: old projects render the same signal, a tone 12 dB over the ceiling has less distortion than with the clip.
+- [x] **6.2a Smooth limiter**: look-ahead limiter for new projects, the hard clip stays in old ones until the user switches in the A/B dialog.
+  Check: `tests/limiter-browser.mjs` in `npm run test:audio`: ceiling, distortion, dynamics, timing, old files, A/B. It limits sample peaks. Do not call it true-peak.
 - [ ] **6.3 Speed**: targeted updates instead of `render()` (with 4.12), smaller undo and offline saves.
   Check: one edit takes under 50 ms with 24 tracks and 11,500 notes, measured in CI.
 - [ ] **6.4 Audio storage on the server** outside the project JSON.

@@ -55,7 +55,7 @@ run('recall()');assert.equal(state(),baseline);
 run(`p.sections=[{id:'i',start:0,bars:4},{id:'v',start:4,bars:12}];plan=producerActions.preview([{op:'automation',track:4,bar:6,value:120},{op:'fx',track:'master',effect:'limit',value:90,on:false}]);producerActions.apply(plan)`);
 assert.equal(run('p.tracks[3].auto[4]'),1.2);
 assert.equal(run('p.tracks[3].auto[5]'),undefined);
-assert.deepEqual(json('p.master.rack[0]'),{id:'limit',v:.9,on:false});
+assert.deepEqual(json('p.master.rack[0]'),{id:'limit',v:.9,on:false,smooth:true});
 run(`documentStore.open(JSON.parse(${JSON.stringify(baseline)}))`);
 
 // Exact clips: copy duplicates source only; split adds boundaries; move changes

@@ -194,16 +194,27 @@ function impulse(c) {
 }
 // The mastering stage works on the full mix only, never on a stem.
 const masteringOn = (x, stem) => stem === -1 && validMasterProcessing(x.master.processing) && x.master.processing.enabled;
-const delaysOf = (x, stem, rate) =>
-  mixDelays(x, stem, rate, masteringOn(x, stem) && x.master.processing.ratio > 1.01);
+const delaysOf = (x, stem, rate, raw = false) =>
+  mixDelays(x, stem, rate, masteringOn(x, stem) && x.master.processing.ratio > 1.01, raw);
 function graph(c, x, dest, stem = -1, raw = false) {
-  const delays = delaysOf(x, stem, c.sampleRate);
+  const delays = delaysOf(x, stem, c.sampleRate, raw), final = finalLimit(x.master.rack), limiters = [];
+  const smoothLimit = (v) => {
+    const node = createLimiter(c, v);
+    limiters.push(node);
+    return node;
+  };
   let nodes = [],
     ir,
     limiter = false,
     insert = (src, f) => {
       let v = f.v;
       if (!f.on || (!v && !['limit','eq8','highpass','lowpass'].includes(f.id))) return src;
+      if (f === final) return src;
+      if (isSmoothLimit(f)) {
+        const node = smoothLimit(v);
+        src.connect(node.input);
+        return node.output;
+      }
       if(f.id==='eq8'){
         let prev=src;
         [60,120,250,500,1000,2000,4000,8000].forEach((freq,i)=>{
@@ -341,14 +352,19 @@ function graph(c, x, dest, stem = -1, raw = false) {
     }
     return { input, auto, duck, vol, pan, meter };
   }
-  let output = c.createWaveShaper();
-  output.curve = Float32Array.from({ length: 4097 }, (_, i) => {
-    let a = i / 2048 - 1;
-    return Math.abs(a) < 0.8
-      ? a
-      : Math.sign(a) * (0.8 + 0.15 * Math.tanh((Math.abs(a) - 0.8) / 0.15));
-  });
-  output.connect(dest);
+  // The smooth limiter of the master is the output stage. Other projects keep the soft saturation.
+  const last = final && !raw && smoothLimit(final.v);
+  let output = last ? last.input : c.createWaveShaper();
+  if (last) last.output.connect(dest);
+  else {
+    output.curve = Float32Array.from({ length: 4097 }, (_, i) => {
+      let a = i / 2048 - 1;
+      return Math.abs(a) < 0.8
+        ? a
+        : Math.sign(a) * (0.8 + 0.15 * Math.tanh((Math.abs(a) - 0.8) / 0.15));
+    });
+    output.connect(dest);
+  }
   // Dedicated mastering stage, post existing master rack/fader. Never stack.
   let target=raw?dest:output, proc=x.master.processing;
   if(masteringOn(x,stem)){
@@ -387,6 +403,7 @@ function graph(c, x, dest, stem = -1, raw = false) {
       });
       master.pan.disconnect();
       output.disconnect();
+      limiters.forEach((n) => n.dispose());
     },
   };
 }
@@ -719,6 +736,16 @@ function previewPart(x, start, end) {
     fail(e);
   });
 }
+// The full mix between two positions, from silence at the first one.
+async function bounceRange(x, from, to) {
+  await warm(x);
+  const rate = 48000, delay = delaysOf(x, -1, rate).total;
+  const c = new OfflineAudioContext(2, Math.ceil((to - from) * unit(x) * rate) + delay, rate), g = graph(c, x, c.destination);
+  schedule(c, x, g, from, to, 0, true, false, to);
+  const buffer = await c.startRendering();
+  removeDelay(buffer, delay);
+  return buffer;
+}
 async function bounce(x, stem = -1, raw = false) {
   await warm(x);
   let c = new OfflineAudioContext(
@@ -729,6 +756,6 @@ async function bounce(x, stem = -1, raw = false) {
     g = graph(c, x, c.destination, stem, raw);
   schedule(c, x, g, 0, bars(x) * 16, 0, true);
   const buffer = await c.startRendering();
-  removeDelay(buffer, delaysOf(x, stem, c.sampleRate).total);
+  removeDelay(buffer, delaysOf(x, stem, c.sampleRate, raw).total);
   return buffer;
 }

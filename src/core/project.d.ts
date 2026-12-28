@@ -53,7 +53,8 @@ export interface Track {
   soundProfile?: 'trap-drums' | 'trap-808' | 'upright-multisample' | 'trap-pluck' | 'trap-pad' | 'trap-percussion';
   map: Record<string, string>;
   auto: Record<string, number>;
-  rack: { id: string; v: number; on: boolean; gains?: number[] }[];
+  // `smooth` selects the look-ahead limiter. A `limit` without it is the hard clip of older projects.
+  rack: { id: string; v: number; on: boolean; gains?: number[]; smooth?: boolean }[];
 }
 
 // Editable v2 document. Samples are referenced by ID in the editor.

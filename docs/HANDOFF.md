@@ -32,7 +32,7 @@ Apple sign-in was removed on purpose. Do not restore it without a request.
 | --- | --- |
 | `npm ci` and `npm run build` in a clean clone | Same bytes as the committed `dist/Studio.html`, with LF and with CRLF sources. Before this commit the result depended on the line endings of `offline/index.html`, so CI on Linux would have rejected `e807e29` |
 | `npm test` | `RESULT: all 32 checks green` |
-| `test:unit`, `test:server`, `test:audio` | 24/24, 13/13, 3/3 |
+| `test:unit`, `test:server`, `test:audio` | 24/24, 13/13, 4/4 |
 | `test:browser` | Every block prints PASS |
 | `npm audit` | 0 vulnerabilities |
 | GitHub Actions, including Docker | Green for `8ead23c`. Later commits were not pushed when this file was written |
@@ -60,13 +60,15 @@ P0: none found.
 2. **Server projects hold at most 32 MiB of base64 audio**, about 2 min 20 s of 16-bit 44.1 kHz stereo WAV in total.
 3. **Personal data in public Git history.** The current files are clean, the old commits are not. The owner decides about rewriting history.
 
+Closed in step 6.2a: new projects have a look-ahead limiter. A tone 12 dB over the ceiling has distortion of about −135 dB instead of −9 dB.
+
 Closed in step 6.2: takes 144 to 166 ms late, tracks and exports 6 ms late after each compressor, the metronome 6 ms ahead of a compressed track.
 
 Closed in step 6.1: overwriting between two tabs, server saves without a retry, missing request for persistent storage. See "Storage" in [architecture.md](../ai-context/architecture.md).
 
 ### P2
 
-- The `limit` effect holds its ceiling and adds no delay, but it is a hard clip without oversampling (plan step 6.2a, owner decides). A 7 kHz tone gave an alias at 13 kHz, 22.6 dB below the tone.
+- Old projects keep the hard clip as their limiter (no oversampling) until the user switches to the smooth one. A 7 kHz tone gave an alias at 13 kHz, 22.6 dB below the tone.
 - A server project that was moved to the trash or is no longer shared cannot be saved from an open tab. The tab shows "Unsaved · export JSON" and keeps the change until it is closed.
 - The project worker gets a full copy of the project on every offline save and nobody reads the answer (plan step 0.6, owner decides).
 - `dist/Studio.html` is 8 MB in every commit that changes it (plan step 5.2, owner decides).
@@ -86,13 +88,13 @@ The tests use a simulated microphone that reports its true delay. Drivers often 
 2. Render the take and compare the clicks with the grid. Repeat five times: the offset should be the same each time and within 5 ms.
 3. A constant offset means that the device reports a wrong delay. It then needs a calibration setting, which does not exist yet.
 4. Repeat with a compressor on a track, with a 44.1 kHz device, and in Firefox and Safari. Safari records AAC, and its encoder delay is not compensated.
-5. Listen to a loud mix with the limiter: the ceiling is correct, distortion must be judged by ear.
+5. Listen to a loud mix with both limiters (Effects, Master, "Compare A/B"). Pumping of the smooth one must be judged by ear.
 
 ## 4. Next work
 
 1. Speed (6.3) together with step 4.12, then 6.4 and 6.5.
 
-Decisions for the owner: Git history (0.4), the project worker (0.6), a smooth limiter (6.2a), database move and old scripts (1.3 to 1.5), distribution of `dist/Studio.html` (5.2).
+Decisions for the owner: Git history (0.4), the project worker (0.6), database move and old scripts (1.3 to 1.5), distribution of `dist/Studio.html` (5.2).
 
 ## 5. Rules that are easy to break
 
