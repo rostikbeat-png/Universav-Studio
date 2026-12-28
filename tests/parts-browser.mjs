@@ -140,10 +140,11 @@ async function offline() {
     await wait('ready()&&steps()===1');
     await is("[p.tracks[0].notes.length===2*wanted,cards().length,editorSelection.track,bar,$('partNext').textContent,document.activeElement.id]",
       [true, 0, 0, 4, 'Далі: Мелодія · Такти 5–12', 'partNext'], 'bass and chords are there, so the melody is next');
-    assert.match(await E("$('partStatus').textContent"), /^Готово: Барабани · Насичений · Такти 5–12/);
+    await is("[$('producerOutcome').textContent.includes('1 · Барабани · Ноти'),$('producerOutcome').textContent.includes('нових: '+2*wanted),$('partStatus').textContent]",
+      [true, true, ''], 'the shared report of what was done');
     await shot('parts-next.png');
     await E('recall()');
-    await is("[now()===old,steps(),$('partStatus').textContent]", [true, 0, ''], 'the report of an undone part disappears');
+    await is("[now()===old,steps(),!!$('producerOutcome')]", [true, 0, false], 'the report of an undone part disappears');
     await E('recall(0,true)');
     await E("$('partNext').click()");
     await is("[fields(),cards().length,steps(),$('partStatus').textContent.startsWith('Підготовлено: Мелодія')]", [['lead', '4', '5', '12', 'add'], 0, 1, true], 'prepared, not sent');
