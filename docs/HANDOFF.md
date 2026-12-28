@@ -11,6 +11,7 @@ Browser DAW with an AI CoProducer. The same code gives an offline page (`dist/St
 | Server TypeScript (phase 2) | Done. Compiled to ESM by `tsc` |
 | Pure browser logic in TypeScript (phase 3) | Done. `src/core/`, `src/separate-signal.ts` |
 | React panels (phase 4) | 4.0 to 4.11 done, 4.12 open |
+| AI producer (phase A) | A.1, A.4 to A.8 done with fake AI answers. No real model has answered yet: that needs the key of the owner (A.2, A.3) |
 | Vite build (5.1) | Done. See the limits below |
 | Docker | Works in CI. Loopback port, non-root user |
 | Release (5.2, phase 6) | Not started. No tags, no GitHub Releases |
@@ -101,10 +102,17 @@ Closed in step 6.1: overwriting between two tabs, server saves without a retry, 
 - The saturation of the opt-in `trap-808` sound adds 2.7 ms to its notes (2x oversampling). It is not compensated.
 - An edit during recording restarts playback, so the rest of that take is late by the gap.
 - **Words inside words.** The rules of the producer match a style inside another word: "зміни мелодію у попередньому такті" contains "поп", "average" contains "rage", so an edit request makes a new song. `parseKey` reads only Latin note names, "до мінор" gives no key.
-- `add track constructor` shows a technical error instead of "Unknown command". The project is not changed.
 - After a failed save of sound details the new tags stay visible until a reload.
 - Unused `impulse`, `ir` and `limiter` in `src/audio.js`.
 - Old `tests/sound-chrome-*` folders can stay on disk after interrupted runs. Git ignores them.
+
+### AI producer, not proven yet
+
+- No real model has written a part or a plan. It is unknown whether every service accepts the strict schemas with nested arrays (`minItems`, `maxItems`) and how good the music is. Try this first when there is a key.
+- The free Groq plan may allow about 8000 tokens a minute. The answer of a part reserves 4096, so a second part within a minute can be refused.
+- The model sees one phrase of at most 4 bars. In a longer range the phrase repeats, and later chords are not taken into account.
+- One key of the site serves all users: 30 Groq requests a day by default, 8 a day per account. The terms of the free plans for serving other people were not checked. AI stays off when `STUDIO_HTTPS_ORIGIN` is set.
+- The song list in "step by step" recognises a part by the kind of the track. After a reload a bass on a plain synth track counts as a melody.
 
 ### Real audio device
 
@@ -118,8 +126,9 @@ The tests use a simulated microphone that reports its true delay. Drivers often 
 
 ## 4. Next work
 
-1. Continue 4.13 (dialogs that are still HTML strings), next: sharing and VST3. The replacement of `render()` waits for the approval of the order in `ai-context/render-audit.md`.
-2. 6.3a, 6.4 and 6.5.
+1. Phase A in `ai-context/migration-plan.md`: the key of the owner (A.2), ten real requests (A.3), the conversation (A.9).
+2. Continue 4.13 (dialogs that are still HTML strings), next: sharing and VST3. The replacement of `render()` waits for the approval of the order in `ai-context/render-audit.md`.
+3. 6.3a, 6.4 and 6.5.
 
 Decisions for the owner: Git history (0.4), the project worker (0.6), database move and old scripts (1.3 to 1.5), distribution of `dist/Studio.html` (5.2).
 

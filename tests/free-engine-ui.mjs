@@ -93,7 +93,7 @@ export async function checkFreeEngineUI(E,wait) {
 export async function checkFreeGuestUI(E,wait) {
   await wait("$('mixModel') && localDesk.profile().ai.provider==='free'");
   assert.equal(await E("localDesk.profile().owner"),false);
-  assert.deepEqual(await E("[localDesk.profile().quota.remaining,localDesk.profile().ai.sharedRemaining]"),[8,7]);
+  assert.deepEqual(await E("[localDesk.profile().quota.remaining,localDesk.profile().ai.sharedRemaining]"),[8,6]);
   assert.ok(await E("$('mixModel').value===''"));
   await E("$('mixModel').value='openrouter/free';$('mixModel').dispatchEvent(new Event('change'))");
   await wait("$('mixModel').value==='openrouter/free' && document.querySelector('.modelAbout')");
@@ -106,4 +106,43 @@ export async function checkFreeGuestUI(E,wait) {
   assert.ok(await E("$('mixModel').value==='openrouter/free' && $('mixConsent').required && !$('mixConsent').checked"));
   await E("$('mixModel').value='';$('mixModel').dispatchEvent(new Event('change'))");
   console.log("PASS another verified user: same free models, own credits, no setup advice, last model restored without consent");
+}
+
+// The whole way of a part: the form, the real server with its checks, the options, approval, one undo.
+export const partOptions={options:[
+  {feel:'simple',notes:[[0,36,8,100],[8,36,8,90]]},
+  {feel:'groovy',notes:[[0,36,3,100],[6,36,2,80],[10,43,4,96]]},
+  {feel:'busy',notes:[[0,36,2,100],[4,48,2,90],[8,41,2,96],[12,43,2,88]]},
+]};
+export async function checkFreePartUI(E,wait) {
+  await E("commit('test',()=>{p.name='PRIVATE SONG';p.tracks[0].name='PRIVATE TRACK';p.tracks[0].notes=[{n:36,s:0,d:1,v:.8}]});localDesk.flush()");
+  await wait("!localDesk.dirty?.() && localDesk.active()");
+  const before=await E("JSON.stringify(p)"),quota=await E("localDesk.profile().quota.remaining"),count=await E("p.tracks.length");
+  // The fields belong to React, so the value goes in through the setter of the element.
+  const change=(id,value,event)=>E(`{const e=$('${id}');Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('${event}',{bubbles:true}));}`);
+  await E("coProducer.showParts()");
+  await wait("$('partForm')");
+  await change('part-role','bass','change');
+  await change('part-track','new','change');
+  await change('partEngine','openrouter/free','change');
+  await wait("$('partConsent')");
+  await change('partPrompt','качовий бас під бочку','input');
+  assert.ok(await E("!$('partConsent').checked && /[Нн]от/.test($('partConsent').parentElement.textContent)"));
+  await E("$('partSend').click()");
+  assert.ok(await E("!$('partOptions')"));
+  assert.equal(await E("localDesk.profile().quota.remaining"),quota);
+  await E("$('partConsent').click();$('partSend').click()");
+  await wait("$('partOptions') || $('partStatus').getAttribute('role')==='alert'");
+  assert.equal(await E("$('partStatus').textContent"),'');
+  assert.equal(await E("document.querySelectorAll('.partOption').length"),3);
+  assert.equal(await E("JSON.stringify(p)"),before);
+  assert.equal(await E("localDesk.profile().quota.remaining"),quota-1);
+  await E("document.querySelectorAll('.partOption')[1].querySelector('.primary').click()");
+  await wait("p.tracks.length==="+(count+1));
+  assert.deepEqual(await E("p.tracks.at(-1).notes.slice(0,3).map(n=>[n.s,n.n,n.d])"),[[0,36,3],[6,36,2],[10,43,4]]);
+  assert.equal(await E("localDesk.profile().quota.remaining"),quota-1);
+  await E("recall();localDesk.flush()");
+  assert.equal(await E("JSON.stringify(p)"),before);
+  await E("coProducer.select('');localStorage.removeItem('us.model')");
+  console.log('PASS part through the real server: consent to notes, three options, approval, one undo, nothing private sent');
 }

@@ -25,20 +25,20 @@ The owner wants a separate AI as the producer, connected through an API: Groq fi
 
 Rules for every step: a plan or options first, nothing changes before the owner chooses, one undo, locked tracks stay as they are, no automatic paid model, and the consent text says exactly what leaves the computer.
 
-- [ ] **A.1 One list of AI services.** Engines and models are written down in several places (`server/free-providers.ts`, `server/ai.ts`, `src/coproducer.js`), and the table `free_daily_dispatch` refuses a new engine. One shared list, a new table without the fixed names, the limits of the day stay counted.
+- [x] **A.1 One list of AI services.** Engines and models are written down in several places (`server/free-providers.ts`, `server/ai.ts`, `src/coproducer.js`), and the table `free_daily_dispatch` refuses a new engine. One shared list, a new table without the fixed names, the limits of the day stay counted.
   Check: a test adds an engine with one entry and it appears in the interface, with its own key, limit and consent.
-- [ ] **A.2 Connect Groq (owner).** A guide for the key, `.env`, the free plan and Google sign-in in Docker. The owner enters the key, nobody else reads it. Overlaps with 1.3.
+- [ ] **A.2 Connect Groq (owner).** A guide for the key, `.env`, the free plan and Google sign-in in Docker. The owner enters the key, nobody else reads it. Overlaps with 1.3. The guide is ready: `docs/GROQ-SETUP.md`.
   Check: the owner sees Groq as available.
 - [ ] **A.3 Real requests.** About ten Ukrainian requests: new track, notes, mix, edits. The account limit is 8 a day.
   Check: a table of what was asked, planned and accepted.
-- [ ] **A.4 AI reads and writes notes.** It gets the notes of the chosen bars and proposes three options of a part (drums, bass, chords, melody, atmosphere, percussion). Listen to each with the rest of the song, choose one, one undo. It can also rewrite notes that are there. Separate consent, because notes go to the provider.
-- [ ] **A.5 Song step by step.** Plan of sections, then parts in order: drums, bass, chords, melody. The next part is written for the one that was chosen.
-- [ ] **A.6 Arrangement and sound by words.** Move, duplicate, remove, resize and rename sections, drop a part out for some bars, change instrument or drum kit, name of the project, fades.
-- [ ] **A.7 Sounds and audio.** Find sounds by description with cards to listen to; measure loudness, spectrum, tempo and key; stems, audio to MIDI and another instrument from the same panel.
-- [ ] **A.8 Report.** After every request: what was done and what was not, from the project itself and not from the words of the model.
+- [x] **A.4 AI reads and writes notes.** It gets the notes of the chosen bars and proposes three options of a part (drums, bass, chords, melody, atmosphere, percussion). Listen to each with the rest of the song, choose one, one undo. It can also rewrite notes that are there. Separate consent, because notes go to the provider. Without AI the built-in generator makes the three options. Done with fake answers, the real model waits for A.3.
+- [x] **A.5 Song step by step.** Plan of sections, then parts in order: drums, bass, chords, melody. The next part is written for the one that was chosen.
+- [x] **A.6 Arrangement and sound by words.** Move, duplicate, remove, resize and rename sections, drop a part out for some bars, change instrument or drum kit, name of the project, fades.
+- [x] **A.7 Sounds and audio.** Find sounds by description with cards to listen to; measure loudness, spectrum, tempo and key; stems, audio to MIDI and another instrument from the same panel.
+- [x] **A.8 Report.** After every request: what was done and what was not, from the project itself and not from the words of the model.
 - [ ] **A.9 Conversation.** Several requests in a row with context, bars or a clip chosen as the target, the next step offered as a button.
 - [ ] **A.10 More models.** Gemini and OpenRouter need only keys of the site. GPT is paid. Claude and others are new entries.
-- [ ] **A.11 Every user chooses the AI (owner, 28 December 2026).** The site holds the keys. A signed-in user never enters a key and only chooses a model from the list, as in Veena. All models are free for now; each has a level, `free` or `pro`, and the server checks it, not only the interface.
+- [x] **A.11 Every user chooses the AI (owner, 28 December 2026).** The site holds the keys. A signed-in user never enters a key and only chooses a model from the list, as in Veena. All models are free for now; each has a level, `free` or `pro`, and the server checks it, not only the interface.
   Check: a second account sees the same free models, has its own limit, and cannot call a model above its level.
 - [ ] **A.12 Open the site to users (ask).** AI is switched off on purpose when `STUDIO_HTTPS_ORIGIN` is set, until a hosting review. Needs: that review, one shared limit for all users, a check of the terms and limits of the free plans when one key serves many people, a privacy text.
 - [ ] **A.13 Subscription with stronger models (later, ask).** Payments, a level per account, a budget per user and for the whole site.

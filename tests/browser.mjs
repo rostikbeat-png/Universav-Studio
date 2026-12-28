@@ -18,7 +18,7 @@ import {checkEditorPanes} from './editor-panes.mjs';
 import {checkHandoff} from './handoff-browser.mjs';
 import {checkMastering} from './mastering-browser.mjs';
 import {checkAudioTools} from './audio-tools.mjs';
-import {checkFreeEngineUI,checkFreeGuestUI} from './free-engine-ui.mjs';
+import {checkFreeEngineUI,checkFreeGuestUI,checkFreePartUI,partOptions} from './free-engine-ui.mjs';
 import {checkOnlineHosted,checkOnlineOffline} from './online-browser.mjs';
 
 const dir = mkdtempSync(resolve('tests/chrome-'));
@@ -364,7 +364,8 @@ try {
     assert.equal(url,'https://openrouter.ai/api/v1/chat/completions');
     const req=JSON.parse(o.body), kind=req.response_format.json_schema.name;
     assert.equal(req.model,'openrouter/free');assert.equal(req.provider.allow_fallbacks,false);
-    const result=kind==='studio_blueprint'?blueprint:kind==='studio_actions'?{actions:[{op:'tempo',value:128}],skipped:['time_signature']}:plan;
+    const result=kind==='studio_blueprint'?blueprint:kind==='studio_actions'?{actions:[{op:'tempo',value:128}],skipped:['time_signature']}:kind==='studio_parts'?partOptions:plan;
+    assert.ok(kind!=='studio_parts'||!/PRIVATE/.test(o.body));
     return Response.json({model:'openrouter/free',usage:{cost:0},choices:[{finish_reason:'stop',message:{role:'assistant',content:JSON.stringify(result)}}]});
   })});
   fapp.listen(0,'127.0.0.1');await once(fapp,'listening');
@@ -376,13 +377,15 @@ try {
     await E("$('newLocal').click();localDesk.flush()");
     await checkFreeEngineUI(E,wait);
     assert.equal(freeCalls,3);
+    await checkFreePartUI(E,wait);
+    assert.equal(freeCalls,4);
     await E("window.previousPage=true");
     await send('Network.setCookie',{url:url+'/api',path:'/api',httpOnly:true,name:'us05',value:fixture(ffile,'freeguest@studio.invalid').slice(5)});
     await send('Page.reload');
     await wait("!window.previousPage && $('newLocal')");
     await E("$('newLocal').click();localDesk.flush()");
     await checkFreeGuestUI(E,wait);
-    assert.equal(freeCalls,3);
+    assert.equal(freeCalls,4);
   }finally{fapp.close(); fapp.closeAllConnections();await once(fapp,'close');}
   await send('Page.navigate',{url:pathToFileURL(resolve('dist/Studio.html')).href});
   await wait(`location.protocol==='file:' && $('newLocal') && !$('play')`);

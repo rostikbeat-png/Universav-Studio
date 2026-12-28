@@ -390,8 +390,8 @@ const coProducer = (() => {
   }
   function skipText(reason) {
     return {
-      new_notes:t("Писати нові ноти: для цього є «Створити оригінальну партію».","Writing new notes: use “Create an original part”."),
-      audio_edit:t("Обробка самого запису.","Processing the recording itself."),
+      new_notes:t("Писати нові ноти: для цього є «Написати партію».","Writing new notes: use “Write a part”."),
+      audio_edit:t("Обробка самого запису: для цього є «Обробити аудіокліп».","Processing the recording itself: use “Work with an audio clip”."),
       sound_search:t("Пошук конкретного звуку чи семплу: для цього є «Знайти звук».","Finding a particular sound or sample: use “Find a sound”."),
       lyrics:t("Тексти пісень.","Lyrics."),
       time_signature:t("Інший розмір такту: студія працює лише у 4/4.","Another time signature: the studio works in 4/4 only."),
