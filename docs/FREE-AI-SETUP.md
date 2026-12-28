@@ -1,5 +1,7 @@
 # Free AI setup for Universal Studio 0.12
 
+Groq step by step, in Ukrainian, for the owner of a Docker installation: [GROQ-SETUP.md](GROQ-SETUP.md).
+
 The browser DAW keeps the 0.11 account isolation, user quota, preview/approval/undo, local rules, online licensed sample catalog, and optional paid GPT mode. The **free** mode does not silently use paid models, personal ChatGPT/OpenCode sessions, cloud music generators, or extra API tools. It is local-only; public hosting must be reviewed separately.
 
 ## Choose a local or free-tier model
@@ -21,7 +23,7 @@ All above are text planning engines; Studio's existing original local compositio
 
 Free mode caps each account at 8 Studio credits/day, counts dispatches against a persistent aggregate cap and per-engine cap, including errors and timeouts (a failed user's Studio credit can be refunded). Current configured defaults are 100 total, 80 Ollama, 30 OpenRouter, 30 Groq, 10 Gemini requests/day, in addition to provider limits. These counters do not promise unlimited access or guarantee currency cost if a provider's account billing is later changed. Do NOT activate paid Groq/Gemini billing; disable/remove its key if changing plan. Local dispatches use the installed PC; they are not a cloud service accessible to users while the machine is off.
 
-Environment setup is documented in server/free-providers.ts. Free mode requires `STUDIO_AI_PROVIDER=free`, `STUDIO_FREE_ACCESS=owner` or `verified-google` (explicit cap), `STUDIO_AI_PORT=11434` for local loopback Ollama, and optional `STUDIO_OPENROUTER_API_KEY`, `STUDIO_GROQ_API_KEY` with `STUDIO_GROQ_FREE_PLAN_CONFIRMED=1`, `STUDIO_GEMINI_API_KEY` with `STUDIO_GEMINI_UNBILLED_CONFIRMED=1`. The user-provided masked setup writes only encrypted credentials, the loader enables flags only for keys the user explicitly saved after confirmation. `STUDIO_FREE_DISABLED=1` is a kill switch.
+Engines, models and limits are listed in `freeEngines` in src/mix-plan.mjs, environment setup is in server/free-providers.ts. Free mode requires `STUDIO_AI_PROVIDER=free`, `STUDIO_FREE_ACCESS=owner` or `verified-google` (explicit cap), `STUDIO_AI_PORT=11434` for local loopback Ollama, and optional `STUDIO_OPENROUTER_API_KEY`, `STUDIO_GROQ_API_KEY` with `STUDIO_GROQ_FREE_PLAN_CONFIRMED=1`, `STUDIO_GEMINI_API_KEY` with `STUDIO_GEMINI_UNBILLED_CONFIRMED=1`. The user-provided masked setup writes only encrypted credentials, the loader enables flags only for keys the user explicitly saved after confirmation. `STUDIO_FREE_DISABLED=1` is a kill switch.
 
 Actual remote-model availability cannot be proven without the user's keys. No accounts, billing, or API credential creation was performed on the user's behalf; no actual paid or cloud generation request was made.
 

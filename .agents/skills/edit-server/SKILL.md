@@ -40,6 +40,15 @@ The server has no framework and no dependencies. `server/main.ts` contains `stud
 3. Put logic in the module from the table, not in `main.mjs`.
 4. Run the `verify` skill.
 
+## New free AI engine: steps
+
+1. Read the service's own documentation: a free plan without a card, strict JSON schema output, the exact model ids.
+2. Add one entry to `freeEngines` in `src/mix-plan.mjs`. The comment there names the settings the server will read. The server, the limits and the model list follow the entry. A service whose API is not OpenAI-compatible also needs an adapter in `server/free-providers.ts`.
+3. Add the names of the settings, without values, to `.env.example` and to `.agents/skills/dockerize/templates/env.example`.
+4. Run `tests/free-catalogue.mjs` and `tests/engine-groups.mjs`.
+
+Limits and consent of an AI task are in `aiTasks` in the same file. `levelOf()` in `server/ai.ts` decides which level of models an account may use.
+
 ## Database
 
 Tables are created with `CREATE TABLE IF NOT EXISTS` when the server starts. There is no migration system, so an existing database never gets a new column from a changed `CREATE TABLE`. Prefer a new table. If you must add a column, ask the user first.
