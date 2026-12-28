@@ -137,8 +137,8 @@ Order from the audit of 28 December 2026. 6.1 and 6.2 protect user work, so they
   Check: `tests/timing-browser.mjs` in `npm run test:audio`. A recorded test pulse lands within 5 ms of the grid. A real audio device is checked by hand, see "Real audio device" in `docs/HANDOFF.md`.
 - [x] **6.2a Smooth limiter**: look-ahead limiter for new projects, the hard clip stays in old ones until the user switches in the A/B dialog.
   Check: `tests/limiter-browser.mjs` in `npm run test:audio`: ceiling, distortion, dynamics, timing, old files, A/B. It limits sample peaks. Do not call it true-peak.
-- [ ] **6.3 Speed**: the timeline is updated in place, undo and offline saves share unchanged tracks. The code is done, the CI measurement is missing.
-  Check: `npm run test:speed` (part of `test:browser`): one edit takes under 50 ms with 24 tracks and 11,500 notes. Tick this step after the first green CI run. Eight local runs gave the same medians within 3 ms, twice slower hardware misses the limit (numbers in `docs/HANDOFF.md`). Do not raise the limit. The other panels still go through `render()`, see 4.12.
+- [x] **6.3 Speed**: the timeline is updated in place, undo and offline saves share unchanged tracks.
+  Check: `npm run test:speed` (part of `test:browser`): one edit takes under 50 ms with 24 tracks and 11,500 notes. The first CI run (28 December 2026) passed with 36.2, 4.7 and 38.4 ms. Eight local runs gave the same medians within 3 ms, twice slower hardware misses the limit (numbers in `docs/HANDOFF.md`). Do not raise the limit. The other panels still go through `render()`, see 4.12.
 - [ ] **6.3a Import without `rack`**: a JSON file with `master` but without `master.rack`, or a track without `rack`, stops with a technical error. Decide what a missing `rack` means (no effects, or the default ones) and show a clear message for a damaged one.
   Check: `tests/project-json.mjs` covers missing, `null` and damaged `rack` for the master and for a track. Old files give the same project as before.
 - [ ] **6.4 Audio storage on the server** outside the project JSON.

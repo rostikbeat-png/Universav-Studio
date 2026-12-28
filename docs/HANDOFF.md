@@ -52,7 +52,7 @@ P0: none found.
 1. **Server projects hold at most 32 MiB of base64 audio**, about 2 min 20 s of 16-bit 44.1 kHz stereo WAV in total.
 2. **Personal data in public Git history.** The current files are clean, the old commits are not. The owner decides about rewriting history.
 
-Closed in step 6.3, except for the CI measurement: slow edits in large projects. Time of one edit until the next frame, on the development computer:
+Closed in step 6.3: slow edits in large projects. Time of one edit until the next frame, on the development computer:
 
 | Project | Edit | Before | Now |
 | --- | --- | --- | --- |
@@ -73,9 +73,11 @@ With 60 tracks an edit is still over 50 ms.
 | Now, `CPU_SLOWDOWN=2`, 2 runs | 72 and 73 ms, FAIL | 11 ms | 83 ms, FAIL |
 | Code before step 6.3 | 233 ms, FAIL | 102 ms, FAIL | 301 ms, FAIL |
 
-The result is stable on a quiet computer and the test notices the old code. A CI runner that is twice as slow will miss the limit. Then compare with this table and make the code faster. Do not raise the limit.
+The result is stable on a quiet computer and the test notices the old code. The first CI run gave 36.2, 4.7 and 38.4 ms. A CI runner that is much slower will miss the limit. Then compare with this table and make the code faster. Do not raise the limit.
 
 Closed in step 6.2a: new projects have a look-ahead limiter. A tone 12 dB over the ceiling has distortion of about −135 dB instead of −9 dB.
+
+Closed after the first CI run of `bd50e10`: a clip or sample that does not begin with silence could start with a click. The gain was still 1 for the first frame when the start time was rounded, at 188 of 2048 start positions on Windows and Linux. It has nothing to do with the limiter, whose test on Linux found it: Chrome without a sound card decodes files to 44.1 kHz there, so the test file no longer began with zero. `startLevel()` in `src/audio.js` fixes it, `tests/timing-browser.mjs` checks 2048 starts. Old projects lose only these clicks, all other samples are the same.
 
 Closed in step 6.2: takes 144 to 166 ms late, tracks and exports 6 ms late after each compressor, the metronome 6 ms ahead of a compressed track.
 
@@ -112,7 +114,7 @@ The tests use a simulated microphone that reports its true delay. Drivers often 
 ## 4. Next work
 
 1. Continue 4.13 (dialogs that are still HTML strings) and 3.6. The replacement of `render()` waits for the approval of the order in `ai-context/render-audit.md`.
-2. Read the `test:speed` numbers of the first CI run and tick 6.3, then 6.3a, 6.4 and 6.5.
+2. 6.3a, 6.4 and 6.5.
 
 Decisions for the owner: Git history (0.4), the project worker (0.6), database move and old scripts (1.3 to 1.5), distribution of `dist/Studio.html` (5.2).
 

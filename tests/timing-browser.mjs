@@ -57,6 +57,23 @@ await withStudio(async () => {
     return 'difference ' + worst.toExponential(1);
   });
 
+  // The first frame must follow the fade-in at every place inside a block, also when the start time is rounded.
+  // A constant signal shows the frame that the fade-in misses.
+  await check('a sound that does not begin with silence starts without a click', async () => {
+    const [clicks, largest] = await E(`(async()=>{const wave=new AudioBuffer({length:4800,sampleRate:48000,numberOfChannels:1});wave.getChannelData(0).fill(.5);
+      const id=await addAsset('Constant.wav',new Uint8Array(audioWav(wave))),mapped=track(7,'pad','synth');
+      Object.assign(mapped,{map:{60:id.id},notes:[{n:60,s:0,d:.2,v:1}]});
+      let clicks=0,largest=0;
+      for(const t of [audio('clip',[clip(id,0,{d:.2,fadeIn:.003})]),mapped]){const x=song([t]);await warm(x);
+        for(let frame=0;frame<1024;frame++){const c=new OfflineAudioContext(1,frame+2,48000),at=frame/48000;
+          voice(c,t,t.notes[0],at,c.destination,unit(x),x,[],0,[at,c.destination]);
+          const top=Math.max(...(await c.startRendering()).getChannelData(0).map(Math.abs));
+          largest=Math.max(largest,top);if(top>.02)clicks++}}
+      return [clicks,largest]})()`);
+    assert.ok(clicks === 0 && largest > 0, clicks + ' clicks in 2048 starts, largest ' + largest);
+    return '2048 starts, first frames up to ' + largest.toFixed(3) + ' of 0.5';
+  });
+
   // ------------------------------------------------------------ limiter
   await check('the limiter holds its ceiling and adds no delay', async () => {
     const r = await E(`(async()=>{const out=[];for(const ceiling of [.5,.92]){

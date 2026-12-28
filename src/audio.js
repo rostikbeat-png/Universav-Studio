@@ -424,6 +424,13 @@ function graph(c, x, dest, stem = -1, raw = false) {
 function audible(x, t) {
   return !t.mute && (!x.tracks.some((y) => y.solo) || t.solo);
 }
+// The level a sound starts from. A gain is 1 until its first event, and an event can fall a rounding error
+// after the first frame of the source: then that frame plays at full level, a click when a clip does not
+// begin with silence. So the level is also set a moment earlier, when nothing plays yet.
+function startLevel(gain, value, at) {
+  gain.setValueAtTime(value, Math.max(0, at - 0.0005));
+  gain.setValueAtTime(value, at);
+}
 // `samples` is another start and input for sample files and clips, see strip().
 function voice(c, t, n, time, bus, u, x, nodes, offset = 0, samples = null) {
   let d = Math.max(0.012, n.d * u - offset),
@@ -441,7 +448,7 @@ function voice(c, t, n, time, bus, u, x, nodes, offset = 0, samples = null) {
   function env(v, dur, attack = 0.003, tail = 0.04, pluck = false) {
     let g = c.createGain(),
       a = g.gain;
-    a.setValueAtTime(0.00001, at);
+    startLevel(a, 0.00001, at);
     a.linearRampToValueAtTime(
       Math.max(0.00005, v * vel),
       at + Math.min(dur * 0.65, attack),
@@ -463,7 +470,7 @@ function voice(c, t, n, time, bus, u, x, nodes, offset = 0, samples = null) {
   if(!n.src&&profile==='trap-drums'&&t.inst==='drum'&&n.n===36&&!t.map[n.n]){
     const o=c.createOscillator(),g=c.createGain();
     o.frequency.setValueAtTime(142,at);o.frequency.exponentialRampToValueAtTime(53,at+.035);o.frequency.exponentialRampToValueAtTime(47,at+.10);
-    g.gain.setValueAtTime(.00001,at);g.gain.linearRampToValueAtTime(vel*.83,at+.003);
+    startLevel(g.gain,.00001,at);g.gain.linearRampToValueAtTime(vel*.83,at+.003);
     g.gain.exponentialRampToValueAtTime(Math.max(.00005,vel*.12),at+.085);g.gain.exponentialRampToValueAtTime(.00001,at+.17);g.connect(bus);
     sourceNode(o,g,.18);return;
   }
@@ -472,7 +479,7 @@ function voice(c, t, n, time, bus, u, x, nodes, offset = 0, samples = null) {
     o.frequency.setValueAtTime(n.glide?f*2**(n.glide/12):f,at);
     if(n.glide)o.frequency.exponentialRampToValueAtTime(f,at+Math.min(.11,d*.5));
     const a=clamp(t.attack,.002,.025),r=clamp(t.release,.01,.3),amp=vel*.76;
-    g.gain.setValueAtTime(.00001,at);g.gain.linearRampToValueAtTime(amp,at+Math.min(a,d*.5));
+    startLevel(g.gain,.00001,at);g.gain.linearRampToValueAtTime(amp,at+Math.min(a,d*.5));
     g.gain.exponentialRampToValueAtTime(Math.max(.00005,amp*.72),at+d);g.gain.exponentialRampToValueAtTime(.00001,at+d+r);
     const sat=c.createWaveShaper();sat.curve=Float32Array.from({length:1025},(_,i)=>Math.tanh((i/512-1)*1.6)/Math.tanh(1.6));sat.oversample='2x';
     o.connect(sat);sat.connect(g).connect(bus);nodes.push(o);if(c===ac)o.onended=()=>o.done=true;o.start(at);o.stop(at+d+r+.01);return;
@@ -499,7 +506,7 @@ function voice(c, t, n, time, bus, u, x, nodes, offset = 0, samples = null) {
       const held=Math.min(nominal,b.duration/rate-offset),tail=Math.min(percussion?.035:clamp(t.release,.01,2),Math.max(.002,b.duration/rate-offset-held));
       const attack=Math.min(held*.5,clamp(t.attack,.001,.12));
       const amount=(percussion?({38:.72,39:.58,42:.40,46:.31,49:.36}[n.n]||.4):.70)*vel;
-      a.setValueAtTime(.00001,at);a.linearRampToValueAtTime(amount,at+attack);
+      startLevel(a,.00001,at);a.linearRampToValueAtTime(amount,at+attack);
       if(held>attack)a.linearRampToValueAtTime(amount*.85,at+held);
       a.exponentialRampToValueAtTime(.00001,at+held+tail);
       if(percussion){const filt=c.createBiquadFilter();filt.type='highpass';filt.frequency.value=n.n===38||n.n===39?160:4500;o.connect(filt).connect(g);}else o.connect(g);
@@ -512,7 +519,7 @@ function voice(c, t, n, time, bus, u, x, nodes, offset = 0, samples = null) {
         g=c.createGain();g.connect(bus);
         const gain=g.gain, fi=clamp(num(n.fadeIn,0,30,.003)-offset,.001,dur*.5),
           fo=clamp(num(n.fadeOut,0,30,.006),.001,dur*.5);
-        gain.setValueAtTime(0,at);
+        startLevel(gain,0,at);
         gain.linearRampToValueAtTime(vel,at+fi);
         gain.setValueAtTime(vel,at+dur-fo);
         gain.linearRampToValueAtTime(0,at+dur);
