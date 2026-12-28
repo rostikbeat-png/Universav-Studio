@@ -251,16 +251,9 @@ function focusTrack(i, b = bar, clip = 0) {
   if ($("roll")) $("roll").scrollTop = autoScroll();
 }
 function promptPanel() {
-  modal(
-    tr("Бриф проєкту"),
-    '<textarea id="veena" style="min-height:320px">' +
-      esc(veena()) +
-      "</textarea>" +
-      btn(tr("Копіювати"), "copyPrompt()", "primary"),
-  );
+  modal(tr("Бриф проєкту"), '<studio-text-brief style="display:contents"></studio-text-brief>');
 }
-async function copyPrompt() {
-  let t = $("veena");
+async function copyPrompt(t) {
   t.select();
   try {
     await navigator.clipboard.writeText(t.value);

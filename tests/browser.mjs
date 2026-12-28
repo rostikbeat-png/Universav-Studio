@@ -13,7 +13,7 @@ import {checkAuth,checkEditor,checkOffline,checkDesk,checkHostedDesk} from './st
 import {checkCreation} from './creation-workflow.mjs';
 import {checkCoProducerTools,checkCoProducerGPT} from './coproducer-ui.mjs';
 import {checkTimeline} from './timeline-browser.mjs';
-import {checkDialogs} from './dialogs-browser.mjs';
+import {checkDialogs,checkHostedTrash} from './dialogs-browser.mjs';
 import {checkEditorPanes} from './editor-panes.mjs';
 import {checkHandoff} from './handoff-browser.mjs';
 import {checkMastering} from './mastering-browser.mjs';
@@ -236,6 +236,7 @@ try {
   assert.equal(await E(`projectData(p).assets.length`),2);
   await E(`stop();navTo('projects');window.confirm=()=>true;document.querySelector('.sessionRow button:last-child').click()`);
   await wait(`!document.querySelector('.sessionRow')`);
+  await checkHostedTrash(E,wait);
   await E(`(async()=>{await importFiles({files:[new File([${JSON.stringify(readFileSync('tests/More.json','utf8'))}],'compat.json')]});focusTrack(2,0);await localDesk.flush()})()`);
   assert.deepEqual(await E(`[bars(p),p.tracks.length,projectData(p).assets.length]`),[56,10,8]);
   await E(`pane='fx';editor();fxPreset(1);localDesk.flush()`);
@@ -424,7 +425,7 @@ try {
   await checkHandoff(E,wait,false);
   await checkEditorPanes(E,wait);
   await checkTimeline(E,send,wait,size);
-  await checkDialogs(E);
+  await checkDialogs(E,send,wait);
   assert.deepEqual(errors,[]);
   console.log('PASS offline startup, MIDI round trip, piano roll drag, panel expansion, rules, six responsive layouts');
 } finally {

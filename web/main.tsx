@@ -33,6 +33,7 @@ import { HelpDialog } from './islands/HelpDialog';
 import { NewTrack, TrackOptions } from './islands/TrackDialogs';
 import { SectionsDialog } from './islands/SectionsDialog';
 import { FragmentDialog, LoopRange, ProjectNotes } from './islands/ArrangeDialogs';
+import { SessionHistory, SoundDetails, TextBrief, TrashDialog } from './islands/SessionDialogs';
 
 defineIsland('studio-help-dialog', HelpDialog);
 defineIsland('studio-export-dialog', ExportDialog);
@@ -75,3 +76,7 @@ defineIsland('studio-sections', SectionsDialog);
 defineIsland('studio-fragment', FragmentDialog);
 defineIsland('studio-loop-range', LoopRange);
 defineIsland('studio-notes', ProjectNotes);
+defineIsland('studio-session-history', SessionHistory);
+defineIsland('studio-trash', TrashDialog);
+defineIsland('studio-sound-details', SoundDetails);
+defineIsland('studio-text-brief', TextBrief);

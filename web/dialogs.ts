@@ -30,4 +30,13 @@ export interface DialogActions {
   setLoopRange(from: number, to: number): void;
   projectNotes(): string;
   saveNotes(text: string): void;
+  rewindTo(index: number): void;
+  binDialog(): { hosted: boolean; rows: { name: string; date: string }[] };
+  // Restores a project or deletes it forever. Errors are shown in the dialog, the promise never rejects.
+  binAction(index: number, purge: boolean): Promise<void>;
+  // `own` is null for library sounds: they cannot be edited.
+  soundDialog(): { id: string; credit: string; own: { tags?: string; note?: number; bpm?: number } | null };
+  tagSound(id: string, tags: string, root: string, speed: string): void;
+  textBrief(): string;
+  copyBrief(area: HTMLTextAreaElement): void;
 }

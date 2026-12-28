@@ -121,6 +121,19 @@ const studioBridge = (() => {
         $("modal").close();
         if (text !== documentStore.project.memo) commit('Notes', () => documentStore.project.memo = text);
       },
+      rewindTo(index) { $("modal").close(); recall(index); },
+      binDialog: () => ({
+        hosted,
+        rows:binRows.map(r => ({ name:r.x?.name || r.name, date:new Date(r.removed).toLocaleDateString(locale()) })),
+      }),
+      binAction: (index, purge) => binAction(binRows[index], purge).catch(fail),
+      soundDialog() {
+        const e = bank[dialogSound];
+        return { id:e.id, credit:credit(e), own:e.id.startsWith("u") ? { tags:e.tags, note:e.n, bpm:e.bpm } : null };
+      },
+      tagSound: (id, tags, root, speed) => tagAsset(id, tags, root, speed).catch(fail),
+      textBrief: () => veena(),
+      copyBrief: area => copyPrompt(area),
       rollView: () => ({
         ...gridView(),
         fingerprint:[p.id, editorSelection.track, rollA, rollB].join('-'), end:rollB, height:noteH,

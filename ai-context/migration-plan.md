@@ -111,7 +111,7 @@ Small and independent pieces first.
 - [ ] **4.13** Panels and dialogs that are still HTML strings. One line = one step.
   - [x] Track options, new track, song structure
   - [x] Fragment, loop range, project notes
-  - [ ] Session history, trash, sound details, text brief
+  - [x] Session history, trash, sound details, text brief
   - [ ] Sharing, VST3
   - [ ] Limiter comparison, mastering, audio layers
   - [ ] Keks handoff

@@ -80,30 +80,16 @@ function favorite(id) {
   remember("favs", favs);
   results(page);
 }
+let dialogSound = "";
 function info(id) {
-  let e = bank[id];
-  modal(
-    soundName(e),
-    '<div class="pre">' +
-      esc(credit(e)) +
-      "</div>" +
-      (e.id.startsWith("u")
-        ? `<label>${tr("Теги")} <input id="tag" value="` +
-          esc(e.tags) +
-          `"></label><label>${tr("Коренева нота MIDI")} <input type="number" id="root" value="` +
-          e.n +
-          `"></label><label>${tr("BPM одного такту")} <input type="number" id="speed" value="` +
-          e.bpm +
-          '"></label>' +
-          btn(tr("Записати"), "tagAsset('" + id + "')")
-        : ""),
-  );
+  dialogSound = id;
+  modal(soundName(bank[id]), '<studio-sound-details style="display:contents"></studio-sound-details>');
 }
-async function tagAsset(id) {
+async function tagAsset(id, tags, root, speed) {
   let e = bank[id];
-  e.tags = $("tag").value;
-  e.n = num($("root").value, 0, 127) | 0;
-  e.bpm = num($("speed").value, 0, 240);
+  e.tags = tags;
+  e.n = num(root, 0, 127) | 0;
+  e.bpm = num(speed, 0, 240);
   await put("audio", e);
   if (hosted) save();
   $("modal").close();

@@ -72,30 +72,25 @@ async function shelfDo(i,op){
   }
   render();
 }
+let binRows=[];
 async function showBin(){
-  const rows=hosted?await localDesk.api('library/bin','POST',{}):archived;
-  const hint=hosted?txt('Відновлення протягом 30 днів. Спільний доступ потрібно надати заново.','Recover within 30 days. Share again after restoring.'):txt('Офлайн-копії зберігаються до ручного очищення.','Offline copies are kept until removed manually.');
-  modal(txt('Кошик','Trash'),`<small>${hint}</small>`+(rows.map((r,i)=>`<div class="row"><b class="grow">${esc(r.x?.name||r.name)}</b><small>${new Date(r.removed).toLocaleDateString(locale())}</small>
-    <button class="primary" data-restore="${i}">${tr("Відновити")}</button><button data-purge="${i}">${tr("Видалити")}</button></div>`).join('')||txt('Кошик порожній','Trash is empty')));
-  for(const button of $('modal').querySelectorAll('[data-restore],[data-purge]'))button.onclick=async()=>{
-    const purge=button.hasAttribute('data-purge'),r=rows[+(button.dataset.restore??button.dataset.purge)];
-    if(purge&&!confirm(txt('Видалити назавжди? ','Delete permanently? ')+(r.x?.name||r.name)))return;
-    button.disabled=true;
-    try{
-      if(hosted){
-        await localDesk.api('library/'+(purge?'purge':'restore'),'POST',{id:r.id});
-        await localDesk.reloadRows();
-      }else{
-        if(purge){
-          if(!await projectRows.purge(r.id))
-            throw Error(txt('Проєкт уже відновлено в іншій вкладці.','The project was already restored in another tab.'));
-          archived=archived.filter(o=>o.id!==r.id);
-        }else await changeRow(r.id,({removed,...row})=>({...row,updated:Date.now()}));
-        render();
-      }
-      $('modal').close();
-    }catch(e){button.disabled=false;fail(e);}
-  };
+  binRows=hosted?await localDesk.api('library/bin','POST',{}):archived;
+  modal(txt('Кошик','Trash'),'<studio-trash style="display:contents"></studio-trash>');
+}
+async function binAction(r,purge){
+  if(purge&&!confirm(txt('Видалити назавжди? ','Delete permanently? ')+(r.x?.name||r.name)))return;
+  if(hosted){
+    await localDesk.api('library/'+(purge?'purge':'restore'),'POST',{id:r.id});
+    await localDesk.reloadRows();
+  }else{
+    if(purge){
+      if(!await projectRows.purge(r.id))
+        throw Error(txt('Проєкт уже відновлено в іншій вкладці.','The project was already restored in another tab.'));
+      archived=archived.filter(o=>o.id!==r.id);
+    }else await changeRow(r.id,({removed,...row})=>({...row,updated:Date.now()}));
+    render();
+  }
+  $('modal').close();
 }
 
 let leftProducer=false,clipMode='',customCycle=null;
@@ -154,7 +149,7 @@ function producerTools(){
    ${btn(txt('Доступ','Share'),'sharing().catch(fail)','ghost')}</div>`;
 }
 function timelineHistory(){
-  modal(txt('Історія сеансу','Session history'),editHistory.past.map((h,i)=>`<div class="row"><span class="grow">${esc(h.label)}</span>${btn(txt('До зміни','Rewind'),`$('modal').close();recall(${i})`)}</div>`).reverse().join('')||tr('Історія поки порожня'));
+  modal(txt('Історія сеансу','Session history'),'<studio-session-history style="display:contents"></studio-session-history>');
 }
 function vstPanel(index){
   const names=hosted&&localDesk.profile()?.vst;
