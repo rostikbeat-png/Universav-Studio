@@ -365,10 +365,17 @@ const localDesk = (() => {
     if(switching||rec?.state==="recording")return;
     switching=true;
     try{
-      await flush();
-      if (documentStore.active && active()?.id === id && active().version === rows.find(r=>r.id===id)?.version)
-        return navTo("studio");
-      const {x,version} = await load(id);
+      // Keep the old document and its version paired until every edit made
+      // during the request is saved (possibly to a conflict copy).
+      let loaded, revision;
+      do {
+        await flush();
+        if (documentStore.active && active()?.id === id && active().version === rows.find(r=>r.id===id)?.version)
+          return navTo("studio");
+        revision = documentStore.revision;
+        loaded = await load(id);
+      } while (pending.size || writing || documentStore.revision !== revision);
+      const {x,version} = loaded;
       links.set(x.id,{id,version});
       saveState = "Збережено · локально";
       message = "";

@@ -53,11 +53,11 @@ P0: none found.
 ### P1, before a release
 
 1. **Personal data in public Git history.** The current files are clean, the old commits are not. The owner decides about rewriting history.
-2. **Work can be lost when a server project is edited while its newer version loads** (step 6.4a). `open()` in `src/account.js` saves first, then loads, and does not look again whether something was edited in between. It needs one project in two tabs, or a shared one: tab 1 saves version 2, tab 2 still shows version 1 and opens the project from the list.
+2. **Fixed locally in 6.4a. Work could be lost when a server project was edited while its newer version loaded** (step 6.4a). `open()` in `src/account.js` saves first, then loads, and does not look again whether something was edited in between. It needs one project in two tabs, or a shared one: tab 1 saves version 2, tab 2 still shows version 1 and opens the project from the list.
    - An edit that still waits in `pending` when the loading ends is saved as version 1 plus the edit, but with the number of version 2. The server accepts it and the work of tab 1 is overwritten. The page says "saved".
    - An edit whose sound is still being uploaded gets a conflict. `resolveConflict()` then copies the document on the screen, which is already version 2. The edit is in neither project, although the notice says that both were saved.
 
-   Reproduced with the real `account.js` and server in Node, also on `8790494`, not in a browser. Not checked: whether the interface lets the user edit during the loading. `commit()` does not prevent it.
+   Reproduced in Chrome with two tabs on the pre-fix build. The test in `tests/saving-browser.mjs` delays a real reply and checks the original project and the conflict copy for both a pending note and an upload. Not checked: whether the interface lets the user edit during the loading. `commit()` does not prevent it.
 
 Closed in step 6.4: a server project held at most 32 MiB of base64 audio, about 2 min 20 s of stereo WAV, and every save sent all of it again. Audio now lives beside the project JSON, see "Storage" in [architecture.md](../ai-context/architecture.md). Chrome with a local server on the development computer, 10 minutes of 16-bit stereo WAV (101 MiB) imported through the page:
 

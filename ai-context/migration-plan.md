@@ -167,6 +167,6 @@ Order from the audit of 28 December 2026. 6.1 and 6.2 protect user work, so they
   Check: `tests/session.mjs` covers missing, `null` and damaged `rack` for the master and for a track. Old files give the same project as before.
 - [x] **6.4 Audio storage on the server** outside the project JSON. Parts of 3 MiB in the tables `audio` and `audio_use`, only new sounds are sent. Old projects move with their next save, nothing is converted at the start.
   Check: `tests/audio-storage.mjs` (10 minutes of WAV, rights, trash, sharing, a database from before this step) and `npm run test:saving` (lost connection, undo, conflict, old project in Chrome). The databases of the tests are synthetic. The owner has not updated the real studio yet: copy its database first.
-- [ ] **6.4a No lost edits during loading**: an edit made while a newer version of the same server project loads can disappear or overwrite that version (`open()` in `src/account.js`). Details: P1 in `docs/HANDOFF.md`.
+- [x] **6.4a No lost edits during loading**: `open()` saves changes made while loading, then checks again before installing the reply. A conflict keeps each edit in a separate project.
   Check: a test with two tabs in `npm run test:saving` that fails on the code before the change.
 - [ ] **6.5 Release**: 5.2, tags, and a manual check of sound, Google sign-in and one AI provider on a clean computer.

@@ -305,6 +305,77 @@ async function permanentError(a) {
   console.log('PASS a permanent error stops the retries and keeps the change');
 }
 
+// Hold a real server reply while the editor still shows version 1. In the
+// audio case also hold the upload until open() has received version 2.
+async function editsDuringOpen() {
+  const a = await tab(origin, signedIn);
+  const b = await tab(origin, signedIn);
+  const results = [];
+  try {
+    await b.E("window.editorIdle=()=>false");
+    for (const audio of [false, true]) {
+      await a.E('localDesk.newProject()');
+      const id = await a.E('localDesk.active().id');
+      await b.E(`localDesk.open('${id}')`);
+      await a.E("commit('tempo',()=>{p.bpm=123},true);localDesk.flush()");
+      await b.E('localDesk.reloadRows()');
+      const before = (await list(a)).map(r => r.id);
+      await b.E(`(async()=>{
+        const url='/api/projects/${id}', original=fetch;
+        let hold=true;
+        const reply=new Promise(done=>window.releaseReply=done);
+        const upload=new Promise(done=>window.releaseUpload=done);
+        window.replyHeld=window.uploadHeld=false;
+        window.fetch=async (u,o)=>{
+          if(u===url && o?.method==='GET' && hold){
+            hold=false;
+            const response=await original(u,o);
+            window.replyHeld=true;
+            await reply;
+            return response;
+          }
+          if(o?.body instanceof Uint8Array){window.uploadHeld=true;await upload}
+          return original(u,o);
+        };
+        window.restoreFetch=()=>{window.fetch=original};
+        window.opening=localDesk.open('${id}');
+      })()`);
+      await b.wait('window.replyHeld');
+      if (audio) {
+        await b.E(`(async()=>{
+          const buffer=new AudioBuffer({length:4410,numberOfChannels:1,sampleRate:44100});
+          buffer.getChannelData(0)[7]=.5;
+          const asset=await addAsset('during-open.wav',new Uint8Array(audioWav(buffer,16)));
+          commit('sound',()=>{p.tracks[6].notes.push({s:0,d:1,n:60,v:1,src:asset.id})},true);
+          window.uploading=localDesk.flush();
+        })()`);
+        await b.wait('window.uploadHeld');
+        await b.E('releaseReply();setTimeout(releaseUpload,0);Promise.all([uploading,opening])');
+      } else {
+        await b.E(`commit('note',()=>{${note}},true);releaseReply();opening`);
+      }
+      await b.E('restoreFetch();localDesk.flush()');
+      const added = (await list(a)).filter(r => !before.includes(r.id));
+      const original = (await stored(a,id)).project;
+      const copy = added.length === 1 && (await stored(a,added[0].id)).project;
+      results.push([original.bpm, original.tracks[3].notes.length, original.assets.length,
+        added.length, copy && copy.bpm, copy && copy.tracks[3].notes.length,
+        copy && copy.assets.length, await b.E('p.bpm')]);
+      if (audio && copy?.assets?.length) {
+        const file = await a.E(`localDesk.exportFile('${added[0].id}').then(JSON.parse)`);
+        assert.equal(file.tracks[6].notes[0].src, file.assets[0].id);
+        assert.ok(file.assets[0].audio.length > 1000);
+      }
+    }
+    assert.deepEqual(results, [[123,0,0,1,120,1,0,123],[123,0,0,1,120,0,1,123]],
+      'opening version 2 preserves the original and the edit of version 1 in separate projects');
+    console.log('PASS edits during open: pending note and sound upload survive in conflict copies');
+  } finally {
+    await b.close();
+    await a.close();
+  }
+}
+
 // Audio is stored beside the project in parts, see server/audio.ts.
 async function audioBesideProject() {
   const a = await tab(origin, signedIn);
@@ -406,6 +477,7 @@ try {
   const [, a] = await Promise.all([twoOfflineTabs().then(staleList).then(oldRowsAndStorage), server()]);
   await permanentError(a);
   await audioBesideProject();
+  await editsDuringOpen();
   assert.deepEqual(errors, []);
 } finally {
   const closed = once(chrome, 'exit');
