@@ -5,6 +5,8 @@ import { configuredProvider,openaiPolicy,verifiedOpenaiUser } from './provider.t
 import { freePolicy,verifiedFreeUser } from './free-providers.ts';
 import { safeBrief } from './brief.ts';
 import { actionSnapshot, validateActions } from './action-protocol.ts';
+import { partContext, validatePartRequest, validateParts } from './part-protocol.ts';
+import type { PartRequest } from './part-protocol.ts';
 import { aiTasks, freeEngines, modelLevels, mixModels, qwenModels, mixSnapshot, validateMix, validateBlueprint } from '../src/mix-plan.mjs';
 
 import type { DatabaseSync } from 'node:sqlite';
@@ -23,7 +25,7 @@ export type AssistantOptions = {
 };
 type Preview = {
   task:PlanTask; hash:string; owner:number; id:string;
-  version:number; json:string; until:number;
+  version:number; json:string; until:number; part?:PartRequest;
 };
 
 const uuid = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v);
@@ -33,10 +35,11 @@ const day = 86400000;
 // One entry per task that returns a plan for a project: the check of the answer and what the model gets.
 // The routes /api/<task> and /api/<task>/approve are listed in main.ts.
 type PlanTask = Exclude<Task,'mastering'>;
-const planTasks: Record<PlanTask,{validate:(plan:any,project:Project)=>unknown; context:(project:Project)=>Partial<FreeRequest>}> = {
+const planTasks: Record<PlanTask,{validate:(plan:any,project:Project,part?:PartRequest)=>unknown; context:(project:Project,part?:PartRequest)=>Partial<FreeRequest>}> = {
   mix:{validate:validateMix,context:project=>({metadata:mixSnapshot(project)})},
   blueprint:{validate:validateBlueprint,context:()=>({original:true})},
   actions:{validate:validateActions,context:project=>({actions:true,metadata:actionSnapshot(project)})},
+  parts:{validate:validateParts,context:(project,part)=>({task:'parts',metadata:partContext(project,part!)})},
 };
 
 // The only place that decides which models an account may use. Subscriptions will be read here.
@@ -239,19 +242,25 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
       const preview = previews.get(body.token);
       check(preview?.hash === hash && preview.owner===user.id && preview.task===task && preview.id === body.id && preview.version === body.version &&
         JSON.stringify(body.plan) === preview.json,409,stale);
-      validate(body.plan,read());
+      validate(body.plan,read(),preview.part);
       previews.delete(body.token);
       return {plan:body.plan};
     }
     const choice=free?provider!.known!(body.model):null;
-    check(typeof body.model==='string' && typeof body.prompt==='string' && Object.keys(body).length === 6 && body.consent === (free&&choice?.external?consent.external:paid?consent.paid:consent.local) &&
-      (free?!!choice:(paid ?? (local?qwenModels:mixModels)).includes(body.model)) &&
+    check(typeof body.model==='string' && typeof body.prompt==='string' && Object.keys(body).length === (task==='parts'?7:6) && body.consent === (free&&choice?.external?consent.external:paid?consent.paid:consent.local) &&
+      (free?!!choice:(paid ?? (!local?mixModels:task==='parts'?[qwenModels[1]]:qwenModels)).includes(body.model)) &&
       uuid(body.request) && text(body.prompt,400) &&
       !/[@:/\\]|\bwww\.|[\p{L}\d-]+\.[\p{L}]{2,}/iu.test(body.prompt),
       400,'Потрібні модель, згода та короткий запит без посилань, адрес і файлів.');
     check(safeBrief(actions ? body.prompt.replace(/\bcopy\b|скопіювати|скопіюй|копіювати/giu,'duplicate') : body.prompt,original),400,'Лише загальний опис без копіювання, назв та виконавців. Перевірте словник запиту.');
     permit(user,choice);
-    const project = read(), sent = context(project);
+    const project = read();
+    let part: PartRequest | undefined;
+    if (task==='parts') {
+      try { part = validatePartRequest(project,body.part); }
+      catch(e) { check(false,400,(e as Error).message); }
+    }
+    const sent = context(project,part);
     check(task!=='mix' || mixSnapshot(project).tracks.length,409,'Усі доріжки захищено');
     if(free) {
       check(choice!.tasks.includes(task),400,'Selected free model does not support this task.');
@@ -286,12 +295,12 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
       check(current?.id === user.id,401);
       check(!access(current),403,'GPT недоступний для цього сеансу.');
       const x = read();
-      try { validate(plan,x); }
+      try { validate(plan,x,part); }
       catch { check(false,502,'Неприпустимі зміни. Кредит повернено.'); }
       const token = randomUUID();
       check(transaction(()=>settle(user.id,body.request as string,now,true)),409,stale);
       success = true;
-      previews.set(token,{task,hash,owner:user.id,id:body.id,version:body.version,json:JSON.stringify(plan),until:clock()+300000});
+      previews.set(token,{task,part,hash,owner:user.id,id:body.id,version:body.version,json:JSON.stringify(plan),until:clock()+300000});
       return {token,plan,model:body.model};
     } finally {
       clearTimeout(timer);

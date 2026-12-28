@@ -53,10 +53,14 @@ try {
   // The shipped list: nothing above the free level, the same limits and consents as before the list existed.
   assert.ok(freeModelInfo.every(m=>m.level==='free'&&m.consent===(m.external?'external-free-v1':true)));
   assert.deepEqual({...freePolicy(base).limits},{ollama:80,openrouter:30,groq:30,gemini:10});
-  for(const task of Object.values(aiTasks)){
+  const {parts,...plans}=aiTasks;
+  assert.deepEqual(Object.keys(plans),['mix','blueprint','actions','mastering']);
+  for(const task of Object.values(plans)){
     assert.deepEqual([task.maxTokens,task.localTokens,task.maxBytes,task.inputBytes],[1536,900,4096,8192]);
     assert.deepEqual(task.consent,{local:true,external:'external-free-v1',paid:paidConsent});
   }
+  assert.deepEqual([parts.maxTokens,parts.localTokens,parts.maxBytes,parts.inputBytes],[4096,4096,16384,8192]);
+  assert.deepEqual(parts.consent,{local:true,external:'external-free-notes-v1',paid:'openai-paid-v1-notes'});
 
   // Damaged entries are refused at the start.
   const model=entry.models[0];

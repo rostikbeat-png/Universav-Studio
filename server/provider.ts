@@ -1,5 +1,6 @@
 import { request } from 'node:http';
 import {actionSchema} from './action-protocol.ts';
+import {partInstructions,partSchema} from './part-protocol.ts';
 import type {FreeRequest as ProviderRequest,FreeEngineEntry,Protocol} from './free-providers.ts';
 import {freeProvider,responseLimit,taskOf} from './free-providers.ts';
 import { aiTasks, freeEngines, mixModels, qwenModels, gptModels, blueprintSchema } from '../src/mix-plan.mjs';
@@ -64,8 +65,8 @@ function native(host: string,port: string,path: string,signal: AbortSignal,paylo
 
 import {masterModelSchema,masterModelInstruction} from '../src/mix-plan.mjs';
 const protocol: Protocol = {
-  schemas:{mix:mixSchema,blueprint:blueprintSchema,actions:actionSchema,mastering:masterModelSchema},
-  instructions:{mix:instructions,blueprint:originalInstructions,actions:actionInstructions,mastering:masterModelInstruction},
+  schemas:{mix:mixSchema,blueprint:blueprintSchema,actions:actionSchema,parts:partSchema,mastering:masterModelSchema},
+  instructions:{mix:instructions,blueprint:originalInstructions,actions:actionInstructions,parts:partInstructions,mastering:masterModelInstruction},
 };
 export function ollama(env: NodeJS.ProcessEnv) {
   const host = env.STUDIO_AI_HOST === 'host.docker.internal' ? 'host.docker.internal' : '127.0.0.1';
@@ -86,10 +87,11 @@ export function ollama(env: NodeJS.ProcessEnv) {
   }
   async function chat(input: ProviderRequest) {
     const {model,prompt,metadata,signal=AbortSignal.timeout(30000)}=input,task=taskOf(input);
+    const {localTokens,localContext,temperature}=aiTasks[task] as typeof aiTasks.mix & {localContext?: number};
     if (!qwenModels.includes(model) || !(await installed()).includes(model)) throw Error();
     const data=await native(host,port!,'/api/chat',signal,{
       model,stream:false,...(model==='qwen3:1.7b'||task==='mastering'?{think:false}:{}),
-      options:{num_predict:aiTasks[task].localTokens,temperature:0.15},format:protocol.schemas[task],
+      options:{num_predict:localTokens,...(localContext?{num_ctx:localContext}:{}),temperature},format:protocol.schemas[task],
       messages:[{role:'system',content:protocol.instructions[task]},
         {role:'user',content:JSON.stringify(task==='blueprint'?{prompt}:{prompt,metadata})}],
     },responseLimit(task));
@@ -168,7 +170,7 @@ export function openai(env: NodeJS.ProcessEnv, send=fetch) {
         model,input,instructions:protocol.instructions[task],
         store:false,stream:false,tools:[],tool_choice:'none',max_output_tokens:aiTasks[task].maxTokens,
         reasoning:{effort:'low'},
-        text:{format:{type:'json_schema',name:task==='actions'?'studio_actions':task,strict:true,
+        text:{format:{type:'json_schema',name:task==='actions'||task==='parts'?'studio_'+task:task,strict:true,
           schema:protocol.schemas[task]}},
       }),
     });

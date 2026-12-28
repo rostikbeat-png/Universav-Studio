@@ -8,13 +8,20 @@ export const qwenModels = Object.freeze(["qwen3:1.7b","qwen3:4b-instruct"]);
 export const gptModels = Object.freeze(["gpt-6.3-astra","gpt-6.2-astra","gpt-6.2-sol","gpt-6-luna"]);
 export const paidConsent = "openai-paid-v1";
 export const externalFreeConsent = "external-free-v1";
+// Notes of the project go to the provider only with a consent of their own.
+export const externalNotesConsent = "external-free-notes-v1";
+export const paidNotesConsent = paidConsent + "-notes";
 
 // Everything that differs between AI tasks. maxTokens is for services on the internet,
 // localTokens for Ollama. A task that sends more of the project needs its own consent values.
 const planConsent = Object.freeze({local:true,external:externalFreeConsent,paid:paidConsent});
-const planLimits = Object.freeze({maxTokens:1536,localTokens:900,maxBytes:4096,inputBytes:8192,consent:planConsent});
+const planLimits = Object.freeze({maxTokens:1536,localTokens:900,maxBytes:4096,inputBytes:8192,temperature:0.15,consent:planConsent});
 export const aiTasks = Object.freeze({
   mix:planLimits, blueprint:planLimits, actions:planLimits, mastering:planLimits,
+  // Three options do not fit in the answer of the other tasks. The free Groq plan has 8000 tokens a minute for the
+  // context and the answer together. The context of Ollama must hold both, or it drops the beginning.
+  parts:Object.freeze({maxTokens:4096,localTokens:4096,localContext:8192,maxBytes:16384,inputBytes:8192,temperature:0.7,
+    consent:Object.freeze({local:true,external:externalNotesConsent,paid:paidNotesConsent})}),
 });
 
 // The only list of free engines. The server, its limits and the interface are built from it.
@@ -23,41 +30,41 @@ export const aiTasks = Object.freeze({
 // then reads STUDIO_ABC_API_KEY, STUDIO_ABC_FREE_PLAN_CONFIRMED and STUDIO_FREE_ABC_DAILY_LIMIT.
 // Optional: body (extra request fields), tokenField (when the service wants "max_tokens").
 // Every model has a level, see levelOf() in server/ai.ts, and a name and a description for the user.
-const planTasks = Object.freeze(["mix","blueprint","actions"]);
+const planTasks = Object.freeze(["mix","blueprint","actions","parts"]);
 export const modelLevels = Object.freeze(["free","pro"]);
 export const freeEngines = Object.freeze([
   {id:"ollama",label:"Ollama",group:"Ollama / Qwen",adapter:"ollama",pricing:"local",limit:80,maxLimit:1000,models:[
     {id:qwenModels[0],label:"Qwen3 1.7B · Ollama (track planning)",level:"free",tasks:["blueprint"],name:"Qwen3 1.7B",about:{
       uk:"Невелика модель на комп’ютері студії. Лише план нового треку.",
       en:"A small model on the studio computer. Plans new tracks only."}},
-    {id:qwenModels[1],label:"Qwen3 4B Instruct · Ollama (planning + mix)",level:"free",tasks:["blueprint","mix","mastering"],name:"Qwen3 4B",about:{
-      uk:"Модель на комп’ютері студії. План нового треку, мікс і мастеринг.",
-      en:"A model on the studio computer. New track plans, mixing and mastering."}},
+    {id:qwenModels[1],label:"Qwen3 4B Instruct · Ollama (planning + mix)",level:"free",tasks:["blueprint","mix","mastering","parts"],name:"Qwen3 4B",about:{
+      uk:"Модель на комп’ютері студії. План нового треку, партії, мікс і мастеринг.",
+      en:"A model on the studio computer. New track plans, parts, mixing and mastering."}},
   ]},
   {id:"openrouter",label:"OpenRouter",adapter:"openrouter",pricing:"zero-price",limit:30,maxLimit:50,models:[
     {id:"openrouter/free",label:"OpenRouter Free Models Router",level:"free",tasks:planTasks,name:"OpenRouter Free",about:{
       uk:"Сервіс сам обирає одну зі своїх безкоштовних моделей, тому відповіді можуть бути різними.",
       en:"The service picks one of its free models, so the answers can differ."}},
     {id:"openrouter/z-ai/glm-5.3:free",label:"GLM 5.3 Free · OpenRouter",level:"free",tasks:planTasks,name:"GLM 5.3",about:{
-      uk:"Загальна текстова модель. План треку, мікс і команди.",
-      en:"A general text model. Track plans, mixing and commands."}},
+      uk:"Загальна текстова модель. План треку, партії, мікс і команди.",
+      en:"A general text model. Track plans, parts, mixing and commands."}},
     {id:"openrouter/nvidia/nemotron-3.5-super-vl:free",label:"Nemotron 3.5 Super VL Free · OpenRouter",level:"free",tasks:planTasks,name:"Nemotron 3.5 Super",about:{
-      uk:"Загальна модель NVIDIA. План треку, мікс і команди.",
-      en:"A general NVIDIA model. Track plans, mixing and commands."}},
+      uk:"Загальна модель NVIDIA. План треку, партії, мікс і команди.",
+      en:"A general NVIDIA model. Track plans, parts, mixing and commands."}},
   ]},
   {id:"groq",label:"Groq",adapter:"openai-compatible",pricing:"conditional-free",limit:30,maxLimit:100,
     url:"https://api.groq.com/openai/v1/chat/completions",body:{reasoning_effort:"low"},models:[
     {id:"groq/openai/gpt-oss-20b",label:"Groq GPT-OSS 20B (conditional free tier)",level:"free",tasks:planTasks,name:"GPT-OSS 20B",about:{
-      uk:"Менша з двох моделей GPT-OSS. План треку, мікс і команди.",
-      en:"The smaller of the two GPT-OSS models. Track plans, mixing and commands."}},
+      uk:"Менша з двох моделей GPT-OSS. План треку, партії, мікс і команди.",
+      en:"The smaller of the two GPT-OSS models. Track plans, parts, mixing and commands."}},
     {id:"groq/openai/gpt-oss-120b",label:"Groq GPT-OSS 120B (conditional free tier)",level:"free",tasks:planTasks,name:"GPT-OSS 120B",about:{
-      uk:"Більша з двох моделей GPT-OSS. План треку, мікс і команди.",
-      en:"The larger of the two GPT-OSS models. Track plans, mixing and commands."}},
+      uk:"Більша з двох моделей GPT-OSS. План треку, партії, мікс і команди.",
+      en:"The larger of the two GPT-OSS models. Track plans, parts, mixing and commands."}},
   ]},
   {id:"gemini",label:"Gemini",adapter:"gemini",pricing:"conditional-free",limit:10,maxLimit:100,models:[
     {id:"gemini/gemini-3.5-flash-lite",label:"Gemini 3.5 Flash-Lite (unbilled project)",level:"free",tasks:planTasks,name:"Gemini 3.5 Flash-Lite",about:{
-      uk:"Полегшена модель Google. План треку, мікс і команди.",
-      en:"A lighter Google model. Track plans, mixing and commands."}},
+      uk:"Полегшена модель Google. План треку, партії, мікс і команди.",
+      en:"A lighter Google model. Track plans, parts, mixing and commands."}},
   ]},
 ]);
 

@@ -109,7 +109,7 @@ Saving never replaces work it has not seen:
 - It accepts one exact address and answers 403 to any other. Without Docker it is `http://127.0.0.1:8767`. In Docker `STUDIO_LOCAL_ORIGIN` makes it `http://localhost:8767`. Google sign-in depends on this address.
 - The port 8767 is fixed in code. `STUDIO_HOST` changes only the network interface it listens on.
 - In server mode the security policy of the page blocks the project worker. Only the offline page uses it, and nobody reads its answers yet.
-- It imports `src/mix-plan.mjs`, so it does not run without `src/`.
+- It imports `src/mix-plan.mjs` and `src/core/part-options.ts` with its imports, so it does not run without `src/`.
 - VST3 works only on Windows with files in `.vst-env`.
 - `STUDIO_HTTPS_ORIGIN` switches on public mode: secure cookies, no password registration, no free AI engines.
 - AI is off until it is configured. Every provider has its own conditions in `provider.ts` and `free-providers.ts`.

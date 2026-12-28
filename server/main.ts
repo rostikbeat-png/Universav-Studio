@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import { check, text, capacity, maxBody, projectRoute, report } from './projects.ts';
 import { normalizeEmail, oauth, trustedOrigin } from './oauth.ts';
 import { assistant } from './ai.ts';
+import { partApprovalBytes } from './part-protocol.ts';
 import { soundLibrary } from './sounds.ts';
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -147,7 +148,8 @@ export function studio({file, daily = 8, clock = Date.now, env = {}, provider, t
       ON users.id=sessions.owner LEFT JOIN google_sessions g ON g.hash=sessions.hash
       WHERE sessions.hash=? AND expires>?`).get(hash,clock()) as Session | undefined;
     check(session(),401,'Увійдіть знову');
-    const body = method === 'GET' ? null : await json(req,(match && ['PUT','POST'].includes(method) || path==='/api/vst' && vst.list().length) ? maxBody : 4096);
+    const body = method === 'GET' ? null : await json(req,(match && ['PUT','POST'].includes(method) || path==='/api/vst' && vst.list().length) ? maxBody :
+      path === '/api/parts/approve' ? partApprovalBytes : 4096);
     const user = session();
     check(user,401);
     const {id,name,email} = user;
@@ -166,7 +168,7 @@ export function studio({file, daily = 8, clock = Date.now, env = {}, provider, t
       check(session()?.id===id,401);
       return output;
     }
-    if (method === 'POST' && ['/api/mix','/api/mix/approve','/api/blueprint','/api/blueprint/approve','/api/actions','/api/actions/approve','/api/mastering'].includes(path))
+    if (method === 'POST' && ['/api/mix','/api/mix/approve','/api/blueprint','/api/blueprint/approve','/api/actions','/api/actions/approve','/api/parts','/api/parts/approve','/api/mastering'].includes(path))
       return ai.route(path,body,session,hash);
     if (path === '/api/logout' && method === 'POST') {
       db.prepare('DELETE FROM sessions WHERE hash=?').run(hash);

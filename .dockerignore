@@ -17,7 +17,7 @@ src/**
 !src/mix-plan.mjs
 !src/core/
 src/core/**
-!src/core/project.d.ts
+!src/core/*.ts
 .env
 .env.*
 **/*.sqlite*

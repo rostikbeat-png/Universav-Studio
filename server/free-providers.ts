@@ -190,7 +190,7 @@ export function freeProvider(env: NodeJS.ProcessEnv,{send=globalThis.fetch,local
   }
 
   const chatBody=({native,task,system,input,schema}: Call)=>({
-    model:native,messages:[{role:'system',content:system},{role:'user',content:input}],stream:false,temperature:0.15,
+    model:native,messages:[{role:'system',content:system},{role:'user',content:input}],stream:false,temperature:aiTasks[task].temperature,
     response_format:{type:'json_schema',json_schema:{name:'studio_'+task,strict:true,schema}},
   });
   const adapters: Record<string,(call: Call)=>Promise<string>>={
@@ -218,11 +218,11 @@ export function freeProvider(env: NodeJS.ProcessEnv,{send=globalThis.fetch,local
     // Dedicated unbilled Gemini Developer API project, no search/grounding,
     // cache, tools, images, audio, batches, files or stateful interaction IDs.
     async gemini({key,native,task,system,input,schema,signal}){
-      const {maxTokens,maxBytes}=aiTasks[task];
+      const {maxTokens,maxBytes,temperature}=aiTasks[task];
       const data=fields(await jsonResponse(send,
         `https://generativelanguage.googleapis.com/v1beta/models/${native}:generateContent`,
         key,{systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text:input}]}],
-          generationConfig:{responseMimeType:'application/json',responseJsonSchema:schema,maxOutputTokens:maxTokens,temperature:0.15},
+          generationConfig:{responseMimeType:'application/json',responseJsonSchema:schema,maxOutputTokens:maxTokens,temperature},
           tools:[]},signal,responseLimit(task),true));
       if(!Array.isArray(data.candidates)||data.candidates.length!==1)throw Error();
       const c=fields(data.candidates[0]),content=fields(c.content);

@@ -4,7 +4,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY tsconfig.json tsconfig.server.json ./
 COPY src/mix-plan.mjs src/
-COPY src/core/project.d.ts src/core/
+COPY src/core/*.ts src/core/
 COPY server server
 RUN node node_modules/typescript/bin/tsc -p tsconfig.server.json
 
@@ -16,10 +16,11 @@ ENV STUDIO_HOST=0.0.0.0
 ENV STUDIO_DB_PATH=/data/studio-local.sqlite
 ENV STUDIO_LOCAL_ORIGIN=http://localhost:8767
 
-# The server reads dist/Studio.html at start and imports src/mix-plan.mjs. Both are required.
+# The server reads dist/Studio.html at start and imports src/mix-plan.mjs and modules of src/core. All are required.
 COPY dist/Studio.html dist/
 COPY package.json ./
-COPY --from=compiler /build/.server-build/src/mix-plan.mjs src/
+# tsc emits only the modules of src/core that the server imports.
+COPY --from=compiler /build/.server-build/src/ src/
 COPY --from=compiler /build/.server-build/server/ server/
 COPY server/render_vst.py server/
 
