@@ -12,13 +12,15 @@ import * as composition from '../src/core/composition.ts';
 import * as musicTheory from '../src/core/music-theory.ts';
 import {bars,unit,secAt} from '../src/core/project-time.ts';
 import {createProjectCommands} from '../src/core/project-commands.ts';
+import {projectChanges} from '../src/core/project-report.ts';
+import {actionSnapshot,validateActions} from '../server/action-protocol.ts';
 
 // Test public commands against the actual music model, real commit/undo and
 // project serializer. No audio playback, external calls or user database.
 const source=name=>readFileSync(new URL('../src/'+name,import.meta.url),'utf8');
 const pack=source('pack.json');
 function fixture(hosted=false){
-  const c=createContext({createProjectRows,createEditHistory,createDocumentStore,createEditorSelection,createEditorNavigation,createProjectCommands,...comparison,...composition,...musicTheory,console,structuredClone,crypto:webcrypto,bars,unit,secAt,
+  const c=createContext({createProjectRows,createEditHistory,createDocumentStore,createEditorSelection,createEditorNavigation,createProjectCommands,projectChanges,...comparison,...composition,...musicTheory,console,structuredClone,crypto:webcrypto,bars,unit,secAt,
     document:{documentElement:{hasAttribute:()=>hosted},getElementById:id=>id==='pack'?{textContent:pack}:null,querySelector:()=>null},
     localStorage:{getItem:()=>null,setItem:()=>{}},language:'en',labels:x=>x,tr:x=>x,locale:()=> 'en-US',
     stop:()=>{},render:()=>{},resetPick:()=>{},updateUndo:()=>{},fail:e=>{throw e},
@@ -131,4 +133,93 @@ console.log('PASS CoProducer studio actions: real commit/undo/redo, bilingual co
   run('save=()=>saves++;recall(0,true)');
   assert.deepEqual(json('[p.bpm,rev,editHistory.past.length,saves,paints]'),[177,3,1,2,2]);
   console.log('PASS failed edits roll back, published edits survive paint and save failures with usable undo and redo');
+}
+
+{
+  // Sections, parts, instruments and names through the real preview, apply and undo.
+  const {run, json, state, rejected} = fixture();
+  run(`p.sections=[{id:'i',start:0,bars:4},{id:'v',start:4,bars:8},{id:'h',start:12,bars:4}];
+    p.tracks[0].notes=[{s:0,n:36,d:1,v:.9},{s:64,n:38,d:1,v:.9},{s:200,n:36,d:1,v:.9}];
+    p.tracks[3].notes=[{s:0,n:60,d:2,v:.5},{s:70,n:62,d:2,v:.5},{s:210,n:64,d:2,v:.5}];
+    p.tracks[3].regions=[{start:0,bars:4},{start:4,bars:8},{start:12,bars:4}];p.tracks[3].auto={4:.6};
+    p.tracks[6].notes=[{s:0,d:256,n:60,v:.94,src:'fixture-a',from:0,to:32}];p.lyrics={4:'words'}`);
+  const song = state();
+  // The plan of a model passes the server check and does the same in the editor.
+  const ai = (...actions) => validateActions({actions, skipped:[]}, JSON.parse(song)).actions;
+  const apply = input => run(`plan=producerActions.preview(${JSON.stringify(input)});before=copy(p);producerActions.apply(plan)`);
+  run('let plan,before');
+  const undone = () => { run('recall()'); assert.equal(state(), song, 'one undo returns the exact old song'); };
+
+  apply(ai({op:'section',action:'move',section:3,to:1}, {op:'section',action:'copy',section:1,to:4,variation:'none'}, {op:'section',action:'kind',section:4,kind:'outro'}));
+  assert.deepEqual(json('p.sections.map(z=>[z.id,z.start,z.bars])'), [['h',0,4],['i',4,4],['v',8,8],['f',16,4]]);
+  assert.deepEqual(json('p.tracks[3].auto'), {8:.6});
+  assert.deepEqual(json('producerActions.changesSince(before).map(c=>c.title)').slice(0,2), ['Sections','1 · Барабани · Notes']);
+  assert.equal(run('editHistory.past.length'), 1);
+  undone();
+
+  run('bar=15;cursor=255');
+  apply('section 3 remove; section 2 resize 4');
+  assert.deepEqual(json('[bar,cursor,p.sections.length]'), [7,112,2], 'the position stays inside the shorter song');
+  assert.ok(json('plan.summary')[0].detail.includes('4 · ' + run('p.tracks[3].name') + ' — notes: 1'));
+  undone();
+  run(`language='uk'`);
+  apply('секція 2 видали');
+  assert.match(json('plan.summary')[0].detail, /Буде видалено: 1 · .+ — ноти: 1; 4 · .+ — ноти: 1; 7 · .+ — аудіокліпи: 1\. Текст секції/);
+  assert.ok(json('producerActions.changesSince(before)').some(c => c.title === 'Секції' && c.after === '2 · 8 тактів'));
+  rejected(`producerActions.preview('додай доріжку constructor')`, /Невідомий тип інструмента/);
+  run(`language='en'`);
+  undone();
+  rejected(`producerActions.preview('add track constructor')`, /Unknown instrument type/);
+  rejected(`producerActions.preview('1 fx constructor 20')`, /Unknown effect/);
+
+  // Silent bars and back: only a cut in the recording is left, no key is added to the notes.
+  apply(ai({op:'dropout',track:1,from:5,to:8,action:'drop'}));
+  assert.deepEqual(json('p.tracks[0].notes.map(n=>!!n.muted)'), [false,true,false]);
+  apply(ai({op:'dropout',track:1,from:1,to:16,action:'restore'}));
+  assert.equal(run('JSON.stringify(p.tracks)'), JSON.stringify(JSON.parse(song).tracks));
+  run('recall()'); undone();
+  apply(ai({op:'dropout',track:1,from:5,to:8,action:'drop'}, {op:'dropout',track:1,from:9,to:12,action:'drop'}));
+  assert.deepEqual(json('plan.unchanged').length, 1, 'an action without an effect is named');
+  undone();
+
+  // Another instrument keeps the notes. Only built-in sounds of the short list can be chosen.
+  for (const [name, inst, cat] of [['piano','sample','Піаніно'],['cello','sample','Віолончель'],['synth','synth']]) {
+    apply(ai({op:'sound',track:4,sound:name}));
+    assert.equal(run('p.tracks[3].inst'), inst);
+    if (cat) assert.ok(run(`bank[p.tracks[3].sample].cat==='${cat}'&&Math.abs(bank[p.tracks[3].sample].n-62)<13`), name);
+    assert.equal(run('JSON.stringify(p.tracks[3].notes)'), JSON.stringify(JSON.parse(song).tracks[3].notes));
+    undone();
+  }
+  run(`p.tracks[3].soundProfile='trap-808';p.tracks[3].map={60:'v1'};plan=producerActions.preview('4 instrument organ');producerActions.apply(plan)`);
+  assert.deepEqual(json('[p.tracks[3].soundProfile??null,p.tracks[3].map]'), [null,{}]);
+  run('recall();delete p.tracks[3].soundProfile;p.tracks[3].map={}');
+  assert.equal(state(), song);
+  for (let k = 0; k < 6; k++) {
+    apply(ai({op:'kit',track:1,kit:k}));
+    assert.ok(run(`Object.entries(kit(${k})).every(([n,id])=>p.tracks[0].map[n]===id)&&p.tracks[0].mix>0`));
+    undone();
+  }
+  rejected(`producerActions.preview('1 instrument piano')`, /melodic MIDI/);
+  rejected(`producerActions.preview('4 kit 1')`, /drum track/);
+  rejected(`producerActions.preview('1 kit 6')`, /0–5/);
+
+  apply(ai({op:'fade',track:7,bar:1,side:'in',seconds:2}, {op:'rename',track:4,name:'Lead'}));
+  assert.deepEqual(json('[p.tracks[6].notes[0].fadeIn,p.tracks[3].name]'), [2,'Lead']);
+  undone();
+  apply('rename project Night drive; section 1 rename Start');
+  assert.deepEqual(json('producerActions.changesSince(before).map(c=>[c.title,c.after])')[0], ['Project name','Night drive']);
+  undone();
+
+  run('p.tracks[3].lock=true');
+  for (const line of ['section 1 move to 2','section 2 remove','section 2 resize 2','section 1 copy','4 drop out bars 1-2','4 instrument piano','4 rename Mine'])
+    rejected(`producerActions.preview(${JSON.stringify('tempo 99; ' + line)})`, /[Ll]ocked/);
+  apply('add section outro 4; section 1 kind drop');
+  run('recall();p.tracks[3].lock=false');
+  assert.equal(state(), song);
+  for (const bad of [{op:'section',action:'remove',section:1,name:'x'},{op:'section',action:'__proto__',section:1},{op:'section',action:'insert',kind:'constructor',bars:4},
+    {op:'sound',track:4,sound:'v284'},{op:'sound',track:4,sound:'toString'},{op:'sound',track:4,sound:'piano',sample:'v1'},{op:'kit',track:1,kit:'2'},
+    {op:'dropout',track:4,action:'delete',from:1,to:2},{op:'rename',track:'master',name:'x'},{op:'rename',track:'project',name:{}}])
+    rejected(`producerActions.preview(${JSON.stringify(bad)})`, /./);
+  assert.deepEqual(actionSnapshot(JSON.parse(song)).sections.map(z => z.kind), ['intro','verse','chorus']);
+  console.log('PASS sections, silent bars, instruments, kits, fades and names: model plans and text in two languages, report, position in a shorter song, locked tracks, hostile plans, exact undo');
 }

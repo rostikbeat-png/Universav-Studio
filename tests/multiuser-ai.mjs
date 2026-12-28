@@ -36,7 +36,7 @@ const root=resolve('tests'),dir=mkdtempSync(resolve(root,'multi-ai-'));
 assert.ok(resolve(dir).startsWith(root+sep));
 const file=resolve(dir,'temporary.sqlite'),day=86400000;
 let now=Date.UTC(2026,1,1,23,50),mode='ok',sent=0,release,entered;
-const actionPlan={actions:[{op:'mix',track:1,field:'gain',value:65}]};
+const actionPlan={actions:[{op:'mix',track:1,field:'gain',value:65}],skipped:[]};
 const response=(payload)=>{
   const shape=payload.text.format.name,value=shape==='blueprint'?blueprint:shape==='studio_actions'?actionPlan:plan;
   return Response.json({status:'completed',model,output:[{type:'message',role:'assistant',status:'completed',

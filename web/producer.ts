@@ -48,8 +48,13 @@ export interface ProducerActions {
 }
 
 type Pair = [string, string];
+interface Change { title: string; before: string; after: string; detail?: string }
+
+// What the last edit changed in the project and which wishes had no effect.
+export interface Outcome { done: Change[]; notDone: string[] }
+
 type ToolPlan =
-  | { kind: 'changes'; changes: { title: string; before: string; after: string; detail?: string }[] }
+  | { kind: 'changes'; changes: Change[]; notDone: string[] }
   | { kind: 'pitch'; notes: string; items: Pair[]; warnings: string[] }
   | { kind: 'mid-side'; items: Pair[]; warnings: string[] };
 
@@ -60,6 +65,7 @@ export interface ToolsView {
   status: string;
   label: string;
   plan: ToolPlan | null;
+  outcome: Outcome | null;
   report: { name: string; items: Pair[]; warnings: string[] } | null;
   fields: {
     id: string; label: string; type?: 'text' | 'textarea' | 'number'; value: string;
@@ -105,5 +111,6 @@ export interface PlanView {
   status: string;
   created: boolean;
   quota: { remaining: number; daily: number } | null;
+  outcome: Outcome | null;
   preview: ArrangementPlan | { kind: 'mix'; edits: { track: string; change: string }[] } | null;
 }

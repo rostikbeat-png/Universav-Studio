@@ -318,7 +318,10 @@ try {
   let sent=0;
   const gapp=studio({file:gfile,env,daily:20,provider:openai(env,async(_url,options)=>{
     sent++;
-    const result=JSON.parse(options.body).text.format.name==='studio_actions' ? {actions:[{op:'tempo',value:128}]} : plan;
+    const body=JSON.parse(options.body);
+    assert.ok(!options.body.includes('Secret'),'a quoted name stays in the browser');
+    const named=JSON.parse(body.input).prompt.includes('"quoted"') ? [{op:'rename',track:'project',name:'quoted'}] : [];
+    const result=body.text.format.name==='studio_actions' ? {actions:[{op:'tempo',value:128},...named],skipped:['time_signature']} : plan;
     return Response.json({model:'gpt-6.2-sol',status:'completed',output:[{
       type:'message',role:'assistant',status:'completed',content:[{type:'output_text',text:JSON.stringify(result)}]}]});
   })});
@@ -361,7 +364,7 @@ try {
     assert.equal(url,'https://openrouter.ai/api/v1/chat/completions');
     const req=JSON.parse(o.body), kind=req.response_format.json_schema.name;
     assert.equal(req.model,'openrouter/free');assert.equal(req.provider.allow_fallbacks,false);
-    const result=kind==='studio_blueprint'?blueprint:kind==='studio_actions'?{actions:[{op:'tempo',value:128}]}:plan;
+    const result=kind==='studio_blueprint'?blueprint:kind==='studio_actions'?{actions:[{op:'tempo',value:128}],skipped:['time_signature']}:plan;
     return Response.json({model:'openrouter/free',usage:{cost:0},choices:[{finish_reason:'stop',message:{role:'assistant',content:JSON.stringify(result)}}]});
   })});
   fapp.listen(0,'127.0.0.1');await once(fapp,'listening');

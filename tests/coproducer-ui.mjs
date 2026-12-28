@@ -32,8 +32,36 @@ export async function checkCoProducerTools(E,wait) {
   await E("$('studio-approve').click()");
   await wait("p.bpm==="+bpm+" && p.tracks[0].vol==="+gain/100);
   assert.equal(await E("editHistory.past.length"),Math.min(historyLen+1,18));
+  await wait("$('producerOutcome') && !$('studio-send').disabled");
+  const done=await E("$('producerOutcome').innerText");
+  assert.match(done,/^(Done|Зроблено)/);
+  assert.ok(done.includes(bpm+" BPM") && done.includes(gain+"%") && !/Not done|Не зроблено/.test(done));
   await E("recall()");
   assert.equal(await E("JSON.stringify(p)"),before);
+  assert.ok(await E("!$('producerOutcome')"),"an undone edit has no report");
+  // Sections and silent bars in both languages. What had no effect is named before and after.
+  const language=await E("language");
+  for(const [lang,line,lead,rest] of [
+    ["uk","секція 1 копіюй на 2; 1 rename <i>Біт</i>; swing "+await E("p.swing*100"),"Зроблено","Не зроблено"],
+    ["en","section 1 copy to 2; 1 rename <i>Біт</i>; swing "+await E("p.swing*100"),"Done","Not done"]]) {
+    if(await E("language")!==lang)await E("toggleLanguage()");
+    const sections=await E("p.sections.length");
+    await field(E,"command",line);
+    await submit(E);await ready(wait);
+    assert.ok(await E("$('studioPlan').innerText.includes('<i>Біт</i>') && !!$('studioPlan').querySelector('.notDone li') && !$('studioPlan').querySelector('i')"));
+    await E("$('studio-approve').click()");
+    await wait("p.sections.length==="+(sections+1)+" && $('producerOutcome') && !$('studio-send').disabled");
+    const text=await E("$('producerOutcome').innerText");
+    assert.ok(text.startsWith(lead) && text.includes(rest),text);
+    await E("recall()");
+    assert.equal(await E("JSON.stringify(p)"),before);
+  }
+  assert.ok(await E("document.querySelector('#studioForm details').textContent.includes('section 2 move to 4')"));
+  await field(E,"command","add track constructor");
+  await submit(E);
+  await wait("!$('studio-send').disabled && $('studio-status').textContent.includes('Unknown instrument type')");
+  if(await E("language")!==language)await E("toggleLanguage()");
+  await field(E,"command",command);
   // A changed project is refused even when revision is unchanged.
   await submit(E);await ready(wait);
   await E("window.lockTools=p.tracks[0].lock;p.tracks[0].lock=!lockTools;$('studio-approve').click();p.tracks[0].lock=lockTools");
@@ -70,7 +98,7 @@ export async function checkCoProducerTools(E,wait) {
 }
 
 // Only for the existing disposable browser mock OpenAI fetch. It must return
-// {actions:[{op:'tempo',value:128}]} for studio_actions; no live API requests.
+// {actions:[{op:'tempo',value:128}],skipped:['time_signature']} for studio_actions, with a rename if the prompt has "quoted"; no live API requests.
 export async function checkCoProducerGPT(E,wait) {
   await E("coProducer.select('')");
   await show(E);
@@ -78,7 +106,7 @@ export async function checkCoProducerGPT(E,wait) {
   const quota=await E("localDesk.profile().quota.remaining");
   await E("$('studio-engine').value='gpt-6.2-sol';$('studio-engine').dispatchEvent(new Event('change'))");
   assert.ok(await E("$('studio-consent').required && !$('studio-consent').checked"));
-  await field(E,"command","set tempo 128");
+  await field(E,"command","set tempo 128 in three four, name the project «Quiet Secret»");
   await submit(E);
   assert.equal(await E("localDesk.profile().quota.remaining"),quota);
   assert.ok(await E("!$('studioPlan')"));
@@ -87,8 +115,10 @@ export async function checkCoProducerGPT(E,wait) {
   assert.equal(await E("JSON.stringify(p)"),before);
   assert.equal(await E("localDesk.profile().quota.remaining"),quota-1);
   assert.ok(await E("!$('studio-consent').checked"));
+  assert.ok(await E("$('studioPlan').innerText.includes('Quiet Secret') && $('studioPlan').querySelector('.notDone').textContent.includes('4/4')"));
   await E("$('studio-approve').click()");
-  await wait("p.bpm===128 && !$('studio-send').disabled");
+  await wait("p.bpm===128 && p.name==='Quiet Secret' && !$('studio-send').disabled");
+  assert.ok(await E("$('producerOutcome').innerText.includes('128 BPM') && $('producerOutcome').querySelector('.notDone').textContent.includes('4/4')"));
   assert.equal(await E("localDesk.profile().quota.remaining"),quota-1);
   await E("recall();localDesk.flush()");
   assert.equal(await E("JSON.stringify(p)"),before);

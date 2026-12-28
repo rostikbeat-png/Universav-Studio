@@ -6,11 +6,13 @@ import {randomUUID} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {studio} from '../server/main.ts';
 import {configuredProvider} from '../server/provider.ts';
+import {actionSchema} from '../server/action-protocol.ts';
 import {validateBlueprint,qwenModels} from '../src/mix-plan.mjs';
 import {fixture,model,owner,plan,blueprint} from './ai-fixture.mjs';
 import {project} from './project.mjs';
 
 const [small,large]=qwenModels;
+const actionPlan={actions:[{op:'section',action:'remove',section:2}],skipped:['lyrics']};
 let tags=0,chats=0,last,mode='',available=[small,large];
 const stub=createServer(async(req,res)=>{
   const chunks=[];
@@ -29,7 +31,7 @@ const stub=createServer(async(req,res)=>{
   last=JSON.parse(Buffer.concat(chunks));
   if (mode==='timeout') return;
   if (mode==='redirect') return res.writeHead(307,{Location:'/api/tags'}).end();
-  const result=last.format.properties.genre?blueprint:plan;
+  const result=last.format.properties.genre?blueprint:last.format.properties.actions?actionPlan:plan;
   const content=JSON.stringify(mode==='notes'?{...result,notes:[]}:result);
   res.end(JSON.stringify({model:mode==='wrong'?small:last.model,done:true,
     done_reason:mode==='length'?'length':'stop',pad:mode==='huge'?'x'.repeat(33000):'',
@@ -96,6 +98,9 @@ try {
   assert.equal((await call('me')).quota.remaining,6);
   assert.equal(tags,1);
   const chat=configuredProvider(env);
+  mode='';
+  assert.deepEqual(JSON.parse(await chat({...data(),actions:true,metadata:{}})),actionPlan);
+  assert.deepEqual(last.format,JSON.parse(JSON.stringify(actionSchema)));
   for (mode of ['wrong','huge','redirect','length','tools'])
     await assert.rejects(chat({...data(),signal:AbortSignal.timeout(1500)}));
   available=[small];

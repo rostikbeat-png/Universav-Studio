@@ -4,6 +4,8 @@ const coProducer = (() => {
   let model = "", promptText = "", pending = false, preview, feedback = "", original = true, created = "", createdId=null, isError=false, requestPhase="plan", restored=false;
   const constraints = {genre:"",tempo:"",key:"",bars:""};
   let studioMode=false, studioChoice="command", studioEngine="local", studioValues={}, studioPreview=null, studioReport=null, studioFeedback="";
+  // The report after an edit. It lives until the next request or the next change of the project.
+  let outcome=null;
   const t = (uk,en) => language==="en" ? en : uk;
   const mixer = () => studioMode || original || !!model;
   const studioRemote = () => studioMode && studioChoice==="command" && studioEngine!=="local";
@@ -357,7 +359,7 @@ const coProducer = (() => {
   function consentText(id,task) {
     const data=task==="blueprint"?tr("лише цей запит без даних проєкту."):task==="mix"?
       tr("запит, темп, кількість секцій та для кожної доступної доріжки номер, тип, рівень, панораму й кількість подій. Без аудіо та нот."):
-      t("текст завдання, номери й типи незаблокованих доріжок, кількість подій, секції, темп/тональність та налаштування. Без назв доріжок, нот, аудіо та файлів.","task text, unlocked track indices/types, event counts, section spans, tempo/key and settings. No track names, notes, audio or files.");
+      t("текст завдання, номери й типи незаблокованих доріжок, кількість подій, межі й типи секцій, темп/тональність та налаштування. Назва в лапках для перейменування лишається у браузері. Без назв доріжок, нот, аудіо та файлів.","task text, unlocked track indices/types, event counts, section spans and kinds, tempo/key and settings. A quoted name for renaming stays in the browser. No track names, notes, audio or files.");
     const m=freeDescriptor(id),name=providerName(id);
     const target=paid(id)?"OpenAI":name;
     const prefix=paid(id)?tr("Погоджуюся на платний запит до OpenAI API. Можливе списання навіть за помилки чи повернення кредиту студії. "):
@@ -375,6 +377,28 @@ const coProducer = (() => {
     }
     $("aside").innerHTML = head + '<studio-producer-plan style="display:contents"></studio-producer-plan></div>';
   }
+  function setOutcome(before,notDone=[]) {
+    outcome={done:before?producerActions.changesSince(before):[],notDone,project:documentStore.project,revision:documentStore.revision};
+  }
+  function outcomeView() {
+    if(outcome&&(outcome.project!==documentStore.project||outcome.revision!==documentStore.revision))outcome=null;
+    return outcome&&{done:outcome.done,notDone:outcome.notDone};
+  }
+  function skipText(reason) {
+    return {
+      new_notes:t("Писати нові ноти: для цього є «Створити оригінальну партію».","Writing new notes: use “Create an original part”."),
+      audio_edit:t("Обробка самого запису.","Processing the recording itself."),
+      sound_search:t("Пошук конкретного звуку чи семплу: відкрийте бібліотеку.","Finding a particular sound or sample: open the library."),
+      lyrics:t("Тексти пісень.","Lyrics."),
+      time_signature:t("Інший розмір такту: студія працює лише у 4/4.","Another time signature: the studio works in 4/4 only."),
+      locked:t("Зміни, для яких потрібна замкнена доріжка.","Changes that need a locked track."),
+      too_many:t("Решта змін: в одному плані до 12 дій.","The other changes: a plan has up to 12 actions."),
+      unclear:t("Частина завдання незрозуміла: сформулюйте точніше.","A part of the request is unclear: word it more exactly."),
+      unsupported:t("Частина завдання, якої студія не вміє.","A part of the request that the studio cannot do."),
+    }[reason];
+  }
+  const skipTexts=skipped=>[...new Set(skipped)].map(skipText).filter(Boolean);
+  const noEffect=titles=>titles.map(title=>title+" · "+t("уже так, нічого не змінилося","already so, nothing changed"));
   function planView() {
     const q = hosted && localDesk.profile().quota;
     const phase = {
@@ -386,6 +410,7 @@ const coProducer = (() => {
       original, pending, error:isError && !pending, status:pending ? phase[requestPhase] : feedback || created,
       created:!!created && !pending,
       quota:local() ? null : {remaining:q.remaining, daily:q.daily},
+      outcome:original ? null : outcomeView(),
       preview:!preview ? null : original ? describeOriginal(preview.plan) : {kind:"mix", edits:describeMix(preview.plan)},
     };
   }
@@ -414,7 +439,7 @@ const coProducer = (() => {
       feedback=tr("Введіть коротке завдання");isError=true;redraw();return;
     }
     const revision = rev, state = JSON.stringify(p);
-    preview = null;
+    preview = outcome = null;
     feedback = created = "";createdId=null;isError=false;requestPhase="plan";
     pending = true;
     redraw();
@@ -468,7 +493,10 @@ const coProducer = (() => {
         return;
       }
       validateMix(plan,p);
+      const before=JSON.parse(y.state),same=describeMix({edits:plan.edits.filter(({index,action,value})=>
+        action==="mute"?!!p.tracks[index-1].mute===value:p.tracks[index-1][action==="gain"?"vol":"pan"]===value/100)});
       commit("CoProducer · "+(local()?tr("локальний мікшер"):model),()=>applyMix(plan,p));
+      setOutcome(before,noEffect(same.map(e=>e.track+" · "+e.change)));
       feedback = tr("Застосовано · Ctrl+Z для скасування");
       promptText = "";
     } catch (e) { preview = null; feedback = tr(e.message);isError=true; }
@@ -485,7 +513,7 @@ const coProducer = (() => {
   }
   function clearStudio() {
     cancelStudioPreview();
-    studioReport=null; studioFeedback="";
+    studioReport=outcome=null; studioFeedback="";
   }
   function showStudio() {
     if(pending||studioMode)return;
@@ -612,10 +640,12 @@ const coProducer = (() => {
       [tr("Унікальні висоти / середня швидкість"),m.uniquePitches+" · "+percent(m.meanVelocity)]);
     return {name:report.name || report.scope, items, warnings:(report.warnings || []).map(tr)};
   }
+  // What the plan leaves out: commands without an effect and the parts that the model could not plan.
+  const notDone=y=>y.kind==="action"?[...noEffect(y.plan.unchanged),...skipTexts(y.remote?.plan.skipped||[])]:[];
   function toolPlan(y) {
     if (!y) return null;
     if (y.kind === "action" || y.kind === "part")
-      return { kind:"changes", changes:y.kind === "action" ? y.plan.summary : y.summary };
+      return { kind:"changes", changes:y.kind === "action" ? y.plan.summary : y.summary, notDone:notDone(y) };
     const plan = y.plan, warnings = (plan.warnings || []).map(tr);
     if (y.kind === "pitch") return {
       kind:"pitch", warnings,
@@ -646,7 +676,7 @@ const coProducer = (() => {
     return {
       choice:studioChoice, groups:studioGroups(), pending, label,
       status:pending ? tr("Працюю…") : studioFeedback,
-      plan:toolPlan(studioPreview), report:studioReport ? studioAnalysis(studioReport.result) : null,
+      plan:toolPlan(studioPreview), outcome:outcomeView(), report:studioReport ? studioAnalysis(studioReport.result) : null,
       fields:(spec.fields || []).map(f => ({...f, value:studioValues[f.id] ?? String(f.value ?? "")})),
       hint:spec.hint, disabled:pending || (remote && (!quota.remaining || !available)),
       remote:remote ? {remaining:quota.remaining, daily:quota.daily, consent:consentText(studioEngine,"actions")} : null,
@@ -748,6 +778,19 @@ const coProducer = (() => {
       case "record":record().catch(fail);return;
     }
   }
+  // The model gets the word "quoted" for a name in quotes, the browser puts the name back.
+  function withoutName(text) {
+    const names=/назв|перейменув?|renam|\bname\b|\bcall\b/iu.test(text)?[...text.matchAll(/["«“]([^"«»“”]+)["»”]/gu)]:[];
+    if(names.length>1)throw Error(t("В одному запиті може бути лише одна назва в лапках.","A request can have only one name in quotes."));
+    return names.length?{prompt:text.replace(names[0][0],'"quoted"'),name:names[0][1].trim()}:{prompt:text};
+  }
+  function modelActions(plan,name) {
+    return plan.actions.map(a=>{
+      if(a.op!=="rename"||a.name!=="quoted")return a;
+      if(!name)throw Error(t("Щоб перейменувати, напишіть нову назву в лапках.","To rename, write the new name in quotes."));
+      return {...a,name};
+    });
+  }
   async function studioRequest(data) {
     if(pending)return;
     const spec=studioSpecs();
@@ -775,10 +818,12 @@ const coProducer = (() => {
         if(!row)throw Error(tr("Спочатку збережіть проєкт"));
         const {id,version}=row;
         if(!modelAvailable(chosen,"actions"))throw Error(t("Рушій недоступний. Оберіть інший вручну.","Engine unavailable. Choose a different engine manually."));
-        const result=await localDesk.api("actions","POST",{id,version,prompt:v.command.trim().replace(/\s+/g," "),model:chosen,consent:consentFor(chosen,"actions"),request:crypto.randomUUID()});
+        const {prompt,name}=withoutName(v.command.trim().replace(/\s+/g," "));
+        const result=await localDesk.api("actions","POST",{id,version,prompt,model:chosen,consent:consentFor(chosen,"actions"),request:crypto.randomUUID()});
         if(!sameStamp(s)||localDesk.active()?.id!==id||localDesk.active()?.version!==version)throw Error(studioStale());
-        if(result.model!==chosen||!Array.isArray(result.plan?.actions)||typeof result.token!=="string")throw Error(t("Неприпустимий план моделі.","Invalid model plan."));
-        studioPreview={kind:"action",stamp:s,plan:producerActions.preview(result.plan.actions),remote:{id,version,model:chosen,token:result.token,plan:result.plan}};
+        if(result.model!==chosen||!Array.isArray(result.plan?.actions)||!Array.isArray(result.plan.skipped)||typeof result.token!=="string")throw Error(t("Неприпустимий план моделі.","Invalid model plan."));
+        if(!result.plan.actions.length){setOutcome(null,skipTexts(result.plan.skipped));return;}
+        studioPreview={kind:"action",stamp:s,plan:producerActions.preview(modelActions(result.plan,name)),remote:{id,version,model:chosen,token:result.token,plan:result.plan}};
       }else studioPreview={kind:"action",stamp:s,plan:producerActions.preview(actionFrom(v))};
     }catch(e){if(pendingAudio)audioTools.cancel(pendingAudio);studioFeedback=tr(e.message);}
     finally{
@@ -798,10 +843,12 @@ const coProducer = (() => {
         const result=await localDesk.api("actions/approve","POST",{id,version,token,plan});
         if(!validStudio(y)||JSON.stringify(result.plan)!==JSON.stringify(plan))throw Error(studioStale());
       }
+      const before=JSON.parse(y.stamp.state),left=notDone(y);
       studioPreview=null;
       if(y.kind==="action")producerActions.apply(y.plan);
       else if(y.kind==="pitch"||y.kind==="mid-side")await audioTools.apply(y.plan.id);
       else if(y.kind==="part")applyPart(y.plan);
+      setOutcome(before,left);
       studioFeedback=tr("Застосовано · Ctrl+Z для скасування");
     }catch(e){
       if(y.kind==="action")producerActions.cancel?.(y.plan);

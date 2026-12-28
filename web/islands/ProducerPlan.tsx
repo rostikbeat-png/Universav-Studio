@@ -3,6 +3,7 @@ import { bridge } from '../bridge';
 import type { ArrangementPlan, PlanView } from '../producer';
 import { IconButton } from '../StudioIcon';
 import { ProducerForm } from './ProducerForm';
+import { OutcomeReport } from './OutcomeReport';
 
 const { actions, tr } = bridge;
 
@@ -46,7 +47,7 @@ function Preview({ plan, pending }: { plan: NonNullable<PlanView['preview']>; pe
 }
 
 export function ProducerPlan() {
-  const { original, pending, error, status, quota, created, preview } = actions.planView();
+  const { original, pending, error, status, quota, created, preview, outcome } = actions.planView();
   return <section className={original ? 'mixDesk v creationDesk' : 'mixDesk v'}>
     {original && <div className="creationIntro">
       <small className="creationEyebrow">{tr("ВІД ІДЕЇ ДО АРАНЖУВАННЯ")}</small>
@@ -67,6 +68,7 @@ export function ProducerPlan() {
       <small>{tr("Додавання ліцензованих звуків — лише вручну. Нічого не завантажено автоматично.")}</small>
     </div>}
     {preview && <Preview plan={preview} pending={pending} />}
+    {outcome && <OutcomeReport outcome={outcome} />}
     <ProducerForm />
   </section>;
 }

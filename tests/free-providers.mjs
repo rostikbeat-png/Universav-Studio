@@ -14,7 +14,7 @@ import {project} from './project.mjs';
 
 const [qwenSmall,qwenLarge]=qwenModels, router='openrouter/free',
   groq20='groq/openai/gpt-oss-20b',groq120='groq/openai/gpt-oss-120b',gemini='gemini/gemini-3.5-flash-lite';
-const actionPlan={actions:[{op:'mix',track:1,field:'gain',value:65}]};
+const actionPlan={actions:[{op:'mix',track:1,field:'gain',value:65}],skipped:[]};
 const payloadResult=schema=>schema.properties.actions?actionPlan:schema.properties.genre?blueprint:plan;
 const base={STUDIO_AI_PROVIDER:'free',STUDIO_AI_OWNER_EMAIL:owner};
 assert.equal(freePolicy(base).mode,'owner');assert.equal(freePolicy(base).limit,100);

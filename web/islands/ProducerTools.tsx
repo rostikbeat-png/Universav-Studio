@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { bridge } from '../bridge';
 import type { ToolsView } from '../producer';
 import { IconButton } from '../StudioIcon';
+import { ChangeList, NotDone, OutcomeReport } from './OutcomeReport';
 import { CommandEngine, onSelection } from './ProducerSelector';
 
 const { actions, tr } = bridge;
@@ -11,10 +12,7 @@ function Metrics({ items }: { items: [string, string][] }) {
 }
 
 function ToolPreview({ plan }: { plan: NonNullable<ToolsView['plan']> }) {
-  if (plan.kind === 'changes') return <ol className="sectionPlan">{plan.changes.map((change, i) =>
-    <li key={i} style={{ gridTemplateColumns: '1fr' }}><div>
-      <b>{change.title}</b><small>{change.before} → {change.after}</small><small>{change.detail}</small>
-    </div></li>)}</ol>;
+  if (plan.kind === 'changes') return <><ChangeList changes={plan.changes} /><NotDone title={tr("Не буде зроблено")} items={plan.notDone} /></>;
   return <>
     <Metrics items={plan.items} />
     <small>{plan.kind === 'pitch' ? tr("Нова MIDI-доріжка; вихідний кліп залишиться без змін.") :
@@ -51,6 +49,9 @@ function ToolForm({ view }: { view: ToolsView }) {
     {view.choice === 'command' && !remote && <details>
       <summary>{tr("Точні команди (приклади)")}</summary>
       <pre>{"tempo 128\nkey D minor\nswing 15\nadd track synth Warm keys\nclip 3 copy 5 to 9\n3 quantize 1 bars 5-8\n3 transpose -12\n3 velocity 80\n3 variation humanize\n3 gain 75; 2 pan -20; master gain 85\n3 fx verb 30\n3 automation 5 85"}</pre>
+      <b>{tr("Секції, партії та звук")}</b>
+      <pre>{tr("секція 2 перенеси на 4\nсекція 2 копіюй на 5 гуманізація\nсекція 3 видали\nсекція 1 довжина 8\nсекція 2 тип приспів\nсекція 2 назва Перший приспів\nдодай секцію бридж 8 на 3\n1 вимкни такти 5-8\n1 поверни такти 5-8\n3 інструмент піаніно\n1 набір 2\n7 поява 1.5 такт 5\n7 згасання 2 такт 5\nназви проєкт Нічна дорога\n3 назва Теплі клавіші")}</pre>
+      <small>{tr("Типи секцій: вступ, куплет, приспів, дроп, бридж, фінал. Інструменти: синтезатор, fm, піаніно, орган, дзвони, арфа, флейта, труба, струнні, скрипка, віолончель, контрабас. Набори барабанів: 0–5.")}</small>
       <small>{tr("Номери доріжок і тактів починаються з 1. Команди розділяються ; або новим рядком.")}</small>
     </details>}
     {remote && <>
@@ -65,7 +66,7 @@ function ToolForm({ view }: { view: ToolsView }) {
 
 export function ProducerTools() {
   const view = actions.toolsView();
-  const { choice, pending, plan, report } = view;
+  const { choice, pending, plan, report, outcome } = view;
   return <section className="mixDesk v studioDesk">
     <div className="creationIntro">
       <small className="creationEyebrow">{tr("КЕРУВАННЯ СТУДІЄЮ")}</small>
@@ -87,6 +88,7 @@ export function ProducerTools() {
         onClick={actions.applyTool}>{tr("Застосувати · один крок Undo")}</button>
       <button type="button" id="studio-reject" disabled={pending} onClick={actions.rejectTool}>{tr("Відхилити")}</button>
     </div>}
+    {outcome && <OutcomeReport outcome={outcome} />}
     {report && <div className="bubble v" id="studioReport">
       <b>{tr("Результати аналізу")} · {report.name}</b>
       <Metrics items={report.items} />
