@@ -37,7 +37,11 @@ Rules for every step: a plan or options first, nothing changes before the owner 
 - [ ] **A.7 Sounds and audio.** Find sounds by description with cards to listen to; measure loudness, spectrum, tempo and key; stems, audio to MIDI and another instrument from the same panel.
 - [ ] **A.8 Report.** After every request: what was done and what was not, from the project itself and not from the words of the model.
 - [ ] **A.9 Conversation.** Several requests in a row with context, bars or a clip chosen as the target, the next step offered as a button.
-- [ ] **A.10 More models.** Gemini and OpenRouter need only keys. GPT is paid. Claude and others are new entries.
+- [ ] **A.10 More models.** Gemini and OpenRouter need only keys of the site. GPT is paid. Claude and others are new entries.
+- [ ] **A.11 Every user chooses the AI (owner, 28 December 2026).** The site holds the keys. A signed-in user never enters a key and only chooses a model from the list, as in Veena. All models are free for now; each has a level, `free` or `pro`, and the server checks it, not only the interface.
+  Check: a second account sees the same free models, has its own limit, and cannot call a model above its level.
+- [ ] **A.12 Open the site to users (ask).** AI is switched off on purpose when `STUDIO_HTTPS_ORIGIN` is set, until a hosting review. Needs: that review, one shared limit for all users, a check of the terms and limits of the free plans when one key serves many people, a privacy text.
+- [ ] **A.13 Subscription with stronger models (later, ask).** Payments, a level per account, a budget per user and for the whole site.
 
 ## Phase 0. Safety net
 
