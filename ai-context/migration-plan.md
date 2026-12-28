@@ -119,8 +119,10 @@ Order from the audit of 28 December 2026. 6.1 and 6.2 protect user work, so they
 
 - [x] **6.1 Safe saving**: two offline tabs cannot overwrite each other, a failed server save retries by itself, the offline page asks for persistent storage.
   Check: `npm run test:saving` covers two tabs, a lost connection and a version conflict.
-- [ ] **6.2 Recording and mix timing**: latency compensation for takes, delay compensation for the compressor, a real limiter.
-  Check: a recorded test pulse lands within 5 ms of the grid.
+- [x] **6.2 Recording and mix timing**: latency compensation for takes, delay compensation for the compressor, the ceiling of the limiter is tested.
+  Check: `tests/timing-browser.mjs` in `npm run test:audio`. A recorded test pulse lands within 5 ms of the grid. A real audio device is checked by hand, see "Real audio device" in `docs/HANDOFF.md`.
+- [ ] **6.2a Smooth limiter (owner decides)**: `limit` is a hard clip. A look-ahead limiter changes the sound, so it needs a separate effect or a flag for new projects.
+  Check: old projects render the same signal, a tone 12 dB over the ceiling has less distortion than with the clip.
 - [ ] **6.3 Speed**: targeted updates instead of `render()` (with 4.12), smaller undo and offline saves.
   Check: one edit takes under 50 ms with 24 tracks and 11,500 notes, measured in CI.
 - [ ] **6.4 Audio storage on the server** outside the project JSON.

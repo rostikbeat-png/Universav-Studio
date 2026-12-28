@@ -24,6 +24,7 @@ Vite bundles `web/main.tsx` and React into a second inline script. The offline b
 | `music.js` | Project model, composing rules, `$`, `esc`, `copy` |
 | `core/edit-history.ts` | Typed undo and redo stacks. Retains 18 edits in memory and exports the last 12 undo entries in the existing offline format. |
 | `core/document-store.ts` | Owns active document, revision and session status. Normal edits preserve document identity for playback. Opening, restoring and applying an approved replacement publish a new reference. The dashboard placeholder is inactive. |
+| `core/audio-timing.ts` | Delays of the mix in sample frames, removal of the delay from a render, and the position of the first beat inside a recorded file. |
 | `core/project-rows.ts` | Offline project rows in IndexedDB. Reads and writes a row in one transaction and refuses to overwrite a version that this tab did not open or write. |
 | `core/editor-selection.ts` | Track, clip, focused note and multi-selection. Selection stays out of project files and undo snapshots. Restore rechecks track and clip bounds. |
 | `core/editor-navigation.ts` | Typed owner for tab, pane, bar, scope and panel layout. Legacy scripts read and write compatibility globals while the store remains the source of truth. |
@@ -68,6 +69,14 @@ Saving never replaces work it has not seen:
 - **Server** saves send the `version` they are based on. After 409 `resolveConflict()` in `account.js` does the same with a new server project. If the server already holds what this tab sent earlier without getting an answer, it only takes over the version. A create request has a `key`, so a repeated one does not make a second project.
 - Lost connections, 408, 429 and 5xx are repeated after 2, 5, 15, 30 and then every 60 seconds, and at once when the browser is online again or the user returns to the tab. Other errors wait for the user.
 - `showSaveNotice()` tells the user where both versions are and stays until it is closed.
+
+## Audio timing
+
+- `DynamicsCompressorNode` delays its signal by 6 ms. `mixDelays()` counts the active compressors, `graph()` delays the other tracks to match, and `bounce()` cuts the common delay from the start. A project without a compressor gets no extra node. A new effect with its own delay must be added to `mixDelays()`.
+- Automation, ducking and the metronome are scheduled at `when + bus.aligned`, because they act after the compensation. Notes are scheduled at `when`.
+- A take stays on the bar line. Its `from` hides the part of the file before the moment when the performer heard the first beat: output delay (`getOutputTimestamp`), input delay (`getSettings().latency`), the delay of the mix and the 6.5 ms that Chrome's Opus encoder adds without declaring it.
+- The browser does not tell which 10 ms block starts a `MediaRecorder` file. Three short probe recorders start 2.5 ms apart before the take. A probe with the same first samples got the same block.
+- The offset is measured once, when playback starts. An edit during recording restarts playback, and the rest of that take is then late by the gap.
 
 ## Server facts that surprise people
 

@@ -43,4 +43,4 @@ These files only export functions for `tests/browser.mjs`. Running them directly
 
 ## Browser tests that verify does not run
 
-`tests/browser.mjs`, `tests/saving-browser.mjs`, `tests/audio-tools.mjs` and `tests/sound-browser.mjs` need Chrome and take longer. Run them with `npm run test:browser` and `npm run test:audio`. They find Chrome through `tests/chrome.mjs`. If they do not, set `CHROME_PATH`.
+`tests/browser.mjs`, `tests/saving-browser.mjs`, `tests/audio-tools.mjs`, `tests/sound-browser.mjs` and `tests/timing-browser.mjs` need Chrome and take longer. Run them with `npm run test:browser` and `npm run test:audio`. They find Chrome through `tests/chrome.mjs`. If they do not, set `CHROME_PATH`.

@@ -541,12 +541,55 @@ async function importFiles(input) {
   }
   if (count || skips) notify(tr("Додано ") + count + tr(" · пропущено ") + skips);
 }
-let rec, stream, latency, armedTrack;
+let rec, stream, latency, armedTrack, arming = false;
 async function record() {
   if (rec?.state === "recording") {
     rec.stop();
     return;
   }
+  if (arming) return;
+  arming = true;
+  try {
+    await startRecording();
+  } finally {
+    arming = false;
+  }
+}
+// When a moment of the audio clock leaves the speakers, in seconds of performance.now().
+function heardAt(c, time) {
+  const out = c.getOutputTimestamp?.();
+  if (out?.performanceTime > 0 && out.contextTime > 0) return out.performanceTime / 1000 + time - out.contextTime;
+  return performance.now() / 1000 + time - c.currentTime + (c.baseLatency || 0) / 2 + (c.outputLatency || 0);
+}
+// A short extra recording that only helps to find where the file of the take begins.
+function startProbe(source) {
+  let recorder, done;
+  const data = [];
+  try {
+    recorder = new MediaRecorder(source);
+    recorder.ondataavailable = (e) => data.push(e.data);
+    done = new Promise((ok) => (recorder.onstop = ok));
+  } catch {}
+  return {
+    start() {
+      try {
+        recorder.start();
+        setTimeout(() => recorder.state === "recording" && recorder.stop(), 700);
+      } catch { recorder = null; }
+    },
+    async sameAs(sound) {
+      if (!recorder) return false;
+      try {
+        if (recorder.state === "recording") recorder.stop();
+        // A probe that never answers must not hold back the take.
+        if (!await Promise.race([done, new Promise((ok) => setTimeout(ok, 2000, false))])) return false;
+        const probe = await context().decodeAudioData(await new Blob(data).arrayBuffer());
+        return sameStart(probe.getChannelData(0), sound.getChannelData(0));
+      } catch { return false; }
+    },
+  };
+}
+async function startRecording() {
   if (!navigator.mediaDevices?.getUserMedia)
     throw Error(tr("Для мікрофона відкрийте localhost або HTTPS"));
   const project=documentStore.project;
@@ -563,12 +606,11 @@ async function record() {
     },
   });
   try {
-    let c = context();
-    latency =
-      1000 *
-      ((stream.getAudioTracks()[0].getSettings().latency || 0) +
-        (c.baseLatency || 0) +
-        (c.outputLatency || 0));
+    let c = context(), beat = null;
+    const input = stream.getAudioTracks()[0].getSettings().latency || 0;
+    latency = 1000 * (input + (c.baseLatency || 0) + (c.outputLatency || 0));
+    // The clock and the first microphone blocks must be running before the file starts.
+    await new Promise((done) => setTimeout(done, 200));
     let data = [];
     rec = new MediaRecorder(stream);
     rec.ondataavailable = (e) => data.push(e.data);
@@ -577,19 +619,31 @@ async function record() {
       stop();
       render();
       try {
+        const file = new Uint8Array(await new Blob(data).arrayBuffer());
         let e = await addAsset(
           tr("Дубль ") + new Date().toLocaleTimeString(locale()),
-          new Uint8Array(await new Blob(data).arrayBuffer()),
+          file,
         );
+        // The file starts before the first beat. Hide that part, so the clip stays on the bar line.
+        const sound = await decode(e.id), length = sound.duration,
+          same = await Promise.all(probes.map((probe) => probe.sameAs(sound))),
+          lead = beat === null ? 0 : takeLead({ file: blockStart(starts, same), beat, input, codec: codecDelay(file, length) });
         // A save conflict during the take gives the same document a new id.
-        if (project === documentStore.project || id === documentStore.project.id) await place(e.id, at, true, {},target);
+        if (project === documentStore.project || id === documentStore.project.id) await place(e.id, at, true, lead > 0 && lead < length - .05 ? { from: lead } : {}, target);
       } catch (e) {
         fail(e);
       }
     };
-    rec.start();
+    const probes = [1, 2, 3].map(() => startProbe(stream)), starts = [];
+    for (const recorder of [...probes, rec]) {
+      while (starts.length && performance.now() / 1000 < starts.at(-1) + PROBE_STEP);
+      starts.push(performance.now() / 1000);
+      recorder.start();
+    }
     render();
-    play(p, at).catch(fail);
+    play(p, at).then(() => {
+      if (live?.x === project) beat = heardAt(c, live.when + live.bus.delay);
+    }).catch(fail);
   } catch (e) {
     stream.getTracks().forEach((t) => t.stop());
     throw e;
@@ -602,7 +656,7 @@ async function place(id, s = bar * 16, take = false, options = {}, target=curren
     n = {
       n: 60,
       s,
-      d: e.bpm ? 16 : b.duration / unit(project),
+      d: e.bpm ? 16 : (b.duration - (options.from || 0)) / unit(project),
       v: 0.94,
       src: id,
       sync: !!e.bpm,

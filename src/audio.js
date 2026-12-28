@@ -46,6 +46,13 @@ function stretch(buf, start, end, duration, semi, reverse) {
     len = Math.min(buf.length - from, Math.round((end - start) * sr)),
     L = Math.max(1, Math.round(duration * sr)),
     speed = 2 ** (semi / 12);
+  // A plain trim needs no grains: the result is the same samples, without the length limit.
+  if (len >= 2 && L === len && !semi && !reverse) {
+    const part = new AudioBuffer({ length: L, sampleRate: sr, numberOfChannels: buf.numberOfChannels });
+    for (let ch = 0; ch < part.numberOfChannels; ch++)
+      part.copyToChannel(buf.getChannelData(ch).subarray(from, from + L), ch);
+    return part;
+  }
   if (len < 2 || L > sr * 600) throw Error(tr("Некоректна тривалість кліпу"));
   let shifts = [];
   let out = new AudioBuffer({
@@ -185,7 +192,12 @@ function impulse(c) {
   }
   return b;
 }
+// The mastering stage works on the full mix only, never on a stem.
+const masteringOn = (x, stem) => stem === -1 && validMasterProcessing(x.master.processing) && x.master.processing.enabled;
+const delaysOf = (x, stem, rate) =>
+  mixDelays(x, stem, rate, masteringOn(x, stem) && x.master.processing.ratio > 1.01);
 function graph(c, x, dest, stem = -1, raw = false) {
+  const delays = delaysOf(x, stem, c.sampleRate);
   let nodes = [],
     ir,
     limiter = false,
@@ -296,7 +308,7 @@ function graph(c, x, dest, stem = -1, raw = false) {
       src.connect(n);
       return n;
     };
-  function strip(t, d) {
+  function strip(t, d, wait = 0) {
     let input = c.createGain(),
       auto = c.createGain(),
       duck = c.createGain(),
@@ -308,8 +320,14 @@ function graph(c, x, dest, stem = -1, raw = false) {
     vol.gain.value = t.vol;
     pan.pan.value = t.pan;
     input.connect(cut);
-    t.rack
-      .reduce(insert, cut)
+    let last = t.rack.reduce(insert, cut);
+    // Keep this track level with tracks that have a compressor. Automation and ducking come after it.
+    if (wait) {
+      const line = c.createDelay(1);
+      line.delayTime.value = wait / c.sampleRate;
+      last = last.connect(line);
+    }
+    last
       .connect(auto)
       .connect(duck)
       .connect(vol)
@@ -333,7 +351,7 @@ function graph(c, x, dest, stem = -1, raw = false) {
   output.connect(dest);
   // Dedicated mastering stage, post existing master rack/fader. Never stack.
   let target=raw?dest:output, proc=x.master.processing;
-  if(stem===-1 && validMasterProcessing(proc) && proc.enabled){
+  if(masteringOn(x,stem)){
     const chain=c.createGain();let last=chain;
     for(const [type,frequency,gain] of [["lowshelf",120,proc.low],["peaking",850,proc.mid],["highshelf",4500,proc.high]]){
       const eq=c.createBiquadFilter();eq.type=type;eq.frequency.value=frequency;eq.gain.value=gain;
@@ -349,7 +367,7 @@ function graph(c, x, dest, stem = -1, raw = false) {
   let master = strip(x.master, target),
     strips = x.tracks.map((t, i) => {
       if (stem >= 0 && i !== stem) return null;
-      let b = strip(t, master.input);
+      let b = strip(t, master.input, delays.tracks[i]);
       if (stem < 0 && !audible(x, t)) b.vol.gain.value = 0;
       return b;
     });
@@ -358,6 +376,9 @@ function graph(c, x, dest, stem = -1, raw = false) {
     strips,
     master,
     nodes,
+    // Seconds from the scheduled time to the track faders and to the output.
+    aligned: delays.aligned / c.sampleRate,
+    delay: delays.total / c.sampleRate,
     dispose() {
       nodes.forEach((n) => {
         try {
@@ -544,7 +565,7 @@ function schedule(
   click = false,
   boundary = Infinity,
 ) {
-  const u = unit(x);
+  const u = unit(x), late = when + b.aligned;
   x.tracks.forEach((t, i) => {
     let strip = b.strips[i];
     if (!strip) return;
@@ -553,13 +574,13 @@ function schedule(
       if ((s >= start && s < end) || (first && z === secAt(x, start / 16)))
         strip.auto.gain.setValueAtTime(
           t.auto[z.start] ?? 1,
-          when + Math.max(0, s - start) * u,
+          late + Math.max(0, s - start) * u,
         );
     }
     if (t.duck)
       for (let kick of x.tracks[0].notes)
         if (!kick.muted && kick.n === 36 && kick.s >= start && kick.s < end) {
-          let at = when + (kick.s - start) * u;
+          let at = late + (kick.s - start) * u;
           strip.duck.gain.setValueAtTime(1 - t.duck * 0.82, at);
           strip.duck.gain.setTargetAtTime(1, at + 0.018, 0.062);
         }
@@ -599,7 +620,7 @@ function schedule(
           map: {},
         },
         { n: s % 16 ? 86 : 93, v: 0.69, d: 0.33 },
-        when + (s - start) * u,
+        late + (s - start) * u,
         b.master.input,
         u,
         x,
@@ -644,7 +665,7 @@ async function play(x = p, from = cursor, to = bars(x) * 16, cycle = null, audit
     wrap = cycle !== null && loop,
     origin = from;
   playing = true;
-  live = { bus, meter, x, cycle };
+  live = { bus, meter, x, cycle, when };
   let lap = 0;
   function tick() {
     if (ticket !== token) return;
@@ -707,5 +728,7 @@ async function bounce(x, stem = -1, raw = false) {
     ),
     g = graph(c, x, c.destination, stem, raw);
   schedule(c, x, g, 0, bars(x) * 16, 0, true);
-  return await c.startRendering();
+  const buffer = await c.startRendering();
+  removeDelay(buffer, delaysOf(x, stem, c.sampleRate).total);
+  return buffer;
 }

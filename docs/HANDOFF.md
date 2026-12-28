@@ -22,7 +22,7 @@ What is left of the legacy architecture:
 - `render()` in `src/desktop.js` rebuilds the page through `innerHTML` after most edits.
 - `src/bridge.js` connects React with the global scope.
 - `p` and `rev` are read aliases for the document store. The audio engine compares documents by identity, so do not remove the aliases only for appearance.
-- about 8,400 lines in `src/*.js` share one scope. The plugin in `vite.offline.config.mjs` joins them as text and removes `export` with a regular expression. Vite itself bundles only HTML, CSS and React. The step depends on `stripTypeScriptTypes`, an experimental Node function.
+- about 8,500 lines in `src/*.js` share one scope. The plugin in `vite.offline.config.mjs` joins them as text and removes `export` with a regular expression. Vite itself bundles only HTML, CSS and React. The step depends on `stripTypeScriptTypes`, an experimental Node function.
 
 Apple sign-in was removed on purpose. Do not restore it without a request.
 
@@ -32,7 +32,7 @@ Apple sign-in was removed on purpose. Do not restore it without a request.
 | --- | --- |
 | `npm ci` and `npm run build` in a clean clone | Same bytes as the committed `dist/Studio.html`, with LF and with CRLF sources. Before this commit the result depended on the line endings of `offline/index.html`, so CI on Linux would have rejected `e807e29` |
 | `npm test` | `RESULT: all 32 checks green` |
-| `test:unit`, `test:server`, `test:audio` | 15/15, 13/13, 2/2 |
+| `test:unit`, `test:server`, `test:audio` | 24/24, 13/13, 3/3 |
 | `test:browser` | Every block prints PASS |
 | `npm audit` | 0 vulnerabilities |
 | GitHub Actions, including Docker | Green for `8ead23c`. Later commits were not pushed when this file was written |
@@ -49,8 +49,7 @@ P0: none found.
 
 ### P1, before a release
 
-1. **Recorded takes are shifted.** `record()` in `src/io.js` starts playback 12 to 31 ms after the recorder and places the take at the start of the bar. The device latency (20 to 60 ms by the browser estimate) is displayed but not used.
-2. **Edits are slow in large projects.**
+1. **Edits are slow in large projects.**
 
    | Project | One edit | JSON saved per edit |
    | --- | --- | --- |
@@ -58,30 +57,42 @@ P0: none found.
    | 24 tracks, 11,500 notes | 259 ms | 2.8 MB |
    | 60 tracks, 59,000 notes | 1,239 ms | 14.6 MB |
 
-3. **Server projects hold at most 32 MiB of base64 audio**, about 2 min 20 s of 16-bit 44.1 kHz stereo WAV in total.
-4. **Personal data in public Git history.** The current files are clean, the old commits are not. The owner decides about rewriting history.
+2. **Server projects hold at most 32 MiB of base64 audio**, about 2 min 20 s of 16-bit 44.1 kHz stereo WAV in total.
+3. **Personal data in public Git history.** The current files are clean, the old commits are not. The owner decides about rewriting history.
+
+Closed in step 6.2: takes 144 to 166 ms late, tracks and exports 6 ms late after each compressor, the metronome 6 ms ahead of a compressed track.
 
 Closed in step 6.1: overwriting between two tabs, server saves without a retry, missing request for persistent storage. See "Storage" in [architecture.md](../ai-context/architecture.md).
 
 ### P2
 
-- The compressor delays its track by 6 ms relative to the others.
-- The `limit` effect is a hard clip without oversampling. A 7 kHz tone gave an alias at 13 kHz, 22.6 dB below the tone.
+- The `limit` effect holds its ceiling and adds no delay, but it is a hard clip without oversampling (plan step 6.2a, owner decides). A 7 kHz tone gave an alias at 13 kHz, 22.6 dB below the tone.
 - A server project that was moved to the trash or is no longer shared cannot be saved from an open tab. The tab shows "Unsaved · export JSON" and keeps the change until it is closed.
 - The project worker gets a full copy of the project on every offline save and nobody reads the answer (plan step 0.6, owner decides).
 - `dist/Studio.html` is 8 MB in every commit that changes it (plan step 5.2, owner decides).
 
 ### P3
 
+- The saturation of the opt-in `trap-808` sound adds 2.7 ms to its notes (2x oversampling). It is not compensated.
+- An edit during recording restarts playback, so the rest of that take is late by the gap.
 - Unused `impulse`, `ir` and `limiter` in `src/audio.js`.
 - Old `tests/sound-chrome-*` folders can stay on disk after interrupted runs. Git ignores them.
 
+### Real audio device
+
+The tests use a simulated microphone that reports its true delay. Drivers often report a wrong one, and no test can see that. Before a release, check by hand on Windows with built-in sound, a USB interface and Bluetooth headphones:
+
+1. Put a click on every beat, hold the microphone at the speaker (or connect output to input with a cable) and record four bars.
+2. Render the take and compare the clicks with the grid. Repeat five times: the offset should be the same each time and within 5 ms.
+3. A constant offset means that the device reports a wrong delay. It then needs a calibration setting, which does not exist yet.
+4. Repeat with a compressor on a track, with a 44.1 kHz device, and in Firefox and Safari. Safari records AAC, and its encoder delay is not compensated.
+5. Listen to a loud mix with the limiter: the ceiling is correct, distortion must be judged by ear.
+
 ## 4. Next work
 
-1. Recording and mix timing, plan step 6.2.
-2. Speed together with step 4.12, then 6.4 and 6.5.
+1. Speed (6.3) together with step 4.12, then 6.4 and 6.5.
 
-Decisions for the owner: Git history (0.4), the project worker (0.6), database move and old scripts (1.3 to 1.5), distribution of `dist/Studio.html` (5.2).
+Decisions for the owner: Git history (0.4), the project worker (0.6), a smooth limiter (6.2a), database move and old scripts (1.3 to 1.5), distribution of `dist/Studio.html` (5.2).
 
 ## 5. Rules that are easy to break
 
@@ -102,7 +113,7 @@ npm run test:unit
 npm run test:server
 npm run test:browser     # needs Chrome, includes test:saving
 npm run test:saving      # two tabs, conflicts, lost connection
-npm run test:audio       # needs Chrome
+npm run test:audio       # needs Chrome, includes recording and mix timing
 npm start                # server on http://127.0.0.1:8767/
 ```
 

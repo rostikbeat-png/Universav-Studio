@@ -1,0 +1,68 @@
+import test, { after } from 'node:test';
+import assert from 'node:assert/strict';
+import { blockStart, codecDelay, compressorFrames, mixDelays, removeDelay, sameStart, takeLead } from '../src/core/audio-timing.ts';
+
+after(() => console.log('PASS mix delays, removal of the delay, Opus warm-up, first block and lead of a take'));
+
+const comp = (v = .5, on = true) => ({ id: 'comp', v, on });
+const song = (racks, master = []) => ({ tracks: racks.map(rack => ({ rack })), master: { rack: master } });
+
+test('compressor look-ahead in frames', () => {
+  assert.deepEqual([44100, 48000, 96000].map(compressorFrames), [264, 288, 576]);
+});
+
+test('tracks wait for the slowest one, the master adds its own delay', () => {
+  assert.deepEqual(mixDelays(song([[], [comp()], [comp(), comp()]]), -1, 48000, false), { tracks: [576, 288, 0], aligned: 576, total: 576 });
+  assert.deepEqual(mixDelays(song([[], []], [comp()]), -1, 48000, true), { tracks: [0, 0], aligned: 0, total: 576 });
+});
+
+test('no compressor, a disabled one or a zero one means no delay at all', () => {
+  const x = song([[comp(.5, false)], [comp(0)], [{ id: 'limit', v: .92, on: true }, { id: 'verb', v: .3, on: true }]]);
+  assert.deepEqual(mixDelays(x, -1, 48000, false), { tracks: [0, 0, 0], aligned: 0, total: 0 });
+});
+
+test('a stem ignores the tracks that are not rendered', () => {
+  const x = song([[], [comp()]]);
+  assert.equal(mixDelays(x, 0, 48000, false).total, 0);
+  assert.equal(mixDelays(x, 1, 48000, false).total, 288);
+});
+
+test('removing the delay keeps the length and silences the end', () => {
+  const a = Float32Array.from([0, 0, 1, 2, 3]), b = { numberOfChannels: 1, getChannelData: () => a };
+  removeDelay(b, 0); assert.deepEqual([...a], [0, 0, 1, 2, 3]);
+  removeDelay(b, 2); assert.deepEqual([...a], [1, 2, 3, 0, 0]);
+});
+
+test('Opus warm-up: hidden, declared, already removed, other formats', () => {
+  const head = skip => Uint8Array.from([26, 69, ...Buffer.from('OpusHead'), 1, 1, skip & 255, skip >> 8, 0, 0, 0, 0]);
+  assert.equal(codecDelay(head(0), .48), .0065);
+  assert.equal(codecDelay(head(3840), .48), .08);
+  assert.equal(codecDelay(head(312), .48 - .0065), 0);
+  // 44.1 kHz contexts round the length to a whole sample.
+  assert.equal(codecDelay(head(0), Math.round(.4825 * 44100) / 44100), .0065);
+  assert.equal(codecDelay(new Uint8Array(64), .48), 0);
+});
+
+test('probes narrow down the first block of the take', () => {
+  const starts = [10, 10.0025, 10.005, 10.0075], near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + ' ' + b);
+  near(blockStart(starts, [false, false, false]), 10.00625);
+  near(blockStart(starts, [false, false, true]), 10.00375);
+  near(blockStart(starts, [true, true, true]), 9.99875);
+  // An earlier match behind a mismatch cannot be right.
+  near(blockStart(starts, [true, false, false]), 10.00625);
+});
+
+test('recordings are compared from the first sample, without the cut end', () => {
+  const a = Float32Array.from({ length: 20000 }, (_, i) => Math.sin(i / 7)), cut = a.slice(0, 15000);
+  cut.fill(0, 12000);
+  assert.equal(sameStart(a, cut), true);
+  assert.equal(sameStart(a, a.slice(480)), false);
+  assert.equal(sameStart(a, a.slice(0, 7000)), false, 'too short to tell');
+});
+
+test('the lead of a take adds all delays and survives missing browser values', () => {
+  const t = { file: 10, beat: 10.15, input: .02, codec: .0065 };
+  assert.ok(Math.abs(takeLead(t) - .1765) < 1e-9);
+  assert.ok(Math.abs(takeLead({ ...t, input: undefined }) - .1565) < 1e-9);
+  assert.ok(takeLead({ ...t, input: 50 }) < 1.2, 'a nonsense device value is limited');
+});

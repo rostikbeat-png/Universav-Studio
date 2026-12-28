@@ -1,0 +1,78 @@
+type Effect = { id: string; v: number; on?: boolean };
+type MixTracks = { tracks: readonly { rack: readonly Effect[] }[]; master: { rack: readonly Effect[] } };
+
+// Browsers build DynamicsCompressorNode with a fixed 6 ms look-ahead and do not report it.
+// Measured in Chrome: 264 frames at 44.1 kHz, 288 at 48 kHz, 576 at 96 kHz.
+export const compressorFrames = (rate: number) => Math.floor(rate * .006);
+
+// An effect that is off or set to zero is not in the signal path at all.
+const compressors = (rack: readonly Effect[]) => rack.filter(f => f.id === 'comp' && f.on && f.v).length;
+
+// Delays in whole sample frames. `tracks[i]` is the extra delay of a track that brings it
+// level with the slowest one, `aligned` is where all tracks meet, `total` includes the master.
+// A stem is rendered alone, so it is compared only with itself.
+export function mixDelays(x: MixTracks, stem: number, rate: number, masteringCompressor: boolean) {
+  const frames = compressorFrames(rate);
+  const own = x.tracks.map((t, i) => stem < 0 || i === stem ? compressors(t.rack) * frames : 0);
+  const aligned = Math.max(0, ...own);
+  return {
+    tracks: own.map(n => aligned - n),
+    aligned,
+    total: aligned + (compressors(x.master.rack) + Number(masteringCompressor)) * frames,
+  };
+}
+
+// Moves a rendered buffer back by the delay of the mix. The end is filled with silence.
+export function removeDelay(buffer: Pick<AudioBuffer, 'numberOfChannels' | 'getChannelData'>, frames: number) {
+  if (!frames) return;
+  for (let c = 0; c < buffer.numberOfChannels; c++) {
+    const a = buffer.getChannelData(c);
+    a.copyWithin(0, frames);
+    a.fill(0, Math.max(0, a.length - frames));
+  }
+}
+
+// Opus files begin with a warm-up part. A decoder removes it when the header declares it.
+// Chrome writes 0 into the header, so the 312 samples (6.5 ms) of the encoder stay in the audio.
+// Opus blocks are multiples of 2.5 ms: a length that still fits them means nothing was removed.
+const OPUS_WARM_UP = 312;
+export function codecDelay(data: Uint8Array, seconds: number) {
+  const name = [...'OpusHead'].map(c => c.charCodeAt(0));
+  for (let i = 0; i < Math.min(data.length - 12, 4096); i++) {
+    if (!name.every((c, k) => data[i + k] === c)) continue;
+    const blocks = seconds * 400, declared = data[i + 10] | data[i + 11] << 8;
+    return Math.abs(blocks - Math.round(blocks)) < .02 ? (declared || OPUS_WARM_UP) / 48000 : 0;
+  }
+  return 0;
+}
+
+// A recorder gets the microphone in blocks (usually 10 ms), so its file begins with the block that
+// was being filled when start() was called, and the browser does not tell when that block began.
+// Probe recorders started a little earlier answer it: a probe with the same sound from its first
+// sample got the same first block, so no block arrived between the two calls.
+export const PROBE_STEP = .0025;
+
+// `starts` holds the start times of the probes and, last, of the take itself.
+// Returns the most likely start of the first block, at most half a step away from the true one.
+export function blockStart(starts: readonly number[], same: readonly boolean[]) {
+  const last = starts.length - 1;
+  let first = last;
+  while (first > 0 && same[first - 1]) first--;
+  return first ? (starts[first - 1] + starts[first]) / 2 : starts[0] - PROBE_STEP / 2;
+}
+
+// Compares two decoded recordings from their first sample. The end of the shorter one is left out:
+// its last packet is cut at another moment.
+export function sameStart(a: Float32Array, b: Float32Array) {
+  const n = Math.min(a.length, b.length) - 6000;
+  if (n < 2400) return false;
+  for (let i = 0; i < n; i++) if (Math.abs(a[i] - b[i]) > 1e-6) return false;
+  return true;
+}
+
+// Position inside the recorded file, in seconds, of the moment when the performer heard the first
+// beat. `file` and `beat` are on the same clock; `input` is the delay that the device reports.
+export function takeLead(t: { file: number; beat: number; input: number; codec: number }) {
+  const input = Number.isFinite(t.input) ? Math.min(1, Math.max(0, t.input)) : 0;
+  return Math.max(0, t.beat - t.file + input + t.codec);
+}

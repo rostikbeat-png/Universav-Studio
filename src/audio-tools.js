@@ -128,14 +128,15 @@ const audioTools = (() => {
     require(events<=12000,'This selection is too dense for a local render. Analyze a smaller section.');
     await warm(x);still(s,false);
     const rate=48000,length=Math.max(1,Math.ceil((end-start)*unit(x)*rate));
-    const c=new OfflineAudioContext(2,length,rate),g=graph(c,x,c.destination,stem);
+    const delay=delaysOf(x,stem,rate).total,c=new OfflineAudioContext(2,length+delay,rate),g=graph(c,x,c.destination,stem);
     schedule(c,x,g,start,end,0,true,false,end);
     const buffer=await c.startRendering();
+    removeDelay(buffer,delay);
     still(s,false);
     if(start>0)warnings.push('The section render starts at its boundary; effects tails from earlier bars are not included.');
     if(stem>=0)warnings.push('Selected track rendered in isolation with its effects and master processing; other tracks are not included.');
     warnings.push('Rendered output sample peak only; the engine output waveshaper may hide upstream overload. This is not true peak or LUFS.');
-    return {buffer,length:buffer.length,warnings};
+    return {buffer,length,warnings};
   }
   function midiStats(x,start,end,stem=-1) {
     const notes=[], pitches=new Set(), pitched=new Set();
