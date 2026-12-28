@@ -52,6 +52,8 @@ export interface Track {
   sample?: string | null;
   soundProfile?: 'trap-drums' | 'trap-808' | 'upright-multisample' | 'trap-pluck' | 'trap-pad' | 'trap-percussion';
   map: Record<string, string>;
+  // Saved MIDI clips in bars. Files made before clips existed have none, see trackRegions().
+  regions?: { start: number; bars: number }[];
   auto: Record<string, number>;
   // `smooth` selects the look-ahead limiter. A `limit` without it is the hard clip of older projects.
   rack: { id: string; v: number; on: boolean; gains?: number[]; smooth?: boolean }[];

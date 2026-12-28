@@ -93,6 +93,7 @@ Closed in step 6.1: overwriting between two tabs, server saves without a retry, 
 - A project saved by this version and opened in an older copy of `Studio.html` in the same browser is correct, but undo there can show a wrong step.
 - A limiter or compressor on a track that mixes mono and stereo files plays the mono parts up to 3 dB louder, because the panner of the browser treats mono and stereo differently.
 - **Import without `rack`.** A version 2 JSON file that has `master` without `master.rack` (or with `null`), or a track without `rack`, is not imported. The user sees `Cannot read properties of undefined (reading 'filter')`. The open project is not touched. A file without the whole `master` opens. The cause is `rack()` in `src/core/project-json.ts`, which was already there before step 6.2a. The studio always writes `rack`, so only files made by hand or by other programs are affected. Not fixed, plan step 6.3a.
+- Voice tuning ("Корекція") starts the phase again every 40 ms. The pitch inside each part is right, but a held note gets a slight roughness. Found while the code moved to `src/core/vocal-pitch.ts`, not changed there.
 - The saturation of the opt-in `trap-808` sound adds 2.7 ms to its notes (2x oversampling). It is not compensated.
 - An edit during recording restarts playback, so the rest of that take is late by the gap.
 - Unused `impulse`, `ir` and `limiter` in `src/audio.js`.

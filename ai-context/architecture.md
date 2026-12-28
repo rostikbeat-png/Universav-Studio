@@ -20,6 +20,9 @@ Vite bundles `web/main.tsx` and React into a second inline script. The offline b
 | Files | Job |
 | --- | --- |
 | `core/project-time.ts` | Section lookup, duration and loop bounds. The legacy `cycleRange()` in desktop.js supplies the current editor state. |
+| `core/clip-regions.ts` | MIDI clips of a track, cutting an audio clip, moving and repeating sections. |
+| `core/reference-analysis.ts` | Tempo, key, chords and loudness steps of a reference track. The page and the file input remain in analysis.js. |
+| `core/vocal-pitch.ts` | Pitch of a sung clip and tuning to the key. The new tracks are made in analysis.js. |
 | `separate-signal.ts` | Four-layer stereo separation on PCM arrays. The dialog, cancellation and WAV export remain in separate.js. |
 | `music.js` | Project model, composing rules, `$`, `esc`, `copy` |
 | `core/edit-history.ts` | Typed undo and redo stacks. Retains 18 edits in memory and exports the last 12 undo entries in the existing offline format. Snapshots share the tracks that did not change, so they are read-only: clone before editing. |

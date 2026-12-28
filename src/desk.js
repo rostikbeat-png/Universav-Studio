@@ -80,26 +80,7 @@ function insertSound(id, keys) {
 
 // Explicit MIDI boundaries live beside the v2 notes. Unmarked material,
 // including legacy projects, groups adjacent occupied bars per section.
-function midiRegions(t) {
-  const list = [], occupied = new Set(t.notes.map(n=>Math.floor(n.s/16)));
-  const saved = new Map((Array.isArray(t.regions)?t.regions:[])
-    .filter(r=>Number.isInteger(r?.start)&&Number.isInteger(r.bars)&&r.bars>0)
-    .map(r=>[r.start,r.bars]));
-  for (const z of p.sections) {
-    const end = z.start+z.bars;
-    for (let start=z.start;start<end;) {
-      let next=start+1;
-      if (saved.has(start)) next=Math.min(end,start+saved.get(start));
-      else if (occupied.has(start)) {
-        while(next<end && occupied.has(next) && !saved.has(next)) next++;
-      } else {start++;continue;}
-      list.push({start,bars:next-start});
-      start=next;
-    }
-  }
-  return list;
-}
-const containsBar = (r,b)=>b>=r.start && b<r.start+r.bars;
+const midiRegions = t => trackRegions(t, p.sections);
 function emptyRegion() {
   if (!guard()) return;
   const t=current(), list=midiRegions(t), z=secAt(p,bar);
@@ -147,13 +128,7 @@ function editRegion(action) {
       cursor=b;
       scrollToBar=true;
     } else if(audio) {
-      const from=r.from||0, to=r.to??(from+r.d*unit(p));
-      const point=from+(to-from)*(r.rev?b-cut:cut-a)/(b-a);
-      const right={...r,s:cut,d:b-cut,fadeIn:.003};r.fadeOut=.006;
-      r.d=cut-a;
-      if(r.rev) {r.from=point;right.to=point;}
-      else {r.to=point;right.from=point;}
-      editorSelection.clip=t.notes.push(right)-1;
+      editorSelection.clip=t.notes.push(splitAudioClip(r,cut,unit(p)))-1;
     } else {
       t.regions=[...other,{start:r.start,bars:bar-r.start},{start:bar,bars:b/16-bar}];
     }

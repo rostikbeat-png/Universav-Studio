@@ -86,49 +86,12 @@ function structureOk() {
 }
 function moveSection(i) {
   if (!structureOk()) return;
-  commit(tr("Переміщення секції"), () => {
-    let a = p.sections[i - 1],
-      b = p.sections[i],
-      move = (s) =>
-        s < a.start || s >= b.start + b.bars
-          ? s
-          : s < b.start
-            ? s + b.bars
-            : s - a.bars;
-    p.tracks.forEach((t) => {
-      if (t.regions) t.regions = t.regions.map(r=>({...r,start:move(r.start)}));
-      for (let n of new Set([...t.notes, ...t.takes]))
-        n.s = move(n.s / 16) * 16;
-      t.auto = Object.fromEntries(
-        Object.entries(t.auto).map(([k, v]) => [move(+k), v]),
-      );
-    });
-    p.lyrics = Object.fromEntries(
-      Object.entries(p.lyrics).map(([k, v]) => [move(+k), v]),
-    );
-    b.start = a.start;
-    a.start += b.bars;
-    p.sections.splice(i - 1, 2, b, a);
-  });
+  commit(tr("Переміщення секції"), () => moveSectionBack(p, i));
   editSections();
 }
 function repeatSection(i) {
-  let z = p.sections[i],
-    len = bars(p);
-  if (!structureOk() || len + z.bars > 512) return;
-  commit(tr("Копія секції в кінці"), () => {
-    for (let t of p.tracks) {
-      if (t.regions) t.regions.push(...t.regions.filter(r=>r.start>=z.start && r.start<z.start+z.bars)
-        .map(r=>({...r,start:r.start+len-z.start})));
-      t.notes.push(
-        ...t.notes
-          .filter((n) => n.s >= z.start * 16 && n.s < (z.start + z.bars) * 16)
-          .map((n) => ({ ...n, s: n.s + (len - z.start) * 16 })),
-      );
-    }
-    p.sections.push({ ...z, start: len });
-    p.lyrics[len] = p.lyrics[z.start] || "";
-  });
+  if (!structureOk() || bars(p) + p.sections[i].bars > 512) return;
+  commit(tr("Копія секції в кінці"), () => copySectionToEnd(p, i));
   editSections();
 }
 async function audition(n) {
