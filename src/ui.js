@@ -133,7 +133,7 @@ let side = pref("producerVisible", true),
   scrollToBar = false;
 function navTo(k) {
   if(k==="projects"&&rec?.state==="recording")return notify(tr("Завершіть запис"));
-  if(!editorSession && k!=="projects")return;
+  if(!documentStore.active && k!=="projects")return;
   stopSound();
   if(k==="projects"){stop();if(hosted)localDesk.flush().catch(fail);}
   tab = ["studio","library","reference","projects"].includes(k) ? k : "studio";
@@ -177,7 +177,7 @@ function goBar(b) {
   stop(false);
   bar = clamp(b, 0, bars(p) - 1);
   cursor = bar * 16;
-  focused = null;
+  editorSelection.note = null;
   scrollToBar = true;
   render();
   if ($("roll")) {
@@ -239,11 +239,8 @@ function refreshGain() {
     });
 }
 function focusTrack(i, b = bar, clip = 0) {
-  resetPick();
   masterEdit = false;
-  sel = i;
-  focused = null;
-  clipIndex = clip;
+  editorSelection.reset(i, clip);
   let t = p.tracks[i];
   if (t.inst === "audio") pane = "audio";
   else if (pane === "audio") pane = "notes";
@@ -273,7 +270,7 @@ async function copyPrompt() {
 }
 document.addEventListener("keydown", (e) => {
   if (
-    !p || !editorSession || tab === "projects" ||
+    !p || !documentStore.active || tab === "projects" ||
     $("modal").open ||
     e.repeat ||
     /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)

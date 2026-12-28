@@ -11,7 +11,7 @@ const ctx=createContext({console,crypto:webcrypto,structuredClone,TextEncoder,Te
  localStorage:{getItem:()=>null},window:{addEventListener(){}},location:{protocol:'file:'},innerWidth:1366,innerHeight:768,clearInterval,setTimeout,clearTimeout,URL,Blob});
 const run=src=>runInContext(src,ctx);
 run(code.split('(hosted ? localDesk.start() : init()).catch(fail);')[0]);
-run(`p=blankProject(16);sel=3;editorSession=true;tab="studio";save=()=>{};render=()=>{};stop=()=>{};fail=e=>{throw e};
+run(`documentStore.open(blankProject(16));editorSelection.track=3;tab="studio";save=()=>{};render=()=>{};stop=()=>{};fail=e=>{throw e};
 p.tracks[3].notes=[{n:70,s:0,d:6,v:.7},{n:72,s:16,d:4,v:.62}];
 p.tracks[3].rack=[{id:'eq8',v:1,on:true,gains:[1,0,3,-2,0,2,1,-1]}];p.memo='моя нотатка';p.name='<test>';p.sections[0].title='Verse';
 projects=[{x:p,id:p.id,updated:Date.now()}];`);
@@ -33,7 +33,7 @@ run("customCycle=[3,6];loop=true;loopMode='range'");
 assert.equal(run("cycleRange().join()"),'32,96');
 run("clipMode='mute';clipAction(3,0,0)");
 assert.ok(run("current().notes.every(n=>n.muted)"));
-assert.ok(run("midi(p).length<midi({...p,tracks:history[0].x.tracks}).length"));
+assert.ok(run("midi(p).length<midi({...p,tracks:editHistory.past[0].x.tracks}).length"));
 run("recall()");
 assert.ok(run("current().notes.every(n=>!n.muted)"));
 run("clipMode='cut';clipAction(3,0,1)");
@@ -118,9 +118,9 @@ if(process.argv[2]){
 }
 // A short MIDI import has six bars. The second scheme change requests seven parts.
 run(`drawProducer=()=>{};
-  p=blankProject();
+  documentStore.open(blankProject());
   p.tracks[3].notes=[{n:60,s:0,d:1,v:.5}];
-  p=midiProject(midi(p),'Short MIDI');`);
+  documentStore.open(midiProject(midi(p),'Short MIDI'));`);
 assert.equal(run('bars(p)'),6);
 for (const scheme of [2,3]) {
   await run("dimension('scheme');approve()");

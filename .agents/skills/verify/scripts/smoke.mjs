@@ -100,9 +100,9 @@ try {
   if (url) await check('login page', '', `document.readyState==='complete' && $('access') && $('language')`);
   else {
     await check('home', '', `document.readyState==='complete' && tab==='projects' && $('main')`);
-    await check('open editor', `switchTo(blankProject(16))`, `editorSession && $('arr') && $('editor') && $('aside')`);
-    await check('commit', `commit('smoke',()=>{p.bpm=117})`, `p.bpm===117 && history.length===1`);
-    await check('undo', `recall()`, `p.bpm!==117 && future.length===1`);
+    await check('open editor', `switchTo(blankProject(16))`, `documentStore.active && $('arr') && $('editor') && $('aside')`);
+    await check('commit', `commit('smoke',()=>{p.bpm=117})`, `p.bpm===117 && editHistory.past.length===1`);
+    await check('undo', `recall()`, `p.bpm!==117 && editHistory.future.length===1`);
     for (const pane of ['notes', 'fx', 'mix'])
       await check('pane ' + pane, `pane='${pane}';render()`, `$('body') && $('body').innerHTML.length>100`);
     for (const page of ['library', 'reference', 'projects', 'studio'])

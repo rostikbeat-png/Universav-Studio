@@ -27,26 +27,27 @@ function readMidi(bytes) {
   return parseMidi(bytes, tr);
 }
 const hosted = document.documentElement.hasAttribute("data-local");
+const editorSelection = createEditorSelection();
+const editHistory = createEditHistory();
+// Temporary read aliases for legacy scripts. Only the store publishes them.
+const documentStore = createDocumentStore(editHistory, (project, revision) => {
+  p = project;
+  rev = revision;
+});
 let db,
   projects = [],
   p,
-  editorSession = false,
   offlineWrites = new Set(),
   offlineFailures = new Set(),
-  history = [],
-  future = [],
   bar = 0,
-  sel = 0,
   tab = "studio",
   pane = "notes",
   draft = "",
   proposal = null,
   rev = 0,
-  focused = null,
   saveState = "Збереження…",
   scope = "all",
-  message = "",
-  clipIndex = 0;
+  message = "";
 const pref = (k, d) => {
     if (hosted || k === "config") return d;
     try {
@@ -95,12 +96,10 @@ async function init() {
     saveState = "Тільки в пам’яті";
   }
   projects.sort((a,b)=>(b.updated||0)-(a.updated||0));
-  p = blankProject();
-  history = [];
-  editorSession = false;
+  documentStore.close(blankProject());
   tab = "projects";
   saveState = "Чернетка · до першої зміни";
-  sel = 3;
+  editorSelection.track = 3;
   render();
 }
 if (typeof window!=="undefined") window.addEventListener("beforeunload", e=>{
@@ -109,12 +108,12 @@ if (typeof window!=="undefined") window.addEventListener("beforeunload", e=>{
   }
 });
 function save() {
-  if (!editorSession) return;
+  if (!documentStore.active) return;
   if (hosted) return localDesk.schedule();
   let item = {
     id: p.id,
     x: copy(p),
-    history: copy(history.slice(-12)),
+    history: editHistory.forSave(),
     updated: Date.now(),
   };
   projects = [item, ...projects.filter((o) => o.id !== p.id)];
@@ -132,7 +131,7 @@ function status(s) {
   if ($("save")) $("save").textContent = tr(s);
 }
 function creationStamp(){return {id:p.id,rev,state:JSON.stringify(p),user:hosted?localDesk.profile()?.id:null};}
-function creationCurrent(s){return !!s&&editorSession&&tab==="studio"&&rec?.state!=="recording"&&s.id===p.id&&s.rev===rev&&s.state===JSON.stringify(p)&&s.user===(hosted?localDesk.profile()?.id:null);}
+function creationCurrent(s){return !!s&&documentStore.active&&tab==="studio"&&rec?.state!=="recording"&&s.id===p.id&&s.rev===rev&&s.state===JSON.stringify(p)&&s.user===(hosted?localDesk.profile()?.id:null);}
 function requireCreationSource(s){
   if(!creationCurrent(s))throw Error(tr("Проєкт змінився. Підготуйте новий план."));
 }
@@ -152,7 +151,7 @@ async function saveGeneratedProject(x,source){
   }else if(tab==="projects")render();
   return result;
 }
-function switchTo(x, h = [], persist = true) {
+function resetEditorView() {
   drawer = mobileOpen = false;
   stopSound();
   armedTrack=null;
@@ -164,37 +163,48 @@ function switchTo(x, h = [], persist = true) {
   stop();
   masterEdit = false;
   bar = cursor = 0;
-  p = x;
-  editorSession = true;
-  history = h;
-  future = [];
   proposal = null;
-  focused = null;
-  sel = 3;
-  clipIndex = 0;
+  editorSelection.reset(3);
   tab = "studio";
   pane = "notes";
   scope = "all";
-  rev++;
+}
+function closeProject() {
+  resetEditorView();
+  documentStore.close(blankProject());
+  navTo("projects");
+}
+function switchTo(x, h = [], persist = true) {
+  resetEditorView();
+  documentStore.open(x, h);
   if (persist) save();
   render();
 }
-function commit(label, fn, keep = false) {
-  let before = copy(p);
+function commit(label, fn, keep = false, replacement) {
   if (!keep) stop(false);
   try {
-    fn();
-    p.log = [
-      ...p.log.slice(-99),
-      new Date().toLocaleTimeString(locale()) + " · " + label,
-    ];
-    history.push({ label, x: before });
-    if (history.length > 18) history.shift();
-    future = [];
-    rev++;
-    proposal = null;
-    if (focused === null) resetPick();
+    const line = new Date().toLocaleTimeString(locale()) + " · " + label;
+    documentStore.edit(label, fn, line, replacement);
+  } catch (e) {
+    fail(e);
+    return;
+  }
+  publishEdit(keep);
+}
+
+// Once a revision has been published, neither persistence nor rendering can
+// roll back just the document and leave history pointing at another version.
+function publishEdit(keep) {
+  proposal = null;
+  if (editorSelection.note === null) resetPick();
+  try {
     save();
+  } catch (e) {
+    if (!hosted) offlineFailures.add(p.id);
+    status("Не збережено · експортуйте JSON");
+    fail(e);
+  }
+  try {
     if (!keep) render();
     else {
       updateUndo();
@@ -202,28 +212,16 @@ function commit(label, fn, keep = false) {
       if (document.querySelector("#talk .bubble") && !message) drawProducer();
     }
   } catch (e) {
-    p = before;
     fail(e);
   }
 }
-function recall(i = history.length - 1, redo = false) {
-  resetPick();
-  focused = null;
-  let a = redo ? future : history,
-    b = redo ? history : future;
-  if (!a.length) return;
+function recall(i, redo = false) {
+  if (!documentStore.restore(i, redo)) return;
   stop(false);
-  let h = redo ? a.pop() : a.splice(i)[0];
-  b.push({ label: h.label, x: copy(p) });
-  p = h.x;
   bar = Math.min(bar, bars(p) - 1);
   cursor = bar * 16;
-  sel = Math.min(sel, p.tracks.length - 1);
-  rev++;
-  proposal = null;
-  focused = null;
-  save();
-  render();
+  editorSelection.afterRestore(p.tracks);
+  publishEdit(false);
 }
 function projectData(x) {
   return projectWithAssets(x, bank, idsOf);
@@ -437,13 +435,13 @@ async function place(id, s = bar * 16, take = false, options = {}, target=curren
   if (project!==p||!valid()) return;
   if (target?.lock) return notify(tr("Доріжку заблоковано"));
   commit(tr("Аудіо · ") + e.name, () => {
-    sel = p.tracks.indexOf(target);
-    if (sel < 0 || p.tracks[sel].inst !== "audio" || p.tracks[sel].lock) {
+    editorSelection.track = p.tracks.indexOf(target);
+    if (editorSelection.track < 0 || p.tracks[editorSelection.track].inst !== "audio" || p.tracks[editorSelection.track].lock) {
       if (p.tracks.length>=80) throw Error(tr("Досягнуто 80 доріжок"));
-      sel = p.tracks.length;
+      editorSelection.track = p.tracks.length;
       p.tracks.push(track(take ? 6 : 7, take ? tr("Вокал") : tr(e.cat || "Аудіо"), "audio"));
     }
-    let t = p.tracks[sel];
+    let t = p.tracks[editorSelection.track];
     if (take) {
       for (const old of t.notes.filter(a=>a.s===s))
         if (!t.takes.some(a=>a.src===old.src)) t.takes.push(copy(old));
@@ -455,10 +453,10 @@ async function place(id, s = bar * 16, take = false, options = {}, target=curren
       if (len > 512) throw Error(tr("Довше ніж 512 тактів"));
       p.sections.at(-1).bars += len - bars(p);
     }
-    clipIndex = t.notes.push(n) - 1;
+    editorSelection.clip = t.notes.push(n) - 1;
     tab = "studio";
     pane = "audio";
-    focused = null;
+    editorSelection.note = null;
   });
-  if ($("arr")) document.querySelectorAll(".trackPick")[sel]?.scrollIntoView({block:"nearest"});
+  if ($("arr")) document.querySelectorAll(".trackPick")[editorSelection.track]?.scrollIntoView({block:"nearest"});
 }

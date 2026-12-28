@@ -339,8 +339,8 @@ async function approve() {
       else notify(language==="en"?"New track saved in Projects.":"Новий трек збережено у проєктах.");
     }catch(e){message=e.message;drawProducer();fail(e);}
   } else {
-    focused = null;
-    commit(report, () => (p = y.x));
+    editorSelection.note = null;
+    commit(report, () => {}, false, y.x);
   }
 }
 function dimension(k) {

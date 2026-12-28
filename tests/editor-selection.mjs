@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import { createEditorSelection } from '../src/core/editor-selection.ts';
+
+const selection = createEditorSelection();
+const track = { inst:'synth', notes:[{}, {}, {}] };
+selection.select(track, 2);
+selection.select(track, 0, true);
+assert.deepEqual(selection.indices(track), [2,0]);
+selection.deselect(0);
+assert.equal(selection.note, 2);
+selection.select(track, 1);
+assert.deepEqual(selection.indices(track), [1]);
+assert.deepEqual(selection.indices(structuredClone(track)), []);
+assert.equal(selection.note, null);
+selection.reset(3, 2);
+selection.afterRestore([track, {inst:'audio',notes:[{}]}]);
+assert.deepEqual([selection.track, selection.clip], [1,0]);
+selection.reset(1,1);
+selection.afterRestore([track, {inst:'audio',notes:[{},{}]}]);
+assert.equal(selection.clip, 1);
+selection.select(track, 0);
+selection.reset(3);
+assert.equal(selection.picked.size, 0);
+assert.equal(selection.note, null);
+console.log('PASS editor selection, multi-select, replacement tracks, clip bounds and session reset');

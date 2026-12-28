@@ -58,14 +58,14 @@ const audioTools = (() => {
   let running=false,pending=null;
   function snapshot(scope) {
     require(p && Array.isArray(p.tracks),'Open a project first.');
-    const t=p.tracks[sel],n=t?.notes[clipIndex],asset=n?.src?bank[n.src]:null;
-    const id=p.id,revision=rev,ref=p,trackIndex=sel,clip=clipIndex,sectionBar=bar,
+    const t=p.tracks[editorSelection.track],n=t?.notes[editorSelection.clip],asset=n?.src?bank[n.src]:null;
+    const id=p.id,revision=rev,ref=p,trackIndex=editorSelection.track,clip=editorSelection.clip,sectionBar=bar,
       fingerprint=JSON.stringify(p),who=hosted?localDesk.profile()?.id:null;
     const valid=(selected=false)=>p===ref&&p.id===id&&rev===revision&&
       fingerprint===JSON.stringify(p)&&(!hosted||who===localDesk.profile()?.id)&&
       (scope!=='section'||sectionBar===bar)&&
-      (scope!=='track'||sel===trackIndex)&&
-      (!selected||(sel===trackIndex&&clipIndex===clip&&p.tracks[trackIndex]===t&&t.notes[clip]===n&&bank[n?.src]===asset));
+      (scope!=='track'||editorSelection.track===trackIndex)&&
+      (!selected||(editorSelection.track===trackIndex&&editorSelection.clip===clip&&p.tracks[trackIndex]===t&&t.notes[clip]===n&&bank[n?.src]===asset));
     return {scope,x:copy(p),trackIndex,clip,t,n,asset,valid,sourceAudio:asset?.audio,
       clipSignature:n?JSON.stringify(n):null};
   }
@@ -263,10 +263,10 @@ const audioTools = (() => {
           require(valid(),'The project or clip changed. Run the tool again.');
           const before=rev;
           commit(language==='en'?'Stereo center/side extraction':'Виділення стереоцентру та різниці',()=>{
-            sel=p.tracks.push(...layers)-2;pane='audio';clipIndex=0;focused=null;
+            editorSelection.track=p.tracks.push(...layers)-2;pane='audio';editorSelection.clip=0;editorSelection.note=null;
           });
           require(rev===before+1&&layers.every(t=>p.tracks.includes(t)),'Could not apply the conversion.');
-          applied=true;return {applied:true,tracks:layers.length,track:sel};
+          applied=true;return {applied:true,tracks:layers.length,track:editorSelection.track};
         } finally{
           if(!applied)for(const a of added){
             delete bank[a.id];decoded.delete(a.id);delete cache[a.id];
@@ -279,10 +279,10 @@ const audioTools = (() => {
       layer.wave='sine';layer.second='sine';layer.detune=0;
       const before=rev;
       commit(language==='en'?'Pitch to MIDI':'Аудіо в MIDI',()=>{
-        sel=p.tracks.push(layer)-1;pane='notes';clipIndex=0;focused=null;
+        editorSelection.track=p.tracks.push(layer)-1;pane='notes';editorSelection.clip=0;editorSelection.note=null;
       });
       require(rev===before+1&&p.tracks.includes(layer),'Could not apply the conversion.');
-      return {applied:true,notes:plan.notes.length,track:sel};
+      return {applied:true,notes:plan.notes.length,track:editorSelection.track};
     });
   }
   function cancel(id) {if(pending?.plan.id===id){pending=null;return true;}return false;}

@@ -27,22 +27,22 @@ export async function checkHandoff(E,wait,hosted){
   {op:'instrument',track:8,inst:'synth',wave:'triangle',second:'sine',cut:9000,attack:.01,release:.2},
   {op:'notes',track:8,from:1,to:8,mode:'append',notes:[{n:69,s:0,d:1,v:.2},{n:69,s:16,d:1,v:.2}]},
   {op:'mix',track:8,field:'gain',value:60},{op:'fx',track:8,effect:'verb',value:10,on:true}];
- const text=envelope(ctx.snapshot,actions), state=await E('JSON.stringify({p,history,rev})');
+ const text=envelope(ctx.snapshot,actions), state=await E('JSON.stringify({p,history:editHistory.past,rev})');
  await E("(()=>{const dt=new DataTransfer();dt.items.add(new File(["+JSON.stringify(text)+"],'plan.json',{type:'application/json'}));$('handoffFile').files=dt.files;$('handoffFile').dispatchEvent(new Event('change'))})()");
  await wait("$('handoffInput').value.length>300");
- assert.equal(await E('JSON.stringify({p,history,rev})'),state);assert.ok(await E("!$('handoffApply')"));
+ assert.equal(await E('JSON.stringify({p,history:editHistory.past,rev})'),state);assert.ok(await E("!$('handoffApply')"));
  await E("$('handoffPreview').click()");
  assert.ok(await E("!!$('handoffApply')&&document.querySelectorAll('.handoffChange').length>=6"));
- assert.equal(await E('JSON.stringify({p,history,rev})'),state);
+ assert.equal(await E('JSON.stringify({p,history:editHistory.past,rev})'),state);
  await E("$('handoffReject').click()");
- assert.equal(await E('JSON.stringify({p,history,rev})'),state);
+ assert.equal(await E('JSON.stringify({p,history:editHistory.past,rev})'),state);
  // Apply exactly once and undo, using the existing commit/save path.
  await paste(text);
- const count=await E('history.length'), version=await E('rev');
+ const count=await E('editHistory.past.length'), version=await E('rev');
  await E("$('handoffApply').click()");
  assert.ok(await E("p.bpm===95&&bars(p)===8&&p.tracks[7].notes.length===2&&p.tracks[7].wave==='triangle'&&p.tracks[7].vol===.6"));
  assert.equal(await E('rev'),version+1);
- assert.equal(await E('history.length'),Math.min(18,count+1));
+ assert.equal(await E('editHistory.past.length'),Math.min(18,count+1));
  assert.ok(await E("!$('handoffApply')"));
  await E("$('modal').close();recall()");
  assert.equal(await E('JSON.stringify(p)'),old);

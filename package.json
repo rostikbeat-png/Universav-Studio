@@ -13,7 +13,7 @@
     "build:python": "python -B build.py",
     "build:check": "python -B build.py",
     "test": "node .agents/skills/verify/scripts/verify.mjs",
-    "test:unit": "node --test tests/producer-actions.mjs tests/project-time.mjs tests/midi.mjs tests/project-json.mjs tests/music-theory.mjs tests/composition.mjs tests/project-similarity.mjs tests/separate-signal.mjs tests/session.mjs tests/wav-depth.mjs tests/signal-analysis.mjs",
+    "test:unit": "node --test tests/producer-actions.mjs tests/edit-history.mjs tests/document-store.mjs tests/editor-selection.mjs tests/project-time.mjs tests/midi.mjs tests/project-json.mjs tests/music-theory.mjs tests/composition.mjs tests/project-similarity.mjs tests/separate-signal.mjs tests/session.mjs tests/wav-depth.mjs tests/signal-analysis.mjs",
     "test:server": "npm run build:server && cd .server-build && node --no-experimental-strip-types --test tests/brief.mjs tests/actions-api.mjs tests/ai.mjs tests/free-providers.mjs tests/local.mjs tests/mastering-api.mjs tests/multiuser-ai.mjs tests/oauth.mjs tests/ollama.mjs tests/online-library.mjs tests/openai.mjs tests/provider.mjs tests/sound-api.mjs",
     "test:browser": "node tests/browser.mjs",
     "test:audio": "node --test --test-concurrency=1 tests/audio-tools.mjs tests/sound-browser.mjs",

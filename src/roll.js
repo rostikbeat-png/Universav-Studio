@@ -2,17 +2,12 @@ let rollA = 0,
   rollB = 64,
   noteH = 18,
   snap = 1,
-  spanBars = 4,
-  picks = new Set(),
-  selectOwner = null;
+  spanBars = 4;
 function resetPick() {
-  focused = null;
-  picks.clear();
-  selectOwner = null;
+  editorSelection.clearNotes();
 }
 function selection() {
-  if (current() !== selectOwner) resetPick();
-  return [...picks].filter((i) => current().notes[i]);
+  return editorSelection.indices(current());
 }
 function editor() {
   let t = current(),
@@ -30,7 +25,7 @@ function editor() {
     lyrics: lyricsPanel,
   })[pane]();
   const wave = $("body").querySelector(".clipWave");
-  if (wave) clipBuf(t.notes[clipIndex],p).then(b => { if (wave.isConnected) wave.innerHTML = waveSvg(b); }).catch(fail);
+  if (wave) clipBuf(t.notes[editorSelection.clip],p).then(b => { if (wave.isConnected) wave.innerHTML = waveSvg(b); }).catch(fail);
 }
 function autoScroll() {
   const notes = current().notes.filter((n) => n.s >= rollA && n.s < rollB);
@@ -57,10 +52,7 @@ function drawRoll() {
   transportUI();
 }
 function pickOnly(i) {
-  resetPick();
-  selectOwner = current();
-  focused = i;
-  picks.add(i);
+  editorSelection.select(current(), i);
 }
 function togglePad(n, s, i, shift) {
   if (!guard()) return;
@@ -99,7 +91,7 @@ function quantize() {
   if (!guard()) return;
   let a = selection(),
     group = current().notes.filter((n, i) =>
-      a.length ? picks.has(i) : n.s >= rollA && n.s < rollB,
+      a.length ? editorSelection.picked.has(i) : n.s >= rollA && n.s < rollB,
     );
   if (!group.length) return notify(tr("У цих тактах немає нот"));
   commitNotes(tr("Квантизація"), () =>
@@ -134,17 +126,15 @@ function editPick(mode, ds = 0, dn = 0) {
         : tr("Видалено ноти"),
     () => {
       if (!mode) {
-        t.notes = t.notes.filter((n, i) => !picks.has(i));
+        t.notes = t.notes.filter((n, i) => !editorSelection.picked.has(i));
         resetPick();
         return;
       }
       if (mode === "copy") {
         resetPick();
-        selectOwner = t;
         g = g.map((n) => {
           let m = copy(n);
-          focused = t.notes.push(m) - 1;
-          picks.add(focused);
+          editorSelection.select(t, t.notes.push(m) - 1, true);
           return m;
         });
       }
@@ -184,16 +174,12 @@ function rollDown(e, vel = false) {
   host.onpointerup = null;
   e.preventDefault();
   let i = +el.dataset.index;
-  if (e.shiftKey && picks.has(i)) {
-    picks.delete(i);
-    focused = [...picks].at(-1) ?? null;
+  if (e.shiftKey && editorSelection.picked.has(i)) {
+    editorSelection.deselect(i);
     render();
     return;
   }
-  if (!picks.has(i) && !e.shiftKey) resetPick();
-  selectOwner = t;
-  picks.add(i);
-  focused = i;
+  editorSelection.select(t, i, e.shiftKey || editorSelection.picked.has(i));
   if (e.button === 2) {
     editPick();
     return;
@@ -243,7 +229,7 @@ function rollDown(e, vel = false) {
   host.onpointercancel = () => render();
 }
 document.addEventListener("keydown", (e) => {
-  if (!p || !editorSession || tab === "projects" || $("modal").open || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName))
+  if (!p || !documentStore.active || tab === "projects" || $("modal").open || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName))
     return;
   let ctrl = e.ctrlKey || e.metaKey;
   if (ctrl && e.code === "KeyS") {
@@ -274,12 +260,12 @@ document.addEventListener("keydown", (e) => {
 });
 
 function noteSettings() {
-  let n = current().notes[focused];
+  let n = current().notes[editorSelection.note];
   if (!n || !guard()) return;
   modal(tr("Нота · ") + pitch(n.n), '<studio-note-settings style="display:contents"></studio-note-settings>');
 }
 function applyNote() {
-  let n = current().notes[focused];
+  let n = current().notes[editorSelection.note];
   if (!n || !guard()) return;
   let s = num($("ps").value, 0, bars(p) * 16 - 0.125, n.s),
     d = num($("pd").value, 0.125, bars(p) * 16 - s, n.d);

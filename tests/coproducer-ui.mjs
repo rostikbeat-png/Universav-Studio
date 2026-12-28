@@ -12,8 +12,8 @@ export async function checkCoProducerTools(E,wait) {
   await E("coProducer.select('')");
   await show(E);
   assert.ok(await E("!!$('studio-op') && !!$('studio-command') && $('studio-engine').value==='local' && ! $('studio-consent')"));
-  const before=await E("JSON.stringify(p)"),count=await E("p.tracks.length"),historyLen=await E("history.length");
-  const selection=await E("JSON.stringify({sel,bar,pane,focused,clipIndex,masterEdit})");
+  const before=await E("JSON.stringify(p)"),count=await E("p.tracks.length"),historyLen=await E("editHistory.past.length");
+  const selection=await E("JSON.stringify({sel:editorSelection.track,bar,pane,focused:editorSelection.note,clipIndex:editorSelection.clip,masterEdit})");
   const bpm=await E("p.bpm===128?127:128");
   const oldTrack=await E("p.tracks[0].vol"),gain=oldTrack===.6?61:60;
   const command="tempo "+bpm+"; 1 gain "+gain;
@@ -31,7 +31,7 @@ export async function checkCoProducerTools(E,wait) {
   await submit(E);await ready(wait);
   await E("$('studio-approve').click()");
   await wait("p.bpm==="+bpm+" && p.tracks[0].vol==="+gain/100);
-  assert.equal(await E("history.length"),Math.min(historyLen+1,18));
+  assert.equal(await E("editHistory.past.length"),Math.min(historyLen+1,18));
   await E("recall()");
   assert.equal(await E("JSON.stringify(p)"),before);
   // A changed project is refused even when revision is unchanged.
@@ -64,7 +64,7 @@ export async function checkCoProducerTools(E,wait) {
   assert.ok(await E("Array.from($('studio-scope').options).map(o=>o.value).join('|')==='clip|track|section|mix'"));
   await choose(E,"pitch");assert.ok(await E("!!$('studio-send')"));
   if(await E("audioTools.supports('mid-side')")){await choose(E,"mid-side");assert.ok(await E("$('studio-op').value==='mid-side'"));}
-  await E("coProducer.select('');Object.assign(window,{});{const s=JSON.parse("+JSON.stringify(selection)+");sel=s.sel;bar=s.bar;pane=s.pane;focused=s.focused;clipIndex=s.clipIndex;masterEdit=s.masterEdit;render();}");
+  await E("coProducer.select('');Object.assign(window,{});{const s=JSON.parse("+JSON.stringify(selection)+");editorSelection.track=s.sel;bar=s.bar;pane=s.pane;editorSelection.note=s.focused;editorSelection.clip=s.clipIndex;masterEdit=s.masterEdit;render();}");
   assert.equal(await E("JSON.stringify(p)"),before);
   console.log("PASS CoProducer studio controls, local batch preview/reject/apply/undo, stale, locked range, silent original-part fixture, analysis/export actions");
 }

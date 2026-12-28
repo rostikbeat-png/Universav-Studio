@@ -85,6 +85,11 @@ Small and independent pieces first.
   - [x] Track labels, mixer controls, effect shortcuts and recording arm
   - [x] MIDI and audio clips, waveforms, drag and drop, mute and split
 - [ ] **4.12** State from `io.js` moves to a typed store. Remove `render()`, `bridge.js` and the last global names.
+  - [x] Typed undo/redo history, indexed restore, offline snapshots and shared edit publication
+  - [x] Typed document, revision and active session lifecycle, including approved AI replacements
+  - [x] Track, clip and note selection with bounds checks after restore
+  - [ ] Navigation state and remaining legacy readers of p and rev
+  - [ ] Replace full redraws and retire the temporary bridge
 
 ## Phase 5. Clean-up
 

@@ -1,7 +1,10 @@
+import {createEditorSelection} from '../src/core/editor-selection.ts';
+import {createDocumentStore} from '../src/core/document-store.ts';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 import {webcrypto} from 'node:crypto';
+import {createEditHistory} from '../src/core/edit-history.ts';
 import * as comparison from '../src/core/project-similarity.ts';
 import * as composition from '../src/core/composition.ts';
 import * as musicTheory from '../src/core/music-theory.ts';
@@ -12,7 +15,7 @@ import {bars,unit,secAt} from '../src/core/project-time.ts';
 const source=name=>readFileSync(new URL('../src/'+name,import.meta.url),'utf8');
 const pack=source('pack.json');
 function fixture(hosted=false){
-  const c=createContext({...comparison,...composition,...musicTheory,console,structuredClone,crypto:webcrypto,bars,unit,secAt,
+  const c=createContext({createEditHistory,createDocumentStore,createEditorSelection,...comparison,...composition,...musicTheory,console,structuredClone,crypto:webcrypto,bars,unit,secAt,
     document:{documentElement:{hasAttribute:()=>hosted},getElementById:id=>id==='pack'?{textContent:pack}:null,querySelector:()=>null},
     localStorage:{getItem:()=>null,setItem:()=>{}},language:'en',labels:x=>x,tr:x=>x,locale:()=> 'en-US',
     stop:()=>{},render:()=>{},resetPick:()=>{},updateUndo:()=>{},fail:e=>{throw e},
@@ -21,7 +24,7 @@ function fixture(hosted=false){
   const run=expr=>runInContext(expr,c);
   run(`const localDesk={profile:()=>({id:account})}`);
   for(const name of ['music.js','io.js','bridge.js','producer-actions.js'])run(source(name));
-  run(`save=()=>{saves++};p=blankProject();p.tracks[3].notes=[{s:.3,n:60,d:.5,v:.5},{s:16.4,n:65,d:.5,v:.6}];p.tracks[3].regions=[{start:0,bars:2}]`);
+  run(`save=()=>{saves++};documentStore.open(blankProject());p.tracks[3].notes=[{s:.3,n:60,d:.5,v:.5},{s:16.4,n:65,d:.5,v:.6}];p.tracks[3].regions=[{start:0,bars:2}]`);
   const json=expr=>JSON.parse(run(`JSON.stringify(${expr})`));
   const state=()=>run('JSON.stringify(p)');
   const rejected=(expr,re)=>{const before=state(),revision=run('rev');assert.throws(()=>run(expr),re);assert.equal(state(),before);assert.equal(run('rev'),revision);};
@@ -36,7 +39,7 @@ assert.equal(run('plan.changes'),8);
 assert.ok(run('Object.isFrozen(plan)&&Object.isFrozen(plan.summary)&&plan.summary.every(Object.isFrozen)'));
 assert.ok(run('producerActions.isCurrent(plan)'));
 assert.equal(run('producerActions.apply(plan)'),true);
-assert.deepEqual(json('[p.bpm,p.master.vol,p.tracks[3].auto[0],p.tracks.length,p.tracks[7].notes.length,history.length,rev,saves]'),[128,.75,.85,8,0,1,1,1]);
+assert.deepEqual(json('[p.bpm,p.master.vol,p.tracks[3].auto[0],p.tracks.length,p.tracks[7].notes.length,editHistory.past.length,rev,saves]'),[128,.75,.85,8,0,1,1,1]);
 assert.deepEqual(json('p.tracks[3].notes'),[{s:0,n:62,d:.5,v:.8},{s:16,n:67,d:.5,v:.8}]);
 assert.deepEqual(json('p.tracks[3].rack.at(-1)'),{id:'verb',v:.3,on:true});
 rejected('producerActions.apply(plan)',/already used/);
@@ -51,7 +54,7 @@ run(`p.sections=[{id:'i',start:0,bars:4},{id:'v',start:4,bars:12}];plan=producer
 assert.equal(run('p.tracks[3].auto[4]'),1.2);
 assert.equal(run('p.tracks[3].auto[5]'),undefined);
 assert.deepEqual(json('p.master.rack[0]'),{id:'limit',v:.9,on:false});
-run(`p=JSON.parse(${JSON.stringify(baseline)})`);
+run(`documentStore.open(JSON.parse(${JSON.stringify(baseline)}))`);
 
 // Exact clips: copy duplicates source only; split adds boundaries; move changes
 // start times and refuses occupied destinations. Undo operates transactionally.
@@ -68,7 +71,7 @@ assert.deepEqual(json('p.tracks[6].notes.map(n=>[n.s,n.d,n.from,n.to,n.src])'),[
 run(`plan=producerActions.preview('tempo 60');producerActions.apply(plan)`);
 assert.deepEqual(json('p.tracks[6].notes.map(n=>n.d)'),[8,8,8]);
 run('p.tracks[6].lock=true');rejected(`producerActions.preview('tempo 90')`,/locked audio/);
-run(`p=JSON.parse(${JSON.stringify(baseline)})`);
+run(`documentStore.open(JSON.parse(${JSON.stringify(baseline)}))`);
 
 // Locked/stale/forged transactions cannot mutate even after valid first ops.
 run('p.tracks[3].lock=true');
@@ -94,7 +97,7 @@ for(const bad of [
 ])rejected('producerActions.preview('+bad+')',/./);
 
 // Variation uses only existing notes; note count and duration remain intact.
-run(`p=JSON.parse(${JSON.stringify(baseline)});plan=producerActions.preview('4 variation humanize');producerActions.apply(plan)`);
+run(`documentStore.open(JSON.parse(${JSON.stringify(baseline)}));plan=producerActions.preview('4 variation humanize');producerActions.apply(plan)`);
 assert.equal(run('p.tracks[3].notes.length'),2);
 assert.deepEqual(json('p.tracks[3].notes.map(n=>[n.n,n.d])'),[[60,.5],[65,.5]]);
 assert.notEqual(state(),baseline);run('recall()');
@@ -108,3 +111,21 @@ const h=fixture(true);
 h.run(`let preview=producerActions.preview('tempo 140');account='other-session'`);
 h.rejected('producerActions.apply(preview)',/changed/);
 console.log('PASS CoProducer studio actions: real commit/undo/redo, bilingual commands, track/tempo/key/swing, MIDI edits, clip moves/splits/copies, effects/master/mix/section automation, bounds, collisions, locked/stale/canceled/forged/session-safe plans');
+
+{
+  const {run, json, state} = fixture();
+  const baseline = state();
+  run("const failures=[]; fail=e=>failures.push(e.message); let paints=0; render=()=>paints++");
+  run("commit('invalid',()=>{p.bpm=177;throw Error('invalid')})");
+  assert.equal(state(),baseline);
+  assert.deepEqual(json('[rev,editHistory.past.length,saves,paints]'),[0,0,0,0]);
+  run("render=()=>{throw Error('paint')};commit('valid',()=>p.bpm=177)");
+  assert.deepEqual(json('[p.bpm,rev,editHistory.past.length,saves]'),[177,1,1,1]);
+  run("render=()=>paints++;save=()=>{throw Error('storage')};recall()");
+  assert.equal(state(),baseline);
+  assert.deepEqual(json('[rev,editHistory.past.length,editHistory.future.length,paints,offlineFailures.has(p.id)]'),[2,0,1,1,true]);
+  assert.deepEqual(json('failures'),['invalid','paint','storage']);
+  run('save=()=>saves++;recall(0,true)');
+  assert.deepEqual(json('[p.bpm,rev,editHistory.past.length,saves,paints]'),[177,3,1,2,2]);
+  console.log('PASS failed edits roll back, published edits survive paint and save failures with usable undo and redo');
+}

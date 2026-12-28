@@ -424,13 +424,10 @@ const producerActions = (() => {
     const a=pending.get(plan),next=copy(a.next),before=rev;
     pending.delete(plan);
     const armed=typeof armedTrack!=="undefined"?p.tracks.indexOf(armedTrack):-1;
-    commit(a.extended?t("Keks · локальні правки","Keks · local edits"):t("CoProducer · правки студії","CoProducer · studio edits"),()=>{
-      // Keep the normal undo, revision, project ID, save path and renderer.
-      p=next;
-      if(typeof armedTrack!=="undefined")armedTrack=p.tracks[armed]||null;
-      if(typeof clipIndex!=="undefined")clipIndex=0;
-      if(typeof focused!=="undefined")focused=null;
-    });
+    commit(a.extended?t("Keks · локальні правки","Keks · local edits"):t("CoProducer · правки студії","CoProducer · studio edits"),target=>{
+      if(typeof armedTrack!=="undefined")armedTrack=target.tracks[armed]||null;
+      editorSelection.reset(editorSelection.track);
+    },false,next);
     require(p===next&&rev===before+1,"Не вдалося застосувати зміни.","Could not apply the changes.");
     return true;
   }

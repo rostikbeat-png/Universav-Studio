@@ -24,8 +24,8 @@ function timerLabel(sec, ms = false) {
 const tool = (i, k, txt, cls = "ghost", attrs = "") =>
   btn(icon(i, 16) + "<span>" + txt + "</span>", k, cls, attrs);
 function updateUndo() {
-  if ($("undo")) $("undo").disabled = !history.length;
-  if ($("redo")) $("redo").disabled = !future.length;
+  if ($("undo")) $("undo").disabled = !editHistory.past.length;
+  if ($("redo")) $("redo").disabled = !editHistory.future.length;
 }
 function rename() {
   modal(tr("Назва проєкту"), '<studio-rename style="display:contents"></studio-rename>');
@@ -42,7 +42,7 @@ function transport() {
 }
 function render() {
   if (!["studio","library","projects","reference"].includes(tab)) tab="studio";
-  if(tab==="projects" || !editorSession){
+  if(tab==="projects" || !documentStore.active){
     tab="projects";
     $("app").innerHTML=homeMasthead()+'<main class="homePage page" id="main"></main>';
     projectPanel();
@@ -234,7 +234,7 @@ function resumeRange() {
   let [a, b] = cycleRange();
   play(p, cursor < a || cursor >= b ? a : cursor, b, a).catch(fail);
 }
-function trackOptions(i = sel) {
+function trackOptions(i = editorSelection.track) {
   let t = p.tracks[i];
   modal(
     t.name,
@@ -262,9 +262,9 @@ function cloneTrack(i) {
     t.mute = true;
     t.solo = false;
     resetPick();
-    sel = p.tracks.push(t) - 1;
+    editorSelection.track = p.tracks.push(t) - 1;
     pane = t.inst === "audio" ? "audio" : "notes";
-    clipIndex = 0;
+    editorSelection.clip = 0;
   });
   $("arr").scrollTop = $("arr").scrollHeight;
 }
@@ -279,9 +279,9 @@ function clearLane(i, remove) {
   commit(t.name, () => {
     if (remove) p.tracks.splice(i, 1);
     else {t.notes = []; delete t.regions;}
-    sel = clamp(sel, 0, p.tracks.length - 1);
+    editorSelection.track = clamp(editorSelection.track, 0, p.tracks.length - 1);
     resetPick();
-    clipIndex = 0;
+    editorSelection.clip = 0;
   });
 }
 function timelineLane(t, index) {
@@ -292,7 +292,7 @@ function timelineLane(t, index) {
     else if (Object.keys(t.map).length) instrument = kitNames[p.kit] || instrument;
   }
   return {
-    track:t, selected:index === sel, armed:t === armedTrack, audible:audible(p,t),
+    track:t, selected:index === editorSelection.track, armed:t === armedTrack, audible:audible(p,t),
     color:colors[t.kind], icon:icons[t.kind], instrument,
     effects:t.rack.filter(x => x.on).map(x => fxnames[x.id] || x.id),
     regions:t.inst === 'audio' ? [] : midiRegions(t),
@@ -314,15 +314,15 @@ function soundArt() {
     .join("")}</svg>`;
 }
 function drawProducer() {
-  if(!$("aside")||!editorSession)return;
+  if(!$("aside")||!documentStore.active)return;
   let y = proposal,
     s = secAt(p, bar);
   const head = `<div class="head"><div class="spark">${icon("spark", 21)}</div><div class="grow"><h3>CoProducer</h3><small>${coProducer.mixer() && !coProducer.local() ? tr("ШІ · план") : tr("Локально · за правилами")}</small></div>${ib("folder",hosted?tr("Акаунт і кредити"):tr("Проєкти"),"navTo('projects')")}${ib("close", tr("Згорнути"), "producerToggle()")}</div>
-  <div id="talk">${producerTools()}<div class="contextLine">${tr("Доріжка")} ${sel+1} · ${esc(current().name)}<br>${tr("Такт ")}${bar+1} / ${bars(p)} · ${ton(p)} · ${p.bpm} BPM</div><button id="keksOpen" class="keksEntry" onclick="projectHandoff.open()" title="${language==='en'?'Manual local handoff, no model API':'Локальний обмін без API ШІ'}"><span>Keks</span><small>${language==='en'?'Work with ChatGPT · 0 credits':'Робота з ChatGPT · 0 кр.'}</small></button>${coProducer.selector()}`;
+  <div id="talk">${producerTools()}<div class="contextLine">${tr("Доріжка")} ${editorSelection.track+1} · ${esc(current().name)}<br>${tr("Такт ")}${bar+1} / ${bars(p)} · ${ton(p)} · ${p.bpm} BPM</div><button id="keksOpen" class="keksEntry" onclick="projectHandoff.open()" title="${language==='en'?'Manual local handoff, no model API':'Локальний обмін без API ШІ'}"><span>Keks</span><small>${language==='en'?'Work with ChatGPT · 0 credits':'Робота з ChatGPT · 0 кр.'}</small></button>${coProducer.selector()}`;
   if (coProducer.mixer()) return coProducer.draw(head);
   $("aside").innerHTML = head + `
  ${hosted ? '<studio-credits style="display:contents"></studio-credits>' : ""}
- ${message ? `<div class="bubble pre ${message.includes(tr("Перехід")) ? "warn" : ""}">${esc(message)}${history.length ? btn(icon("undo", 15) + tr("Скасувати зміну"), "recall();message='';drawProducer()", "ghost") : ""}${ib("close", tr("Приховати звіт"), "message='';drawProducer()")}</div>` : ""}
+ ${message ? `<div class="bubble pre ${message.includes(tr("Перехід")) ? "warn" : ""}">${esc(message)}${editHistory.past.length ? btn(icon("undo", 15) + tr("Скасувати зміну"), "recall();message='';drawProducer()", "ghost") : ""}${ib("close", tr("Приховати звіт"), "message='';drawProducer()")}</div>` : ""}
  ${busy ? `<p class="bubble">${tr("Готую план…")}</p>` : y ? `<div class="bubble v"><b>${tr("План ·")} ${y.fresh ? tr("новий проєкт") : tr("такти ") + (1 + y.a / 16) + "–" + y.b / 16}</b><div class="pre">${esc(y.msg)}</div><small>${esc(y.changes)}</small><div class="row">${y.fresh && !config.on ? btn(tr("Ще варіант"), "ask()", "ghost") : ""}${!y.fresh ? btn(icon("play", 14) + tr("До"), "previewPart(p,proposal.a,proposal.b)") : ""}${btn(icon("play", 14) + (y.fresh ? tr("Слухати") : tr("Після")), "previewPart(proposal.x,proposal.a,proposal.b)")}${ib("stop", tr("Зупинити прослуховування"), "stop()")} ${btn(tr("Прийняти"), "approve()", "primary")}${btn(tr("Відхилити"), "stop();proposal=null;drawProducer()", "ghost")}</div></div>` : !message ? `<div class="intro">${soundArt()}<h2>${tr("Що змінимо в біті?")}</h2><p>${tr("Опиши ідею або вибери дію. Спочатку прослухай зміни, потім прийми їх.")}</p></div>` : ""}
  <div class="caption">${tr("Швидкі дії")}</div><div class="v actions">${[tr("Зроби темніше"), tr("Додай піску"), tr("Бас не дерев’яний"), tr("Мелодія не одна"), tr("Переходи зрозумілі")].map((q, i) => btn(icon(["moon", "wind", "audio-waveform", "layers-2", "git-branch"][i], 17) + `<span class="grow">${esc(q)}</span>` + icon("arrow-up-right", 15), "ask(this.querySelector('span').textContent)", "suggestion")).join("")}</div>
  <div class="caption">${tr("Варіації")}</div><div class="variants">${[
@@ -423,8 +423,8 @@ function moveTimelineClip(e, i, j) {
       if (duplicate)
         t.notes.push(...group.map((n) => ({ ...n, s: n.s + shift })));
       else group.forEach((n) => (n.s += shift));
-      sel = i;
-      clipIndex = audio ? (duplicate ? t.notes.length - 1 : j) : 0;
+      editorSelection.track = i;
+      editorSelection.clip = audio ? (duplicate ? t.notes.length - 1 : j) : 0;
       bar = Math.floor((start + shift) / 16);
       cursor = bar * 16;
       resetPick();

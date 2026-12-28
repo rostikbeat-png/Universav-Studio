@@ -10,7 +10,7 @@ export async function checkFreeEngineUI(E,wait) {
   const id="openrouter/free";
   const before=await E("JSON.stringify(p)");
   const quota=await E("localDesk.profile().quota.remaining");
-  await E("window.freeSelection={sel,bar,pane,focused,clipIndex,masterEdit,cursor}");
+  await E("window.freeSelection={sel:editorSelection.track,bar,pane,focused:editorSelection.note,clipIndex:editorSelection.clip,masterEdit,cursor}");
   const initialLang=await E("language");
   try{
     await E("coProducer.select('openrouter/free',true)");
@@ -83,7 +83,7 @@ export async function checkFreeEngineUI(E,wait) {
     assert.equal(await E("localDesk.profile().quota.remaining"),quota-3);
     console.log("PASS free engines status, explicit external consent, locale reset, no automatic fallback, mock blueprint/mix/actions and undo");
   }finally{
-    await E("if(window.freeModels){localDesk.profile().ai.models=freeModels;delete window.freeModels}coProducer.select('');({sel,bar,pane,focused,clipIndex,masterEdit,cursor}=freeSelection);delete window.freeSelection;render()");
+    await E("if(window.freeModels){localDesk.profile().ai.models=freeModels;delete window.freeModels}coProducer.select('');({sel:editorSelection.track,bar,pane,focused:editorSelection.note,clipIndex:editorSelection.clip,masterEdit,cursor}=freeSelection);delete window.freeSelection;render()");
     if(await E("language")!==initialLang)await E("$('language').click()");
   }
 }

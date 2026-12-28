@@ -1,19 +1,19 @@
 import assert from 'node:assert/strict';
 export async function checkMastering(E){
- const prior=await E('JSON.stringify({p,history,sel,bar,pane,focused,clipIndex})');
+ const prior=await E('JSON.stringify({p,history:editHistory.past,sel:editorSelection.track,bar,pane,focused:editorSelection.note,clipIndex:editorSelection.clip})');
  try{
   await E("commit('Mastering fixture',()=>{p.bpm=120;p.sections=[{id:'i',start:0,bars:2,plain:true}];p.tracks.forEach(t=>{t.notes=[];t.takes=[];t.regions=[];t.mute=false;t.solo=false});p.master.rack=[];delete p.master.processing});showMixer();$('masteringBtn').click()");
   assert.ok(await E("!!$('masteringContent')"));
   const blank=await E("(async()=>{try{await mastering.run();return false}catch(e){return true}})()");
   assert.ok(blank);
   await E("$('modal').close();commit('Single synthetic oscillator',()=>{const t=p.tracks[3];t.inst='synth';t.wave='sine';t.second='sine';t.vol=.3;t.rack=[];t.notes=[{n:69,s:0,d:24,v:.3}]});showMixer();$('masteringBtn').click()");
-  const base=await E('JSON.stringify({p,history,rev})');
+  const base=await E('JSON.stringify({p,history:editHistory.past,rev})');
   await E('mastering.run()');
-  assert.equal(await E('JSON.stringify({p,history,rev})'),base);
+  assert.equal(await E('JSON.stringify({p,history:editHistory.past,rev})'),base);
   assert.ok(await E("!!$('masterApply')&&!!$('masterReject')"));
   await E('mastering.audition(false);mastering.audition(true);mastering.stop()');
   await E("$('masterReject').click()");
-  assert.equal(await E('JSON.stringify({p,history,rev})'),base);
+  assert.equal(await E('JSON.stringify({p,history:editHistory.past,rev})'),base);
   await E('mastering.run()');
   await E("$('masterApply').click()");
   assert.ok(await E('validMasterProcessing(p.master.processing)'));
@@ -43,7 +43,7 @@ export async function checkMastering(E){
   await E("$('modal').close()");
   console.log('PASS mastering silence, full output sample peak, A/B, reject, one stage repeat, bypass/undo, stale revision');
  }finally{
-   await E("(()=>{mastering.cancel();if($('modal').open)$('modal').close();const a="+JSON.stringify(JSON.parse(prior))+";p=a.p;history=a.history;sel=a.sel;bar=a.bar;pane=a.pane;focused=a.focused;clipIndex=a.clipIndex;rev++;render()})()");
+   await E("(()=>{mastering.cancel();if($('modal').open)$('modal').close();const a="+JSON.stringify(JSON.parse(prior))+";documentStore.open(a.p,a.history);editorSelection.track=a.sel;bar=a.bar;pane=a.pane;editorSelection.note=a.focused;editorSelection.clip=a.clipIndex;render()})()");
  }
 }
 

@@ -9,7 +9,7 @@ function layerMenu(){
   });
 }
 async function processLayers(id){
-  const source=p,t=current(),note=t.notes[clipIndex],stamp=rev,el=$('splitPct');
+  const source=p,t=current(),note=t.notes[editorSelection.clip],stamp=rev,el=$('splitPct');
   const valid=()=>p===source && rev===stamp && el.isConnected && $('modal').open && !t.lock;
   if(!valid()||!note?.src)return;
   const doubles=id==='doubleVox',zip=id==='saveLayers';
@@ -60,8 +60,8 @@ async function processLayers(id){
   if(zip)return download('Layers.zip',fflate.zipSync(files,{level:0}),'application/zip');
   commit(txt('Розділити запис','Separate recording'),()=>{
     note.muted=true;
-    sel=p.tracks.length;clipIndex=0;
+    editorSelection.track=p.tracks.length;editorSelection.clip=0;
     p.tracks.push(...result);
   });
-  document.querySelectorAll('.trackRow:not(.ruler)')[sel]?.scrollIntoView({block:'nearest'});
+  document.querySelectorAll('.trackRow:not(.ruler)')[editorSelection.track]?.scrollIntoView({block:'nearest'});
 }

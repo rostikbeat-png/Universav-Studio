@@ -1,7 +1,7 @@
 let velocity = 90,
   duration = 2,
   masterEdit = false;
-const current = () => p.tracks[sel],
+const current = () => p.tracks[editorSelection.track],
   guard = () => {
     if (current().lock) {
       notify(tr("Спершу зніміть замок доріжки"));
@@ -29,7 +29,7 @@ function newTrack(i, name) {
   tab = "studio";
   resetPick();
   masterEdit = false;
-  clipIndex = 0;
+  editorSelection.clip = 0;
   $("modal").close();
   commit(tr("Додано доріжку"), () => {
     let t = track(
@@ -42,9 +42,9 @@ function newTrack(i, name) {
       t.mix = 0.6;
     }
     if (i === "sample") t.sample = pool("Піаніно")[0].id;
-    sel = p.tracks.push(t) - 1;
+    editorSelection.track = p.tracks.push(t) - 1;
     pane = i === "audio" ? "audio" : "notes";
-    focused = null;
+    editorSelection.note = null;
   });
   $("arr").scrollTop = $("arr").scrollHeight;
 }
@@ -242,14 +242,14 @@ function audioPanel() {
 function clipEdit(k, v) {
   if (guard())
     commit(tr("Аудіокліп"), () => {
-      let n = current().notes[clipIndex];
+      let n = current().notes[editorSelection.clip];
       n[k] = v;
       if (k === "d") n.sync = true;
     });
 }
 function syncClip() {
   if (!guard()) return;
-  let n = current().notes[clipIndex],
+  let n = current().notes[editorSelection.clip],
     e = bank[n.src],
     len = e.bpm ? 16 : +prompt(tr("На скільки тактів розтягнути?"), 1) * 16;
   if (!len) return;
@@ -260,7 +260,7 @@ function syncClip() {
   });
 }
 async function sliceAudio(count) {
-  const host = $("pads"), id = current().notes[clipIndex].src;
+  const host = $("pads"), id = current().notes[editorSelection.clip].src;
   const b = await decode(id);
   if (!host?.isConnected) return;
   sliceId = id;
@@ -317,8 +317,8 @@ function arrangeSlices() {
     }
     if (s > 8192) throw Error(tr("Задовга черга"));
     p.sections.at(-1).bars += Math.max(0, Math.ceil(s / 16) - bars(p));
-    sel = p.tracks.push(t) - 1;
-    clipIndex = 0;
+    editorSelection.track = p.tracks.push(t) - 1;
+    editorSelection.clip = 0;
   });
 }
 let clipboardNotes;
@@ -346,7 +346,7 @@ function copyFragment(cut) {
   if (cut)
     commit(tr("Вирізати фрагмент"), () => {
       t.notes = t.notes.filter((n) => !inside(n));
-      focused = null;
+      editorSelection.note = null;
     });
   $("modal").close();
   notify(tr("У буфері · ") + notes.length);
@@ -364,8 +364,8 @@ function pasteFragment() {
     t.notes = t.notes
       .filter((n) => n.s < a || n.s >= a + k.d)
       .concat(k.notes.map((n) => ({ ...n, s: a + n.s })));
-    focused = null;
-    clipIndex = 0;
+    editorSelection.note = null;
+    editorSelection.clip = 0;
   });
   $("modal").close();
 }

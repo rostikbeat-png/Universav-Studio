@@ -460,10 +460,10 @@ const coProducer = (() => {
     studioEngine="local"; studioChoice="command"; studioValues={};
     redraw();
   }
-  function stamp() {return {project:p,id:p.id,revision:rev,state:JSON.stringify(p),track:sel,bar,clip:clipIndex,user:hosted?localDesk.profile()?.id:null};}
+  function stamp() {return {project:p,id:p.id,revision:rev,state:JSON.stringify(p),track:editorSelection.track,bar,clip:editorSelection.clip,user:hosted?localDesk.profile()?.id:null};}
   function sameStamp(s) {
     return s && s.project===p && s.id===p.id && s.revision===rev && s.state===JSON.stringify(p) &&
-      s.track===sel && s.bar===bar && s.clip===clipIndex && s.user===(hosted?localDesk.profile()?.id:null);
+      s.track===editorSelection.track && s.bar===bar && s.clip===editorSelection.clip && s.user===(hosted?localDesk.profile()?.id:null);
   }
   function validStudio(y) {
     if(!y||!sameStamp(y.stamp))return false;
@@ -512,7 +512,7 @@ const coProducer = (() => {
   function studioSpecs() {
     const z=secAt(p,bar), end=bars(p);
     const trackOptions=p.tracks.map((a,i)=>[String(i+1),(i+1)+" · "+a.name+(a.lock?" · "+t("замкнено","locked"):"")]);
-    const trackField=(master=false,add=false)=>selectField("track",tr("Доріжка"),add?"new":String(sel+1),[
+    const trackField=(master=false,add=false)=>selectField("track",tr("Доріжка"),add?"new":String(editorSelection.track+1),[
       ...(master?[["master","Master"]]:[]),...(add?[["new",tr("Нова доріжка")]]:[]),...trackOptions
     ]);
     const rangeFields=()=>[
@@ -698,7 +698,7 @@ const coProducer = (() => {
       const dest=target||{...copy(src),name:t("Оригінал · ","Original · ")+focusLabels()[plan.role],notes:[],takes:[]};
       if(!target)p.tracks.push(dest);
       dest.notes=dest.notes.concat(notes).sort((a,b)=>a.s-b.s||a.n-b.n);
-      sel=p.tracks.indexOf(dest); focused=null; masterEdit=false; pane="notes"; bar=plan.from-1;clipIndex=0;
+      editorSelection.track=p.tracks.indexOf(dest); editorSelection.note=null; masterEdit=false; pane="notes"; bar=plan.from-1;editorSelection.clip=0;
     });
     if(rev!==r+1)throw Error(t("Партію не застосовано.","Part was not applied."));
   }

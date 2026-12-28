@@ -4,9 +4,9 @@ const studioBridge = (() => {
   const listeners = new Set();
   let snapshot = null;
   const gridView = () => ({
-    notes:current().notes, picked:picks, pitches:range(128).map(k => pitch(k)), start:rollA,
+    notes:current().notes, picked:editorSelection.picked, pitches:range(128).map(k => pitch(k)), start:rollA,
   });
-  const read = () => ({ project: p, rev, sel, bar, tab, language, hosted, colors, analysisResult });
+  const read = () => ({ project: p, rev, sel:editorSelection.track, bar, tab, language, hosted, colors, analysisResult });
   return {
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     getSnapshot() { return (snapshot ??= read()); },
@@ -30,13 +30,13 @@ const studioBridge = (() => {
         catch { return null; }
       },
       timelineTracks: () => ({
-        lanes:p.tracks.map(timelineLane), zoom, mode:clipMode, total:bars(p), bar, clipIndex, recording:rec?.state === 'recording',
+        lanes:p.tracks.map(timelineLane), zoom, mode:clipMode, total:bars(p), bar, clipIndex:editorSelection.clip, recording:rec?.state === 'recording',
       }),
       focusLane: (index, at, clip) => focusTrack(index, at, clip),
       laneOptions: index => trackOptions(index),
       laneEffects(index, resetClip) {
-        sel = index;
-        if (resetClip) clipIndex = 0;
+        editorSelection.track = index;
+        if (resetClip) editorSelection.clip = 0;
         masterEdit = false;
         resetPick();
         pane = 'fx';
@@ -80,7 +80,7 @@ const studioBridge = (() => {
       addTrack: () => addTrack(),
       rollView: () => ({
         ...gridView(),
-        fingerprint:[p.id, sel, rollA, rollB].join('-'), end:rollB, height:noteH,
+        fingerprint:[p.id, editorSelection.track, rollA, rollB].join('-'), end:rollB, height:noteH,
         small:smallScreen(), tone:ton(p), key:p.key, scale:scale[p.mode],
       }),
       drumView: () => ({
@@ -91,7 +91,7 @@ const studioBridge = (() => {
       rollDown: (event, velocity) => rollDown(event, velocity),
       togglePad: (pitch, step, index, shift) => togglePad(pitch, step, index, shift),
       noteToolsView() {
-        const picked = selection().length, focus = current().notes[focused];
+        const picked = selection().length, focus = current().notes[editorSelection.note];
         return {
           drum:current().inst === 'drum', from:rollA / 16, to:rollB / 16, end:bars(p),
           count:visibleBarCount(), small:smallScreen(), snap, swing:p.swing,
@@ -107,7 +107,7 @@ const studioBridge = (() => {
       setLength: value => setLength(value),
       noteSettings: () => noteSettings(),
       noteSettingsView: () => ({
-        note:current().notes[focused], pitches:range(128).map(k => pitch(k)), end:bars(p) * 16,
+        note:current().notes[editorSelection.note], pitches:range(128).map(k => pitch(k)), end:bars(p) * 16,
       }),
       applyNote: () => applyNote(),
       editNotes(mode, close) {
@@ -115,16 +115,16 @@ const studioBridge = (() => {
         editPick(mode === 'copy' ? 'copy' : undefined);
       },
       audioView() {
-        const t = current(), n = t.notes[clipIndex], clip = bank[n?.src] ? n : null;
+        const t = current(), n = t.notes[editorSelection.clip], clip = bank[n?.src] ? n : null;
         return {
-          recording:rec?.state === 'recording', latency, index:clipIndex, clip, takes:t.takes.length,
+          recording:rec?.state === 'recording', latency, index:editorSelection.clip, clip, takes:t.takes.length,
           clips:clip ? t.notes.map(a => soundName(bank[a.src]) + tr(" · такт ") + (1 + Math.floor(a.s / 16))) : [],
           fadeIn:num(n?.fadeIn, 0, 30, .003), fadeOut:num(n?.fadeOut, 0, 30, .006),
         };
       },
-      selectClip: index => focusTrack(sel, Math.floor(current().notes[index].s / 16), index),
+      selectClip: index => focusTrack(editorSelection.track, Math.floor(current().notes[index].s / 16), index),
       layerMenu: () => layerMenu(),
-      previewClip: () => clipBuf(current().notes[clipIndex], p).then(preview).catch(fail),
+      previewClip: () => clipBuf(current().notes[editorSelection.clip], p).then(preview).catch(fail),
       clipEdit(key, value) {
         if (key === 's') value = num(value, 0, bars(p)*16-1);
         if (key === 'd') value = num(value, .1, 1024);
@@ -133,12 +133,12 @@ const studioBridge = (() => {
       syncClip: () => syncClip(),
       removeClip() {
         if (guard()) commit(tr('Кліп'), () => {
-          current().notes.splice(clipIndex, 1);
-          clipIndex = 0;
+          current().notes.splice(editorSelection.clip, 1);
+          editorSelection.clip = 0;
         });
       },
       selectTake(index) {
-        if (guard()) commit(tr('Вибір дубля'), () => current().notes[clipIndex] = copy(current().takes[index]));
+        if (guard()) commit(tr('Вибір дубля'), () => current().notes[editorSelection.clip] = copy(current().takes[index]));
       },
       vocalTool: correct => vocalTool(correct).catch(fail),
       sliceAudio: count => sliceAudio(count).catch(fail),
@@ -201,7 +201,7 @@ const studioBridge = (() => {
         if (Object.hasOwn(fxnames, id))
           fxChange(t => t.rack.push(fx(id, id === 'limit' ? .92 : id === 'eq' ? 2 : .28)));
       },
-      showVst: () => vstPanel(sel),
+      showVst: () => vstPanel(editorSelection.track),
       editorView() {
         const { inst, kind, name } = current();
         return { pane, name, icon:icons[kind], inst, expanded:panelState === 'bottom' };
@@ -281,7 +281,7 @@ const studioBridge = (() => {
       signIn: values => localDesk.signIn(values),
       googleEnabled: async () => !!(await localDesk.api("auth/providers")).google,
       googleSignIn: async () => (await localDesk.api("auth/google/start", "POST", {})).url,
-      projectHistory: () => ({ name: p.name, log: p.log.join("\n"), labels: history.map(h => h.label) }),
+      projectHistory: () => ({ name: p.name, log: p.log.join("\n"), labels: editHistory.past.map(h => h.label) }),
       saveProject() {
         save();
         localDesk.flush().catch(fail);
@@ -303,7 +303,7 @@ const studioBridge = (() => {
         $("shelf").classList.toggle("list", compactCards);
       },
       refreshProjects: () => localDesk.refresh().catch(fail),
-      hasEditor: () => editorSession,
+      hasEditor: () => documentStore.active,
       returnToEditor: () => navTo("studio"),
       openStems: () => openStems(),
       stopPreview() { stop(); stopSound(); },
@@ -353,9 +353,9 @@ const studioBridge = (() => {
       toggleFavorites() { favOnly = !favOnly; library(); },
       selectMood: index => selectMood(index ?? loopMood),
       soundTarget(index) {
-        sel = index;
+        editorSelection.track = index;
         resetPick();
-        clipIndex = 0;
+        editorSelection.clip = 0;
         masterEdit = false;
         studioBridge.notify();
       },
@@ -375,7 +375,7 @@ const studioBridge = (() => {
       effects(index) {
         masterEdit = index < 0;
         if (!masterEdit) {
-          sel = index;
+          editorSelection.track = index;
           resetPick();
         }
         pane = 'fx';

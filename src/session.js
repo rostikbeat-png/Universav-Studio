@@ -12,7 +12,7 @@ function shelfMap(r){
   const x=r.x||r.preview;
   return {
     id: r.id, name: r.name, tracks: r.tracks, lanes,
-    current: editorSession && (hosted ? localDesk.active()?.id : p.id) === r.id,
+    current: documentStore.active && (hosted ? localDesk.active()?.id : p.id) === r.id,
     shared: !!r.shared, unsaved: offlineFailures.has(r.id),
     key: x ? keys[x.key] + (x.mode === 'minor' ? ' min' : ' maj') : '',
     bpm: +r.bpm.toFixed(2), duration: timerLabel(r.bars * 240 / r.bpm),
@@ -71,7 +71,7 @@ async function shelfDo(i,op){
     const next={...item,removed:Date.now()};
     await put("music",next);archived.unshift(next);
     projects.splice(pos,1);
-    if(p.id===id){editorSession=false;history=[];future=[];p=blankProject();}
+    if(p.id===id) documentStore.close(blankProject());
   }
   render();
 }
@@ -146,7 +146,7 @@ function clipAction(i,j,at){
     commit(txt('Звук кліпу','Clip mute'),()=>notes.forEach(n=>{if(mute)n.muted=true;else delete n.muted;}));
   }else if(clipMode==='cut'){
     if(at*16<=a||at*16>=b)return notify(txt('Обери межу такту всередині кліпу','Choose a bar boundary inside the clip'));
-    sel=i;bar=at;cursor=at*16;clipIndex=audio?j:0;
+    editorSelection.track=i;bar=at;cursor=at*16;editorSelection.clip=audio?j:0;
     editRegion('split');
   }
 }
@@ -162,7 +162,7 @@ function producerTools(){
    ${btn(txt('Доступ','Share'),'sharing().catch(fail)','ghost')}</div>`;
 }
 function timelineHistory(){
-  modal(txt('Історія сеансу','Session history'),history.map((h,i)=>`<div class="row"><span class="grow">${esc(h.label)}</span>${btn(txt('До зміни','Rewind'),`$('modal').close();recall(${i})`)}</div>`).reverse().join('')||tr('Історія поки порожня'));
+  modal(txt('Історія сеансу','Session history'),editHistory.past.map((h,i)=>`<div class="row"><span class="grow">${esc(h.label)}</span>${btn(txt('До зміни','Rewind'),`$('modal').close();recall(${i})`)}</div>`).reverse().join('')||tr('Історія поки порожня'));
 }
 function vstPanel(index){
   const names=hosted&&localDesk.profile()?.vst;
@@ -203,7 +203,7 @@ function vstPanel(index){
         t.rack=[];t.vol=kind==='effect'?1:lane.vol;t.pan=kind==='effect'?0:lane.pan;
         t.cut=20000;t.solo=lane.solo;lane.mute=true;lane.solo=false;
         t.notes=[{n:60,v:1,s:0,d:bars(p)*16,src:asset.id,shift:0,sync:false}];
-        sel=p.tracks.push(t)-1;clipIndex=0;pane='audio';panelState='both';resetPick();
+        editorSelection.track=p.tracks.push(t)-1;editorSelection.clip=0;pane='audio';panelState='both';resetPick();
       });
     }catch(e){el.disabled=false;el.textContent=txt('Рендер','Render');fail(e);}
   };
@@ -262,10 +262,10 @@ async function importStems(files){
   if(home){x.name=tracks[0].name.slice(0,110)||x.name;switchTo(x,[],false);}
   commit(txt('Імпорт стемів','Import stems'),()=>{
     p.sections.at(-1).bars+=end-bars(p);
-    sel=p.tracks.length;p.tracks.push(...tracks);
-    clipIndex=0;pane='audio';tab='studio';resetPick();
+    editorSelection.track=p.tracks.length;p.tracks.push(...tracks);
+    editorSelection.clip=0;pane='audio';tab='studio';resetPick();
   });
-  document.querySelectorAll('.trackRow:not(.ruler)')[sel]?.scrollIntoView({block:'nearest'});
+  document.querySelectorAll('.trackRow:not(.ruler)')[editorSelection.track]?.scrollIntoView({block:'nearest'});
   notify(txt('Додано доріжок · ','Tracks added · ')+tracks.length);
 }
 document.addEventListener('dragover',e=>{

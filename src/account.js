@@ -85,10 +85,8 @@ const localDesk = (() => {
     outcome = "";
     rows = await api("projects");
     resetAtMidnight();
-    p = blankProject();
-    editorSession = false;
-    history = [];future=[];
-    sel = 3;
+    documentStore.close(blankProject());
+    editorSelection.track = 3;
     tab = "projects";
     saveState = "Чернетка · до першої зміни";
     render();
@@ -176,7 +174,7 @@ const localDesk = (() => {
     switching=true;
     try{
       await flush();
-      if (editorSession && active()?.id === id && active().version === rows.find(r=>r.id===id)?.version)
+      if (documentStore.active && active()?.id === id && active().version === rows.find(r=>r.id===id)?.version)
         return navTo("studio");
       const {x,version} = await load(id);
       links.set(x.id,{id,version});
@@ -211,9 +209,7 @@ const localDesk = (() => {
       if (remove) {
         links.delete(p.id);
         saveState = "Чернетка · до першої зміни";
-        switchTo(blankProject(),[],false);
-        editorSession=false;
-        navTo("projects");
+        closeProject();
       } else {
         links.set(p.id,updated);
         p.name = updated.name;
@@ -236,9 +232,7 @@ const localDesk = (() => {
     pending.delete(key);
     if (p.id === key) {
       saveState = "Чернетка · до першої зміни";
-      switchTo(blankProject(),[],false);
-      editorSession=false;
-      navTo("projects");
+      closeProject();
     }
     hub();
     refresh().catch(fail);
@@ -259,7 +253,7 @@ const localDesk = (() => {
       daily: q.daily, remaining: q.remaining, reset: when(q.reset), cost: q.cost,
       shared: shared ? {remaining: ai.sharedRemaining, limit: ai.sharedLimit, reset: when(ai.sharedReset)} : null,
       provider: ai.provider, reason: ai.reason ? coProducer.engineMessage(ai.reason) : "",
-      engines: coProducer.engineSummary(ai), disabled: analyzing || !q.remaining || !editorSession,
+      engines: coProducer.engineSummary(ai), disabled: analyzing || !q.remaining || !documentStore.active,
     };
   }
   function storage() {
@@ -306,7 +300,7 @@ const localDesk = (() => {
       links.set(data.project.id,{id:a.id,version:data.version});
       const original=rows.find(row=>row.id===a.id);
       if(original)original.version=data.version;
-      const selected=sel,position=bar;
+      const selected=editorSelection.track,position=bar;
       switchTo(data.project,[],false);
       focusTrack(Math.min(selected,p.tracks.length-1),Math.min(position,bars(p)-1));
       status('Збережено · локально');
@@ -321,7 +315,7 @@ const localDesk = (() => {
       ${homeHero()}
       <studio-account-panel style="display:contents"></studio-account-panel>
       ${shelf(rows)}
-      ${editorSession ? '<studio-project-history style="display:contents"></studio-project-history>' : ""}
+      ${documentStore.active ? '<studio-project-history style="display:contents"></studio-project-history>' : ""}
 </div>`;
     {$("projectSearch").value=search;filter(search);}
   }

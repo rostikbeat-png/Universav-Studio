@@ -42,7 +42,7 @@ export async function checkDesk(E,send,wait,size) {
     console.log(w,'arrangement w/h, roll h, header w, tracks, tools overflow',dims);
     assert.ok(dims[0]>=w*.56 && dims[1]>=330 && dims[2]>=100);
   }
-  const beforeSplit=await E('JSON.stringify([p,history,rev,cursor])');
+  const beforeSplit=await E('JSON.stringify([p,editHistory.past,rev,cursor])');
   const splitStart=await E('split');
   const [vx,vy]=await point('#resizer');
   await mouse('mousePressed',vx,vy);await mouse('mouseMoved',vx,vy-90);await mouse('mouseReleased',vx,vy-90);
@@ -51,7 +51,7 @@ export async function checkDesk(E,send,wait,size) {
   const [ax,ay]=await point('#resizer');
   await mouse('mousePressed',ax,ay);await mouse('mouseMoved',ax,vy);await mouse('mouseReleased',ax,vy);
   assert.ok(Math.abs((await E('split'))-splitStart)<.02);
-  assert.equal(await E('JSON.stringify([p,history,rev,cursor])'),beforeSplit,'view-only resize');
+  assert.equal(await E('JSON.stringify([p,editHistory.past,rev,cursor])'),beforeSplit,'view-only resize');
   for(const selector of ['.leftGrip','.grip:not(.leftGrip)']) {
     const [x,y]=await point(selector);
     await mouse('mousePressed',x,y);await mouse('mouseMoved',x+40,y);await mouse('mouseReleased',x+40,y);
@@ -265,7 +265,7 @@ export async function checkProjectHome(E,send,wait){
   assert.equal(before.rows.length,1);
   // Real home is a different screen, not an old editor under a project list.
   await E(`document.querySelector('[data-nav="projects"]').click()`);
-  assert.ok(await E(`tab==='projects' && editorSession && $('newLocal') && !$('play') && !$('mixModel') && !$('arr') && !!document.querySelector('.homeReturn')`));
+  assert.ok(await E(`tab==='projects' && documentStore.active && $('newLocal') && !$('play') && !$('mixModel') && !$('arr') && !!document.querySelector('.homeReturn')`));
   assert.ok(await E(`(()=>{
     const panel=document.querySelector('studio-account-panel');
     const storage=panel.querySelector('.overview section progress');
@@ -328,7 +328,7 @@ export async function checkProjectHome(E,send,wait){
   // Page reload lands on the home screen and does not create/open another draft.
   await E('window.previousDocument=true');
   await reload(send,wait);
-  await wait(`$('newLocal') && !$('play') && !editorSession && document.querySelector('.sessionOpen')`);
+  await wait(`$('newLocal') && !$('play') && !documentStore.active && document.querySelector('.sessionOpen')`);
   assert.ok(await E(`!document.querySelector('.homeReturn') && p.tracks.every(t=>!t.notes.length) && !document.querySelector('.transport')`));
   assert.equal(await E(`localDesk.api('projects').then(rows=>rows.length)`),1);
   for(const [w,h] of [[320,640],[390,844],[1440,950]]){
@@ -336,7 +336,7 @@ export async function checkProjectHome(E,send,wait){
     assert.ok(await E(`$('main').scrollWidth<=$('main').clientWidth+1&&$('newLocal').getBoundingClientRect().right<=innerWidth`),'home viewport '+w);
   }
   await E(`document.querySelector('.sessionOpen').click()`);
-  await wait(`$('arr') && editorSession`);
+  await wait(`$('arr') && documentStore.active`);
   assert.equal(await E('localDesk.active().id'),before.id);
   // The home screen has no hidden transport keyboard trigger.
   await E(`navTo('projects');window.homeCursor=cursor`);

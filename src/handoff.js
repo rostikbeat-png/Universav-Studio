@@ -6,7 +6,7 @@ const projectHandoff=(()=>{
    require=(ok,uk,en)=>{if(!ok)throw Error(T(uk,en));}, integer=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b,
    object=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
  let saved=null,plan=null,draft='',feedback='',error=false;
- const same=s=>s&&editorSession&&tab==='studio'&&p===s.project&&p.id===s.id&&rev===s.rev&&s.state===JSON.stringify(p)&&s.user===(hosted?localDesk.profile()?.id:null)&&rec?.state!=='recording';
+ const same=s=>s&&documentStore.active&&tab==='studio'&&p===s.project&&p.id===s.id&&rev===s.rev&&s.state===JSON.stringify(p)&&s.user===(hosted?localDesk.profile()?.id:null)&&rec?.state!=='recording';
  const cancel=()=>{if(plan)producerActions.cancel(plan);plan=null;};
  const finite=n=>Number.isFinite(n)?n:null;
  const cleanRack=arr=>(arr||[]).map(f=>({id:f.id,v:finite(f.v),on:f.on===true}));
@@ -29,7 +29,7 @@ const projectHandoff=(()=>{
   'Do not edit locked tracks, audio sources, or outside exported note range. Keep existing project material unless user specifically requests replace. No unrecognized keys. For larger tasks return several separately reviewable batches, request new context after each Apply. No hidden or automatic edits.'
  ];
  function context(from,to,names=false){
-   require(editorSession&&tab==='studio'&&rec?.state!=='recording',"Відкрий проєкт та заверши запис.","Open a project and finish recording.");
+   require(documentStore.active&&tab==='studio'&&rec?.state!=='recording',"Відкрий проєкт та заверши запис.","Open a project and finish recording.");
    require(integer(from,1,bars(p))&&integer(to,from,bars(p)),"Перевір діапазон тактів.","Check the bar range.");
    cancel();
    const a=(from-1)*16,b=to*16,token=crypto.randomUUID();
@@ -116,7 +116,7 @@ const projectHandoff=(()=>{
  }
  function input(text){draft=text;cancel();$('handoffDiff')?.remove();}
  function open(){
-   if(!editorSession||tab!=='studio')return;
+   if(!documentStore.active||tab!=='studio')return;
    cancel();if(!same(saved)&&saved){feedback=T('Знімок застарів.','Snapshot is stale.');error=true;}
    modal('Keks · '+T('Локальний обмін','Local handoff'),'<div id="handoffBody" class="v"></div>');
    $('modal').addEventListener('close',cancel,{once:true});paint();

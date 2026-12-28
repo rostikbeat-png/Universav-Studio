@@ -40,7 +40,7 @@ async function hearSound(id) {
 function paintBrowser() {
   $("browser").innerHTML = '<studio-browser-head style="display:contents"></studio-browser-head>' +
     '<studio-sound-tabs style="display:contents"></studio-sound-tabs>' +
-    '<small class="destination">' + (sel + 1) + ' · ' + esc(current().name) + ' · ' + tr("Такт ") + (bar + 1) + '</small>' +
+    '<small class="destination">' + (editorSelection.track + 1) + ' · ' + esc(current().name) + ' · ' + tr("Такт ") + (bar + 1) + '</small>' +
     (soundMode === "online" ? onlinePanel(true) : '<studio-browser-sounds style="display:contents"></studio-browser-sounds>');
 }
 function browserSounds() {
@@ -113,7 +113,7 @@ function emptyRegion() {
   });
 }
 function regionTools() {
-  const t=current(), audio=t.inst==="audio", n=t.notes[clipIndex];
+  const t=current(), audio=t.inst==="audio", n=t.notes[editorSelection.clip];
   const r=audio ? n && bar>=Math.floor(n.s/16) && bar<(n.s+n.d)/16 :
     midiRegions(t).find(r=>containsBar(r,bar));
   return { audio, bar, exists:!!r, split:!!r && (audio ? n.s < bar * 16 : bar > r.start) };
@@ -121,7 +121,7 @@ function regionTools() {
 function editRegion(action) {
   if (!guard()) return;
   const t=current(), audio=t.inst==="audio", list=audio?[]:midiRegions(t);
-  const r=audio?t.notes[clipIndex]:list.find(z=>containsBar(z,bar));
+  const r=audio?t.notes[editorSelection.clip]:list.find(z=>containsBar(z,bar));
   if (!r) return;
   const a=audio?r.s:r.start*16, b=audio?a+r.d:a+16*r.bars;
   const inside=n=>audio?n===r:n.s>=a&&n.s<b;
@@ -138,10 +138,10 @@ function editRegion(action) {
     if(action==="delete") {
       t.notes=t.notes.filter(n=>!inside(n));
       if (!audio) t.regions=other;
-      clipIndex=0;
+      editorSelection.clip=0;
     } else if(action==="copy") {
       t.notes.push(...t.notes.filter(inside).map(n=>({...n,s:n.s+b-a})));
-      if(audio) clipIndex=t.notes.length-1;
+      if(audio) editorSelection.clip=t.notes.length-1;
       else t.regions=[...list,{start:b/16,bars:r.bars}];
       bar=Math.floor(b/16);
       cursor=b;
@@ -153,7 +153,7 @@ function editRegion(action) {
       r.d=cut-a;
       if(r.rev) {r.from=point;right.to=point;}
       else {r.to=point;right.from=point;}
-      clipIndex=t.notes.push(right)-1;
+      editorSelection.clip=t.notes.push(right)-1;
     } else {
       t.regions=[...other,{start:r.start,bars:bar-r.start},{start:bar,bars:b/16-bar}];
     }

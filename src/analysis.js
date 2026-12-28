@@ -250,7 +250,7 @@ function tuneMono(buf, frames) {
 }
 async function vocalTool(tune) {
   let t = current(),
-    n = t.notes[clipIndex],
+    n = t.notes[editorSelection.clip],
     id = p.id,
     version = rev,
     b = await clipBuf(n, p);
@@ -271,16 +271,16 @@ async function vocalTool(tune) {
     layer.notes = [{ s: n.s, n: 60, d: n.d, v: n.v, src: asset.id }];
     commit(tr("Корекція · ") + ton(p), () => {
       if (!t.lock) t.mute = true;
-      sel = p.tracks.push(layer) - 1;
-      clipIndex = 0;
+      editorSelection.track = p.tracks.push(layer) - 1;
+      editorSelection.clip = 0;
     });
   } else {
     let layer = track(3, tr("Наспів"), "synth");
     layer.notes = notes.filter((a) => a.s < bars(p) * 16);
     commit(tr("Наспів у MIDI"), () => {
-      sel = p.tracks.push(layer) - 1;
+      editorSelection.track = p.tracks.push(layer) - 1;
       pane = "notes";
-      focused = null;
+      editorSelection.note = null;
     });
   }
 }

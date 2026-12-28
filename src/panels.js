@@ -119,9 +119,9 @@ function assign(id, target=current(), pad) {
   if (n === null) return;
   commit(tr("Семплер · ") + bank[id].name, () => {
     let t=target;
-    sel=p.tracks.indexOf(t);
+    editorSelection.track=p.tracks.indexOf(t);
     if(t.inst==="audio"){
-      t=track(3,tr("Семплер"),"sample");sel=p.tracks.push(t)-1;
+      t=track(3,tr("Семплер"),"sample");editorSelection.track=p.tracks.push(t)-1;
     }
     if (t.inst === "drum") {
       t.map[num(n, 0, 127) | 0] = id;
@@ -133,7 +133,7 @@ function assign(id, target=current(), pad) {
     }
     tab = "studio";
     pane = "notes";
-    masterEdit=false;clipIndex=0;focused=null;
+    masterEdit=false;editorSelection.clip=0;editorSelection.note=null;
   });
 }
 function homeMasthead() {
@@ -144,7 +144,7 @@ function projectPanel() {
   const search=$("projectSearch")?.value??shelfSearch;
   $("main").innerHTML=`<div class="hub projectHome padded v">${homeHero()}
     ${shelf()}
-    ${editorSession ? '<studio-project-history style="display:contents"></studio-project-history>' : ""}
+    ${documentStore.active ? '<studio-project-history style="display:contents"></studio-project-history>' : ""}
     <small>${tr("Дані зберігаються у браузері на цьому пристрої. Для переносу проєкту чи резервної копії використовуйте JSON.")}</small></div>`;
   {$("projectSearch").value=search;filterHome(search);}
 }

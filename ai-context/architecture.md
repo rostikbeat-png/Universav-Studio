@@ -21,7 +21,10 @@ Vite bundles `web/main.tsx` and React into a second inline script. The offline b
 | `core/project-time.ts` | Section lookup, duration and loop bounds. The legacy `cycleRange()` in desktop.js supplies the current editor state. |
 | `separate-signal.ts` | Four-layer stereo separation on PCM arrays. The dialog, cancellation and WAV export remain in separate.js. |
 | `music.js` | Project model, composing rules, `$`, `esc`, `copy` |
-| `io.js` | **All main state** (`p`, `sel`, `bar`, `tab`, `pane`, `history`), `commit`, `recall` (undo), IndexedDB, import and export of JSON and MIDI, recording |
+| `core/edit-history.ts` | Typed undo and redo stacks. Retains 18 edits in memory and exports the last 12 undo entries in the existing offline format. |
+| `core/document-store.ts` | Owns active document, revision and session status. Normal edits preserve document identity for playback. Opening, restoring and applying an approved replacement publish a new reference. The dashboard placeholder is inactive. |
+| `core/editor-selection.ts` | Track, clip, focused note and multi-selection. Selection stays out of project files and undo snapshots. Restore rechecks track and clip bounds. |
+| `io.js` | Connects the stores to legacy readers via `p` and `rev`. Handles editor navigation, save, import/export and recording. Failed mutations restore the previous document. Persistence and rendering failures leave the published document and history together. |
 | `audio.js` | Web Audio: `play`, `stop`, `graph`, `bounce` (render to file) |
 | `ui.js` | HTML helpers `btn`, `ib`, `choose`, `modal`, `notify`, `fail`, keyboard |
 | `web/islands/StudioHeader.tsx`, `Transport.tsx` | Header, project title, undo/redo, playback, tempo, key and meter elements. BPM commits on native change. |
