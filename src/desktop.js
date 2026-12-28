@@ -40,6 +40,7 @@ function transport() {
   return '<studio-transport style="display:contents"></studio-transport>';
 }
 function render() {
+  paintSaveNotice();
   if (!["studio","library","projects","reference"].includes(tab)) tab="studio";
   if(tab==="projects" || !documentStore.active){
     tab="projects";

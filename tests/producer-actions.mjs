@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 import {webcrypto} from 'node:crypto';
+import {createProjectRows} from '../src/core/project-rows.ts';
 import {createEditHistory} from '../src/core/edit-history.ts';
 import * as comparison from '../src/core/project-similarity.ts';
 import * as composition from '../src/core/composition.ts';
@@ -16,7 +17,7 @@ import {bars,unit,secAt} from '../src/core/project-time.ts';
 const source=name=>readFileSync(new URL('../src/'+name,import.meta.url),'utf8');
 const pack=source('pack.json');
 function fixture(hosted=false){
-  const c=createContext({createEditHistory,createDocumentStore,createEditorSelection,createEditorNavigation,...comparison,...composition,...musicTheory,console,structuredClone,crypto:webcrypto,bars,unit,secAt,
+  const c=createContext({createProjectRows,createEditHistory,createDocumentStore,createEditorSelection,createEditorNavigation,...comparison,...composition,...musicTheory,console,structuredClone,crypto:webcrypto,bars,unit,secAt,
     document:{documentElement:{hasAttribute:()=>hosted},getElementById:id=>id==='pack'?{textContent:pack}:null,querySelector:()=>null},
     localStorage:{getItem:()=>null,setItem:()=>{}},language:'en',labels:x=>x,tr:x=>x,locale:()=> 'en-US',
     stop:()=>{},render:()=>{},resetPick:()=>{},updateUndo:()=>{},fail:e=>{throw e},

@@ -117,8 +117,8 @@ Small and independent pieces first.
 
 Order from the audit of 28 December 2026. 6.1 and 6.2 protect user work, so they come before the rest of 4.12. Measurements are in `docs/HANDOFF.md`.
 
-- [ ] **6.1 Safe saving**: two offline tabs must not overwrite each other, a failed server save retries by itself, the offline page asks for persistent storage.
-  Check: tests with two tabs, a lost connection and a version conflict. No silent loss.
+- [x] **6.1 Safe saving**: two offline tabs cannot overwrite each other, a failed server save retries by itself, the offline page asks for persistent storage.
+  Check: `npm run test:saving` covers two tabs, a lost connection and a version conflict.
 - [ ] **6.2 Recording and mix timing**: latency compensation for takes, delay compensation for the compressor, a real limiter.
   Check: a recorded test pulse lands within 5 ms of the grid.
 - [ ] **6.3 Speed**: targeted updates instead of `render()` (with 4.12), smaller undo and offline saves.

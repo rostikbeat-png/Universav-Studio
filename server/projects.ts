@@ -96,7 +96,15 @@ export function projectRoute(db: DatabaseSync, owner: Owner, id: string | null |
   const x = method === 'PATCH' ? { ...storedProject(row?.data), name: body.name } : body.project;
   check(record(x));
   const {bars,name,bpm,tracks} = validate(x);
-  const projectId = id || randomUUID(), savedName = name.trim();
+  let created: string | undefined;
+  if (!id && typeof body.key === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(body.key)) {
+    // The client repeats a create request with the same key when the answer was lost.
+    const existing = query(`SELECT ${columns} FROM projects WHERE owner=? AND id=?`).get(owner, body.key);
+    if (existing) return existing;
+    if (!query('SELECT 1 FROM projects WHERE id=? UNION ALL SELECT 1 FROM bin WHERE id=?').get(body.key, body.key))
+      created = body.key;
+  }
+  const projectId = id || created || randomUUID(), savedName = name.trim();
   x.id = projectId;
   x.name = savedName;
   const data = JSON.stringify(x), bytes = Buffer.byteLength(data);

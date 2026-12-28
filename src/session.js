@@ -51,8 +51,8 @@ async function shelfDo(i,op){
     await localDesk.reloadRows();
     return localDesk.open(copyRow.id);
   }
-  const pos=projects.findIndex(o=>o.id===id),item=projects[pos];
-  if(!item)return;
+  const pos=projects.findIndex(o=>o.id===id);
+  if(pos<0)return;
   if(op==='open')return openProject(pos);
   if(op==='json')return download(r.name+'.json',projectFile(r.x),'application/json');
   if(op==='preview')return previewPart(r.x,0,Math.min(64,bars(r.x)*16));
@@ -63,14 +63,11 @@ async function shelfDo(i,op){
   if(op==='rename'){
     const name=prompt(tr("Назва проєкту"),r.name)?.trim().slice(0,140);
     if(!name)return;
-    const next={...item,x:{...r.x,name},updated:Date.now()};
-    await put("music",next);projects[pos]=next;
+    await changeRow(id,row=>({...row,x:{...row.x,name},updated:Date.now()}));
     if(documentStore.project.id===id) documentStore.project.name=name;
   }else if(op==='trash'){
     if(!confirm(txt('Перемістити в кошик? ','Move to trash? ')+r.name))return;
-    const next={...item,removed:Date.now()};
-    await put("music",next);archived.unshift(next);
-    projects.splice(pos,1);
+    await changeRow(id,row=>({...row,removed:Date.now()}));
     if(documentStore.project.id===id) documentStore.close(blankProject());
   }
   render();
@@ -90,13 +87,11 @@ async function showBin(){
         await localDesk.reloadRows();
       }else{
         if(purge){
-          const tx=store('music','readwrite');tx.delete(r.id);
-          await new Promise((ok,no)=>{tx.transaction.oncomplete=ok;tx.transaction.onabort=()=>no(tx.transaction.error);});
-        }else{
-          const restored={...r,updated:Date.now()};delete restored.removed;
-          await put('music',restored);projects.unshift(restored);
-        }
-        archived=archived.filter(o=>o.id!==r.id);render();
+          if(!await projectRows.purge(r.id))
+            throw Error(txt('Проєкт уже відновлено в іншій вкладці.','The project was already restored in another tab.'));
+          archived=archived.filter(o=>o.id!==r.id);
+        }else await changeRow(r.id,({removed,...row})=>({...row,updated:Date.now()}));
+        render();
       }
       $('modal').close();
     }catch(e){button.disabled=false;fail(e);}

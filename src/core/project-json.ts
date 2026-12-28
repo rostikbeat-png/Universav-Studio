@@ -35,11 +35,8 @@ interface ImportTools {
   validMasterProcessing: (value: unknown) => boolean;
 }
 
-// Keep the editor's sample resolver and asset store outside the file format.
-export function projectWithAssets<T extends { tracks: JsonTrack[] }>(
-  x: T, bank: Record<string, JsonAsset | undefined>, idsOf: (track: JsonTrack) => string[],
-) {
-  const ids = new Set(
+export function projectAssetIds(x: { tracks: JsonTrack[] }, idsOf: (track: JsonTrack) => string[]) {
+  return new Set(
     x.tracks.flatMap((t) => [
       ...idsOf(t),
       ...t.takes.map((n) => n.src),
@@ -47,7 +44,13 @@ export function projectWithAssets<T extends { tracks: JsonTrack[] }>(
       t.sample,
     ]).filter((i): i is string => !!i && i.startsWith("u")),
   );
-  return { ...x, assets: Array.from(ids, (i) => bank[i]) };
+}
+
+// Keep the editor's sample resolver and asset store outside the file format.
+export function projectWithAssets<T extends { tracks: JsonTrack[] }>(
+  x: T, bank: Record<string, JsonAsset | undefined>, idsOf: (track: JsonTrack) => string[],
+) {
+  return { ...x, assets: Array.from(projectAssetIds(x, idsOf), (i) => bank[i]) };
 }
 
 export function isNote(value: unknown): boolean {

@@ -46,6 +46,10 @@ let db,
   projects = [],
   p,
   offlineWrites = new Set(),
+  offlineQueue = new Map(),
+  offlineWriting = null,
+  offlineCopies = new Map(),
+  saveNotice = null,
   offlineFailures = new Set(),
   draft = "",
   proposal = null,
@@ -85,6 +89,7 @@ async function put(k, v) {
     t.transaction.onabort = () => no(t.transaction.error);
   });
 }
+const projectRows = createProjectRows(() => store("music", "readwrite"));
 async function init() {
   try {
     let q = indexedDB.open("UAStudio2", 1);
@@ -105,31 +110,195 @@ async function init() {
   saveState = "Чернетка · до першої зміни";
   editorSelection.track = 3;
   render();
+  checkStorage();
 }
-if (typeof window!=="undefined") window.addEventListener("beforeunload", e=>{
-  if(!hosted&&(offlineWrites.size||offlineFailures.size)){
-    e.preventDefault();e.returnValue=true;
-  }
-});
+if (typeof window!=="undefined") {
+  window.addEventListener("beforeunload", e=>{
+    if(!hosted&&(offlineWrites.size||offlineFailures.size)){
+      e.preventDefault();e.returnValue=true;
+    }
+  });
+  if(!hosted)for(const name of ["focus","pageshow"])window.addEventListener(name,()=>syncOffline().catch(()=>{}));
+}
 function save() {
   if (!documentStore.active) return;
   if (hosted) return localDesk.schedule();
-  const project=documentStore.project;
-  let item = {
-    id: project.id,
-    x: copy(project),
-    history: editHistory.forSave(),
-    updated: Date.now(),
-  };
-  projects = [item, ...projects.filter((o) => o.id !== project.id)];
+  const item = activeRow();
+  listRow(item);
   saveState = "Збереження…";
   scheduleProjectWorker(item);
-  const writing = put("music", item)
-    .then(() => {offlineFailures.delete(item.id);if(documentStore.project.id===item.id)status("Збережено");})
-    .catch(() => {offlineFailures.add(item.id);if(documentStore.project.id===item.id)status("Не збережено · експортуйте JSON");})
-    .finally(()=>offlineWrites.delete(writing));
-  offlineWrites.add(writing);
-  return writing;
+  offlineQueue.set(item.id, item);
+  if (!offlineWriting) {
+    const writing = offlineWriting = writeOffline();
+    offlineWrites.add(writing);
+    writing.finally(() => offlineWrites.delete(writing));
+  }
+  return offlineWriting;
+}
+function activeRow() {
+  const project = documentStore.project;
+  return {id:project.id, x:copy(project), history:editHistory.forSave(), updated:Date.now(), stamp:uid()};
+}
+function listRow(row) {
+  projects = projects.filter(o => o.id !== row.id);
+  archived = archived.filter(o => o.id !== row.id);
+  (row.removed ? archived : projects).unshift(row);
+}
+// One write at a time. Only the latest state of each project waits for its turn.
+async function writeOffline() {
+  try {
+    while (offlineQueue.size) {
+      const [id, item] = offlineQueue.entries().next().value;
+      offlineQueue.delete(id);
+      try {
+        const other = await projectRows.write(item);
+        if (other) { await keepBothOffline(item, other); continue; }
+        offlineFailures.delete(id);
+        if (documentStore.project.id === id && !offlineQueue.has(id)) status("Збережено");
+        if (offlineCopies.has(id)) {
+          showSaveNotice({...offlineCopies.get(id), copy:item.x.name});
+          offlineCopies.delete(id);
+        }
+        if (!storagePersistent && !storageAsked) checkStorage(true);
+      } catch {
+        offlineFailures.add(id);
+        if (documentStore.project.id === id) status("Не збережено · експортуйте JSON");
+      }
+    }
+  } finally { offlineWriting = null; }
+}
+// The project title lives in the transport bar.
+function refreshIdentity() {
+  document.querySelector("studio-transport")?.refresh();
+  transportUI();
+}
+const conflictName = name => name.slice(0, 130) + tr(" · копія");
+// Another tab saved this project after this tab had opened it. The stored version keeps
+// its place, the work of this tab goes on as a separate project.
+async function keepBothOffline(item, other) {
+  await loadRowAudio([other]).catch(() => {});
+  const id = uid();
+  let mine;
+  if (documentStore.active && documentStore.project.id === item.id) {
+    documentStore.fork(id, conflictName);
+    mine = activeRow();
+    refreshIdentity();
+  } else {
+    mine = {...(offlineQueue.get(item.id) ?? item), id, stamp:uid()};
+    for (const x of [mine.x, ...mine.history.map(entry => entry.x)]) {
+      x.id = id;
+      x.name = conflictName(x.name);
+    }
+  }
+  offlineQueue.delete(item.id);
+  offlineFailures.delete(item.id);
+  listRow(other);
+  listRow(mine);
+  offlineQueue.set(id, mine);
+  offlineCopies.set(id, {original:other.x.name, removed:!!other.removed});
+  if (tab === "projects") render();
+}
+// Recordings added in another tab are in the database, but not in the memory of this one.
+async function loadRowAudio(rows) {
+  const missing = new Set(rows.flatMap(row => [...projectAssetIds(row.x, idsOf)]).filter(id => !bank[id]));
+  for (const id of missing) {
+    const asset = await request(store("audio").get(id));
+    if (asset) bank[id] = asset;
+  }
+}
+// Changes the stored version of a project from the list and keeps the list current.
+async function changeRow(id, edit) {
+  await Promise.all([...offlineWrites]);
+  const item = [...projects, ...archived].find(o => o.id === id);
+  const next = await projectRows.update(id, stored => {
+    const current = !stored || rowStamp(stored) === rowStamp(item) || projectRows.based(stored) ? item : stored;
+    return {...edit(current), stamp:uid()};
+  });
+  await loadRowAudio([next]);
+  listRow(next);
+  return next;
+}
+function editorIdle() {
+  return !playing && rec?.state !== "recording" && tab === "studio" && !$("modal").open &&
+    !document.querySelector("input:focus,select:focus,textarea:focus,[contenteditable]:focus") &&
+    !document.hidden && !busy && !proposal && !document.querySelector(".moving");
+}
+function adoptVersion(project, history = []) {
+  const selected = editorSelection.track, position = bar;
+  switchTo(project, history, false);
+  focusTrack(Math.min(selected, p.tracks.length - 1), Math.min(position, bars(p) - 1));
+  notify(txt("Отримано зміни з іншої сесії", "Updated from another session"));
+}
+// Shows what other tabs saved. Never touches a document with unsaved work.
+async function syncOffline() {
+  if (hosted || !db || offlineWriting) return;
+  if (tab === "projects") {
+    const rows = await request(store("music").getAll());
+    if (offlineWriting || tab !== "projects" || $("modal").open) return;
+    const known = new Map([...projects, ...archived].map(row => [row.id, row]));
+    if (rows.length === known.size && rows.every(row => known.has(row.id) && rowStamp(row) === rowStamp(known.get(row.id)))) return;
+    await loadRowAudio(rows);
+    if (offlineWriting) return;
+    const fresh = rows.map(row => offlineFailures.has(row.id) ? known.get(row.id) : row);
+    fresh.push(...[...known.values()].filter(row => offlineFailures.has(row.id) && !rows.some(o => o.id === row.id)));
+    fresh.sort((a, b) => (b.updated || 0) - (a.updated || 0));
+    projects = fresh.filter(row => !row.removed);
+    archived = fresh.filter(row => row.removed);
+    if (tab === "projects") render();
+    return;
+  }
+  const project = documentStore.project, stamp = documentStore.revision;
+  const idle = () => documentStore.active && documentStore.project === project && documentStore.revision === stamp &&
+    !offlineWriting && !offlineFailures.has(project.id) && editorIdle();
+  if (!idle()) return;
+  const row = await request(store("music").get(project.id));
+  if (!row || row.removed || projectRows.based(row)) return;
+  await loadRowAudio([row]);
+  if (!idle()) return;
+  projectRows.opened(row);
+  listRow(row);
+  adoptVersion(copy(row.x), copy(row.history));
+  status("Збережено");
+}
+function showSaveNotice(notice) {
+  saveNotice = notice;
+  paintSaveNotice();
+}
+// Stays on screen until the user closes it and follows the language of the interface.
+function paintSaveNotice() {
+  let box = $("saveNotice");
+  if (!saveNotice) return box?.remove();
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "saveNotice";
+    box.setAttribute("role", "alert");
+    document.body.append(box);
+  }
+  const {original, copy:own, removed} = saveNotice;
+  const place = "«" + esc(original) + "»" + (removed ? txt(" (у кошику)", " (in the trash)") : "");
+  box.innerHTML = "<b>" + txt("Проєкт змінено в іншій вкладці", "This project was changed in another tab") + "</b><p>" +
+    txt("Обидві версії збережено. Зміни з іншої вкладки: " + place + ". Зміни з цієї вкладки: «" + esc(own) + "».",
+      "Both versions are saved. Changes from the other tab: " + place + ". Changes from this tab: «" + esc(own) + "».") +
+    "</p>" + btn(txt("Зрозуміло", "Got it"), "showSaveNotice(null)", "primary");
+}
+// Without persistent storage the browser may delete offline projects when space is low.
+let storagePersistent = null, storageAsked = false;
+async function checkStorage(ask = false) {
+  if (hosted) return;
+  try {
+    storagePersistent = !!(await navigator.storage.persisted());
+    if (!storagePersistent && ask && !storageAsked) {
+      storageAsked = true;
+      storagePersistent = !!(await navigator.storage.persist());
+    }
+  } catch { storagePersistent = false; }
+  if ($("storageNote")) $("storageNote").textContent = storageText();
+}
+function storageText() {
+  if (storagePersistent === null) return "";
+  return storagePersistent
+    ? txt("Сховище постійне: браузер не видалить проєкти без вашої дії.", "Storage is persistent: the browser will not delete projects by itself.")
+    : txt("Браузер може очистити це сховище, якщо бракуватиме місця. Регулярно експортуйте JSON.", "The browser may clear this storage when space is low. Export JSON regularly.");
 }
 function status(s) {
   saveState = s;
@@ -146,9 +315,9 @@ async function saveGeneratedProject(x,source){
   await Promise.all([...offlineWrites]);
   requireCreationSource(source);
   if(offlineFailures.has(source.id))throw Error(language==="en"?"Save or back up the current project first.":"Спочатку збережи поточний проєкт або зроби резервну копію.");
-  const item={id:x.id,x:copy(x),history:[],updated:Date.now()};
-  await put("music",item);
-  projects=[item,...projects.filter(o=>o.id!==x.id)];
+  const item={id:x.id,x:copy(x),history:[],updated:Date.now(),stamp:uid()};
+  await projectRows.write(item);
+  listRow(item);
   const result={id:x.id,name:x.name,opened:false};
   if(creationCurrent(source)){
     message="";saveState="Збережено";
@@ -412,7 +581,8 @@ async function record() {
           tr("Дубль ") + new Date().toLocaleTimeString(locale()),
           new Uint8Array(await new Blob(data).arrayBuffer()),
         );
-        if (id === documentStore.project.id) await place(e.id, at, true, {},target);
+        // A save conflict during the take gives the same document a new id.
+        if (project === documentStore.project || id === documentStore.project.id) await place(e.id, at, true, {},target);
       } catch (e) {
         fail(e);
       }

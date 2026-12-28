@@ -56,6 +56,17 @@ export function createDocumentStore(
       install(target);
     },
 
+    // The open document becomes a separate project. Undo snapshots follow it, so
+    // stepping back cannot return to the identity of the original.
+    fork(id: string, rename: (name: string) => string) {
+      if (!active || !project) throw new Error('No active document');
+      for (const x of [project, ...[...history.past, ...history.future].map(entry => entry.x)]) {
+        x.id = id;
+        x.name = rename(x.name);
+      }
+      install(project);
+    },
+
     restore(index?: number, redo = false) {
       if (!active || !project) return false;
       const next = history.restore(project, index, redo);

@@ -24,6 +24,7 @@ Vite bundles `web/main.tsx` and React into a second inline script. The offline b
 | `music.js` | Project model, composing rules, `$`, `esc`, `copy` |
 | `core/edit-history.ts` | Typed undo and redo stacks. Retains 18 edits in memory and exports the last 12 undo entries in the existing offline format. |
 | `core/document-store.ts` | Owns active document, revision and session status. Normal edits preserve document identity for playback. Opening, restoring and applying an approved replacement publish a new reference. The dashboard placeholder is inactive. |
+| `core/project-rows.ts` | Offline project rows in IndexedDB. Reads and writes a row in one transaction and refuses to overwrite a version that this tab did not open or write. |
 | `core/editor-selection.ts` | Track, clip, focused note and multi-selection. Selection stays out of project files and undo snapshots. Restore rechecks track and clip bounds. |
 | `core/editor-navigation.ts` | Typed owner for tab, pane, bar, scope and panel layout. Legacy scripts read and write compatibility globals while the store remains the source of truth. |
 | `web/bridge.ts` | Typed external-store subscriptions include narrow `useStudioSelector` subscriptions and key selectors for in-place project snapshots, reducing unrelated React rerenders. |
@@ -60,6 +61,13 @@ The server entry point is `server/main.ts`. Run `npm start` to compile and start
 SQLite runs in WAL mode. New data can sit in the `-wal` file next to the database. A copy of the `.sqlite` file alone can be empty: stop the server and copy all files that start with the database name.
 
 Offline data belongs to the page address. If the file moves or the address changes, the browser shows an empty project list. Do not change the database name or keys.
+
+Saving never replaces work it has not seen:
+
+- **Offline** rows carry a `stamp` that changes with every write. The field belongs to the row, not to the project format. When the stored stamp is unknown to the tab, `keepBothOffline()` in `io.js` gives the open project a new id and the name suffix "копія", and the stored version stays. Rename, trash, restore and purge also work on the stored row, not on the list in memory.
+- **Server** saves send the `version` they are based on. After 409 `resolveConflict()` in `account.js` does the same with a new server project. If the server already holds what this tab sent earlier without getting an answer, it only takes over the version. A create request has a `key`, so a repeated one does not make a second project.
+- Lost connections, 408, 429 and 5xx are repeated after 2, 5, 15, 30 and then every 60 seconds, and at once when the browser is online again or the user returns to the tab. Other errors wait for the user.
+- `showSaveNotice()` tells the user where both versions are and stays until it is closed.
 
 ## Server facts that surprise people
 

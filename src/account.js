@@ -3,6 +3,10 @@ const localDesk = (() => {
   if (!hosted) return;
   let user, rows = [], timer, writing, analyzing = false, resetTimer, switching = false, rowsEpoch=0, listTicket=0, listState="ready";
   const pending = new Map(), links = new Map();
+  // Requests without an answer, ids for projects being created, copies made after a conflict.
+  const unanswered = new Map(), createKeys = new Map(), copies = new Map();
+  const retryDelays = [2000,5000,15000,30000,60000];
+  let retryTimer, retries = 0;
   const channel = new BroadcastChannel("studio05-session");
   let outcome = location.hash;
   if (/^#auth-(ok|failed|collision)$/.test(outcome)) window.history.replaceState(null,"","/");
@@ -36,12 +40,13 @@ const localDesk = (() => {
     }finally{switching=false;}
   }
   async function api(path, method = "GET", data) {
+    const lost = cause => { throw Object.assign(cause,{unanswered:true}); };
     const r = await fetch("/api/" + path, {
       method, headers: {"Content-Type":"application/json", ...(user && {"X-Studio-User":user.id})},
-      body: data && JSON.stringify(data),
+      body: typeof data === "string" ? data : data && JSON.stringify(data),
       signal: AbortSignal.timeout(path==="vst"?105000:qwenModels.includes(data?.model)&&['mix','blueprint','actions','mastering'].includes(path)?135000:45000),
-    });
-    const value = await r.json();
+    }).catch(lost);
+    const value = await r.json().catch(lost);
     if (!r.ok) throw Object.assign(Error(coProducer.engineMessage(value.error)), {status:r.status});
     return value;
   }
@@ -99,6 +104,7 @@ const localDesk = (() => {
   }
   function flush() {
     clearTimeout(timer);
+    clearTimeout(retryTimer);
     if (writing) return writing;
     writing = drain().finally(() => { writing = null; });
     return writing;
@@ -108,32 +114,115 @@ const localDesk = (() => {
       const [key,x] = pending.entries().next().value;
       pending.delete(key);
       const old = links.get(key);
+      let body;
       try {
         const project = projectData(x);
         if (project.assets.reduce((n,a)=>n+(a?.audio.length||0),0) >= 32*1048576)
           throw Error(tr("Аудіо перевищує ліміт 32 МіБ. Експортуйте JSON"));
-        const row = await api(old ? "projects/"+old.id : "projects", old?"PUT":"POST",
-          {project,version:old?.version});
+        if (!old && !createKeys.has(key)) createKeys.set(key,newKey());
+        body = JSON.stringify(old ? {project,version:old.version} : {project,key:createKeys.get(key)});
+        let row;
+        try { row = await api(old ? "projects/"+old.id : "projects", old?"PUT":"POST", body); }
+        catch (e) {
+          if (!old || e.status !== 409) throw e;
+          await resolveConflict(key,x,old);
+          continue;
+        }
+        // The repeated request may have returned a project created by the first one.
+        if (!old && unanswered.has(key) && !pending.has(key)) pending.set(key,x);
+        unanswered.delete(key);
+        createKeys.delete(key);
         links.set(key,row);
         rowsEpoch++;
         rows = [row,...rows.filter(r => r.id !== row.id)];
         projects = [{id:key,print:fingerprint(x)},...projects.filter(i => i.id !== key)].slice(0,12);
         if (documentStore.project.id === key && !pending.has(key)) status("Збережено · локально");
+        if (copies.has(key)) {
+          showSaveNotice({...copies.get(key),copy:row.name});
+          copies.delete(key);
+          api("projects").then(fresh=>{rows=fresh;rowsEpoch++;if(tab==="projects")hub();}).catch(()=>{});
+        }
         if (tab === "projects") hub();
       } catch (e) {
         if (!pending.has(key)) pending.set(key,x);
-        status("Не збережено · експортуйте JSON");
+        const temporary = e.unanswered || e.status === 408 || e.status === 429 || e.status >= 500;
+        if (temporary && body) {
+          const sent = unanswered.get(key) ?? new Set();
+          unanswered.set(key,sent.add(old ? contentHash(serverForm(JSON.parse(body).project,old.id)) : ""));
+        }
+        status(temporary ? "Не збережено · повторюю спробу" : "Не збережено · експортуйте JSON");
         if (tab === "projects") hub();
-        throw e;
+        if (!temporary) throw e;
+        clearTimeout(retryTimer);
+        retryTimer = setTimeout(retry, retryDelays[Math.min(retries++,retryDelays.length-1)]);
+        throw Object.assign(Error(tr("Немає зв’язку із сервером. Не закривайте вкладку: збереження повториться автоматично.")),{status:e.status,cause:e});
       }
     }
+    if (retries) {
+      retries = 0;
+      notify(tr("Зв’язок відновлено. Зміни збережено."));
+    }
   }
+  // The status line already tells about the failure, so repeated attempts stay quiet.
+  function retry() {
+    if (pending.size && !switching) flush().catch(()=>{});
+    else if (pending.size) retryTimer = setTimeout(retry,retryDelays[0]);
+  }
+  // The server stores the project under its own id and with a trimmed name.
+  const serverForm = (project,id) => JSON.stringify({...project,id,name:project.name.trim()});
+  // 53-bit content hash, so that unanswered requests do not keep 32 MiB strings in memory.
+  function contentHash(text) {
+    let a = 0xdeadbeef, b = 0x41c6ce57;
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i);
+      a = Math.imul(a ^ c,2654435761);
+      b = Math.imul(b ^ c,1597334677);
+    }
+    a = Math.imul(a ^ (a >>> 16),2246822507) ^ Math.imul(b ^ (b >>> 13),3266489909);
+    b = Math.imul(b ^ (b >>> 16),2246822507) ^ Math.imul(a ^ (a >>> 13),3266489909);
+    return 4294967296 * (2097151 & b) + (a >>> 0);
+  }
+  function newKey() {
+    const hex = Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,"0")).join("");
+    return hex.replace(/^(.{8})(.{4})(.{4})(.{4})/,"$1-$2-$3-$4-");
+  }
+  // The server holds a version that this tab has not seen. Either it is our own earlier
+  // request whose answer was lost, or somebody else's work. In the second case that work
+  // keeps the project and the changes of this tab become a new one.
+  async function resolveConflict(key,x,old) {
+    const remote = await api("projects/"+old.id);
+    if (unanswered.get(key)?.has(contentHash(JSON.stringify(remote.project)))) {
+      unanswered.delete(key);
+      links.set(key,{...old,version:remote.version});
+      if (!pending.has(key)) pending.set(key,x);
+      return;
+    }
+    unanswered.delete(key);
+    const id = uid();
+    let mine = pending.get(key) ?? x;
+    if (documentStore.active && documentStore.project.id === key) {
+      documentStore.fork(id,conflictName);
+      mine = documentStore.project;
+      refreshIdentity();
+    } else {
+      mine.id = id;
+      mine.name = conflictName(mine.name);
+    }
+    links.delete(key);
+    pending.delete(key);
+    pending.set(id,mine);
+    copies.set(id,{original:remote.project.name});
+  }
+  window.addEventListener("online",retry);
   window.addEventListener("beforeunload", e => {
     if (pending.size || writing) { e.preventDefault(); e.returnValue = true; }
   });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) flush().catch(fail);
-    else if (user) refresh().catch(fail);
+    else if (user) {
+      retry();
+      refresh().catch(fail);
+    }
   });
   function resetAtMidnight() {
     clearTimeout(resetTimer);
@@ -230,6 +319,7 @@ const localDesk = (() => {
     if (!discard) return download(x.name+".json",projectFile(x),"application/json");
     if (!confirm(tr("Відкинути незбережені зміни в «")+x.name+tr("»? Збережена версія залишиться на сервері."))) return;
     pending.delete(key);
+    unanswered.delete(key);
     if (p.id === key) {
       saveState = "Чернетка · до першої зміни";
       closeProject();
@@ -284,9 +374,7 @@ const localDesk = (() => {
   let checking=false;
   async function checkRevision(){
     const a=active(),old=documentStore.project,stamp=documentStore.revision;
-    const idle=()=>a && active()===a && documentStore.project===old && documentStore.revision===stamp && !writing && !switching && !pending.size &&
-      !playing && rec?.state!=='recording' && tab==='studio' && !$('modal').open &&
-      !document.querySelector('input:focus,select:focus,textarea:focus,[contenteditable]:focus') && !document.hidden && !busy && !proposal && !document.querySelector('.moving');
+    const idle=()=>a && active()===a && documentStore.project===old && documentStore.revision===stamp && !writing && !switching && !pending.size && editorIdle();
     if(checking || !idle())return;
     checking=true;
     try{
@@ -300,11 +388,8 @@ const localDesk = (() => {
       links.set(data.project.id,{id:a.id,version:data.version});
       const original=rows.find(row=>row.id===a.id);
       if(original)original.version=data.version;
-      const selected=editorSelection.track,position=bar;
-      switchTo(data.project,[],false);
-      focusTrack(Math.min(selected,p.tracks.length-1),Math.min(position,bars(p)-1));
+      adoptVersion(data.project);
       status('Збережено · локально');
-      notify(txt('Отримано зміни з іншої сесії','Updated from another session'));
     }catch(e){if(idle()&&[401,404].includes(e.status))status(txt('Немає доступу · експортуй JSON','Access lost · export JSON'));}
     finally{checking=false;}
   }

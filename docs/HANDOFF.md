@@ -22,7 +22,7 @@ What is left of the legacy architecture:
 - `render()` in `src/desktop.js` rebuilds the page through `innerHTML` after most edits.
 - `src/bridge.js` connects React with the global scope.
 - `p` and `rev` are read aliases for the document store. The audio engine compares documents by identity, so do not remove the aliases only for appearance.
-- About 8,100 lines in `src/*.js` share one scope. The plugin in `vite.offline.config.mjs` joins them as text and removes `export` with a regular expression. Vite itself bundles only HTML, CSS and React. The step depends on `stripTypeScriptTypes`, an experimental Node function.
+- about 8,400 lines in `src/*.js` share one scope. The plugin in `vite.offline.config.mjs` joins them as text and removes `export` with a regular expression. Vite itself bundles only HTML, CSS and React. The step depends on `stripTypeScriptTypes`, an experimental Node function.
 
 Apple sign-in was removed on purpose. Do not restore it without a request.
 
@@ -49,10 +49,8 @@ P0: none found.
 
 ### P1, before a release
 
-1. **Two offline tabs overwrite each other.** `save()` in `src/io.js` writes the whole project without a version check. An older copy removed a note in a test.
-2. **A failed server save does not retry.** `drain()` in `src/account.js` keeps the change in memory. The next attempt needs another edit, a hidden tab or the project page. In a test nothing was sent for 12 seconds.
-3. **Recorded takes are shifted.** `record()` in `src/io.js` starts playback 12 to 31 ms after the recorder and places the take at the start of the bar. The device latency (20 to 60 ms by the browser estimate) is displayed but not used.
-4. **Edits are slow in large projects.**
+1. **Recorded takes are shifted.** `record()` in `src/io.js` starts playback 12 to 31 ms after the recorder and places the take at the start of the bar. The device latency (20 to 60 ms by the browser estimate) is displayed but not used.
+2. **Edits are slow in large projects.**
 
    | Project | One edit | JSON saved per edit |
    | --- | --- | --- |
@@ -60,14 +58,16 @@ P0: none found.
    | 24 tracks, 11,500 notes | 259 ms | 2.8 MB |
    | 60 tracks, 59,000 notes | 1,239 ms | 14.6 MB |
 
-5. **Server projects hold at most 32 MiB of base64 audio**, about 2 min 20 s of 16-bit 44.1 kHz stereo WAV in total.
-6. **Personal data in public Git history.** The current files are clean, the old commits are not. The owner decides about rewriting history.
+3. **Server projects hold at most 32 MiB of base64 audio**, about 2 min 20 s of 16-bit 44.1 kHz stereo WAV in total.
+4. **Personal data in public Git history.** The current files are clean, the old commits are not. The owner decides about rewriting history.
+
+Closed in step 6.1: overwriting between two tabs, server saves without a retry, missing request for persistent storage. See "Storage" in [architecture.md](../ai-context/architecture.md).
 
 ### P2
 
 - The compressor delays its track by 6 ms relative to the others.
 - The `limit` effect is a hard clip without oversampling. A 7 kHz tone gave an alias at 13 kHz, 22.6 dB below the tone.
-- The offline page does not ask for persistent storage, so the browser may delete projects.
+- A server project that was moved to the trash or is no longer shared cannot be saved from an open tab. The tab shows "Unsaved · export JSON" and keeps the change until it is closed.
 - The project worker gets a full copy of the project on every offline save and nobody reads the answer (plan step 0.6, owner decides).
 - `dist/Studio.html` is 8 MB in every commit that changes it (plan step 5.2, owner decides).
 
@@ -78,9 +78,8 @@ P0: none found.
 
 ## 4. Next work
 
-1. Safe saving, plan step 6.1. Start with a failing test for two offline tabs.
-2. Recording and mix timing, 6.2.
-3. Speed together with step 4.12, then 6.4 and 6.5.
+1. Recording and mix timing, plan step 6.2.
+2. Speed together with step 4.12, then 6.4 and 6.5.
 
 Decisions for the owner: Git history (0.4), the project worker (0.6), database move and old scripts (1.3 to 1.5), distribution of `dist/Studio.html` (5.2).
 
@@ -101,7 +100,8 @@ npm run typecheck
 npm test                 # verifier
 npm run test:unit
 npm run test:server
-npm run test:browser     # needs Chrome
+npm run test:browser     # needs Chrome, includes test:saving
+npm run test:saving      # two tabs, conflicts, lost connection
 npm run test:audio       # needs Chrome
 npm start                # server on http://127.0.0.1:8767/
 ```

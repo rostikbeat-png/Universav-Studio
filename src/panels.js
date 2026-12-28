@@ -145,7 +145,8 @@ function projectPanel() {
   $("main").innerHTML=`<div class="hub projectHome padded v">${homeHero()}
     ${shelf()}
     ${documentStore.active ? '<studio-project-history style="display:contents"></studio-project-history>' : ""}
-    <small>${tr("Дані зберігаються у браузері на цьому пристрої. Для переносу проєкту чи резервної копії використовуйте JSON.")}</small></div>`;
+    <small>${tr("Дані зберігаються у браузері на цьому пристрої. Для переносу проєкту чи резервної копії використовуйте JSON.")}</small>
+    <small id="storageNote">${storageText()}</small></div>`;
   {$("projectSearch").value=search;filterHome(search);}
 }
 function snapshot() {
@@ -156,7 +157,10 @@ function openProject(i) {
   message = "";
   if(!projects[i])return;
   saveState=offlineFailures.has(projects[i].id)?"Не збережено · експортуйте JSON":"Збережено";
+  projectRows.opened(projects[i]);
   switchTo(copy(projects[i].x), copy(projects[i].history),false);
+  // The list can be older than the database.
+  syncOffline().catch(fail);
 }
 function freshProject(names=[]){
   const x=blankProject(), base=x.name, taken=new Set(names.map(s=>String(s).toLowerCase()));

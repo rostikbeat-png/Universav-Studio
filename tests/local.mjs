@@ -72,6 +72,24 @@ try {
   await call('analysis','POST',A,{id:created.id,version:99},409);
   const saved = (await call(path,'PUT',A,{version:1,project:{...project,bpm:110}})).body;
   await call(path,'PUT',A,{version:1,project},409);
+  {
+    // A create request repeated with the same key returns the same project.
+    const key='11111111-2222-4333-8444-555555555555', before=(await call('projects','GET',A)).body.length;
+    const one=(await call('projects','POST',A,{project,key})).body, again=(await call('projects','POST',A,{project,key})).body;
+    assert.deepEqual([one.id,again.id,again.version],[key,key,1]);
+    assert.equal((await call('projects','GET',A)).body.length,before+1);
+    // Another account cannot reach or reveal that project by guessing the key.
+    const foreign=(await call('projects','POST',B,{project,key})).body;
+    assert.notEqual(foreign.id,key);
+    const odd=(await call('projects','POST',A,{project,key:'../x'})).body;
+    assert.match(odd.id,/^[0-9a-f-]{36}$/);
+    for(const [who,id] of [[A,key],[B,foreign.id],[A,odd.id]])await call('projects/'+id,'DELETE',who,{version:1});
+    // The key of a project in the trash is not reused.
+    const later=(await call('projects','POST',A,{project,key})).body;
+    assert.notEqual(later.id,key);
+    await call('projects/'+later.id,'DELETE',A,{version:1});
+    for(const [who,id] of [[A,key],[A,odd.id],[A,later.id],[B,foreign.id]])await call('library/purge','POST',who,{id});
+  }
   const current = (await call(path,'PATCH',A,{version:saved.version,name:'Version 3'})).body;
   assert.equal((await call('analysis','POST',A,current)).body.quota.remaining,1);
   await stop();

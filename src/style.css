@@ -306,6 +306,24 @@ dialog::backdrop {
 #toast.visible {
   display: block;
 }
+#saveNotice {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(460px, 94vw);
+  max-height: 60vh;
+  overflow: auto;
+  background: #eee9ff;
+  color: #15151d;
+  padding: 14px 17px;
+  border-radius: 10px;
+  z-index: 20;
+  overflow-wrap: anywhere;
+}
+#saveNotice p {
+  margin: 6px 0 10px;
+}
 .onlySmall {
   display: none;
 }

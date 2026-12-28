@@ -140,7 +140,10 @@ function navTo(k) {
   drawer = false;
   mobileOpen = false;
   render();
-  if(tab==="projects"&&hosted)localDesk.refresh().catch(fail);
+  if(tab==="projects"){
+    if(hosted)localDesk.refresh().catch(fail);
+    else syncOffline().catch(fail);
+  }
 }
 function producerToggle() {
   tab = "studio";
