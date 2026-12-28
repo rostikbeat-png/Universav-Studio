@@ -58,14 +58,21 @@ const tests = readdirSync('tests').filter(f => f.endsWith('.mjs')).filter(f => {
   const s = readFileSync('tests/' + f, 'utf8');
   return !/^export /m.test(s) && !/chrome\.exe|CHROME_PATH/.test(s);
 });
-const queue = [...tests];
-await Promise.all(Array.from({ length: 4 }, async () => {
+// These measure real time. Next to three other tests they would measure how busy the computer is,
+// so they run alone, after the rest.
+const REAL_TIME = ['speed-browser.mjs', 'timing-browser.mjs'];
+const drain = async queue => {
   for (let f; (f = queue.shift());) {
     const r = await run(process.execPath, ['tests/' + f]);
     const ok = r.code === 0 && r.out.includes('PASS');
-    report('tests/' + f, ok, ok ? '' : r.code === 0 ? 'exit 0 but printed no PASS' : tail(r.out));
+    // The last lines of a failure are the stack, the FAIL lines say what was measured.
+    const failed = r.out.split('\n').filter(l => l.startsWith('FAIL')).map(l => '\n       ' + l.slice(0, 220)).join('');
+    report('tests/' + f, ok, ok ? '' : r.code === 0 ? 'exit 0 but printed no PASS' : failed + tail(r.out));
   }
-}));
+};
+const together = tests.filter(f => !REAL_TIME.includes(f));
+await Promise.all(Array.from({ length: 4 }, () => drain(together)));
+await drain(tests.filter(f => REAL_TIME.includes(f)));
 
 // 5. Real browser.
 if (process.argv.includes('--no-browser')) console.log('skip browser smoke (--no-browser)');

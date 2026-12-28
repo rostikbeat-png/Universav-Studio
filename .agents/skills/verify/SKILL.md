@@ -43,4 +43,4 @@ These files only export functions for `tests/browser.mjs`. Running them directly
 
 ## Browser tests that verify does not run
 
-`tests/browser.mjs`, `tests/saving-browser.mjs`, `tests/speed-browser.mjs`, `tests/audio-tools.mjs`, `tests/sound-browser.mjs`, `tests/timing-browser.mjs` and `tests/limiter-browser.mjs` need Chrome and take longer. Run them with `npm run test:browser` and `npm run test:audio`. They find Chrome through `tests/chrome.mjs`. If they do not, set `CHROME_PATH`. `npm run test:speed` measures time: run it again on its own if it fails while other programs are busy.
+`tests/browser.mjs`, `tests/saving-browser.mjs`, `tests/speed-browser.mjs`, `tests/audio-tools.mjs`, `tests/sound-browser.mjs`, `tests/timing-browser.mjs` and `tests/limiter-browser.mjs` need Chrome and take longer. Run them with `npm run test:browser` and `npm run test:audio`. They find Chrome through `tests/chrome.mjs`. If they do not, set `CHROME_PATH`. `verify` runs `speed-browser.mjs` and `timing-browser.mjs` alone after the other tests, because they measure real time. `npm run test:speed` measures time: run it again on its own if it fails while other programs are busy.

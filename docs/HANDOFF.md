@@ -79,6 +79,8 @@ Closed in step 6.2a: new projects have a look-ahead limiter. A tone 12 dB over t
 
 Closed after the first CI run of `bd50e10`: a clip or sample that does not begin with silence could start with a click. The gain was still 1 for the first frame when the start time was rounded, at 188 of 2048 start positions on Windows and Linux. It has nothing to do with the limiter, whose test on Linux found it: Chrome without a sound card decodes files to 44.1 kHz there, so the test file no longer began with zero. `startLevel()` in `src/audio.js` fixes it, `tests/timing-browser.mjs` checks 2048 starts. Old projects lose only these clicks, all other samples are the same.
 
+The recording test repeats a take when its own test microphone was late or the output clock jumped while the recorders started, and prints how many. CI had one take 8 ms off for this reason; one block that is 4 ms late moves a take by up to 5 ms. The limit stays 5 ms, and a program without latency compensation still fails with 25 and 120 ms. A real sound card on an overloaded computer can shift a take in the same way, the browser gives no sign of it. `verify` runs the speed and timing tests alone, after the others.
+
 Closed in step 6.2: takes 144 to 166 ms late, tracks and exports 6 ms late after each compressor, the metronome 6 ms ahead of a compressed track.
 
 Closed in step 6.1: overwriting between two tabs, server saves without a retry, missing request for persistent storage. See "Storage" in [architecture.md](../ai-context/architecture.md).
