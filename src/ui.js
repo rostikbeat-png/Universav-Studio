@@ -196,34 +196,7 @@ function revealBar() {
   )
     a.scrollLeft = Math.max(0, xx - w);
 }
-function spark(notes, start, end, dr = false) {
-  let lo = Math.min(...notes.map((n) => n.n)),
-    hi = Math.max(...notes.map((n) => n.n));
-  return (
-    '<svg viewBox="0 0 160 36" preserveAspectRatio="none">' +
-    notes
-      .map(
-        (n) =>
-          '<rect x="' +
-          (160 * (n.s - start)) / (end - start) +
-          '" y="' +
-          (hi === lo ? 16 : 2 + (28 * (hi - n.n)) / (hi - lo)) +
-          '" width="' +
-          Math.max(
-            1.7,
-            (160 * Math.min(dr ? 0.65 : n.d, end - n.s)) / (end - start) - 0.5,
-          ) +
-          '" height="' +
-          (dr ? 4 : 3.3) +
-          '" rx="1" opacity="' +
-          Math.min(0.95, 0.47 + n.v) +
-          '" fill="currentColor"/>',
-      )
-      .join("") +
-    "</svg>"
-  );
-}
-function waveSvg(buf) {
+function wavePath(buf) {
   let a = buf.getChannelData(0),
     d = "";
   for (let i = 0; i < 180; i++) {
@@ -235,32 +208,14 @@ function waveSvg(buf) {
       );
     d += "M" + i + " " + (20 - 19 * pk) + "v" + (38 * pk + 0.5);
   }
+  return d;
+}
+function waveSvg(buf) {
+  const d = wavePath(buf);
   return (
     '<svg viewBox="0 0 180 40" preserveAspectRatio="none"><path stroke="currentColor" stroke-width=".76" d="' +
     d +
     '"/></svg>'
-  );
-}
-function controls(t, i) {
-  return (
-    btn(
-      "M",
-      "flip(" + i + ",'mute')",
-      "tiny " + (t.mute ? "muted" : ""),
-      `title="${tr("Вимкнути звук")}"`,
-    ) +
-    btn(
-      "S",
-      "flip(" + i + ",'solo')",
-      "tiny " + (t.solo ? "solo" : ""),
-      `title="${tr("Соло")}"`,
-    ) +
-    ib(
-      t.lock ? "lock" : "open",
-      tr("Захист від продюсера і редагування"),
-      "flip(" + i + ",'lock')",
-      "tiny " + (t.lock ? "on" : ""),
-    )
   );
 }
 function flip(i, k) {

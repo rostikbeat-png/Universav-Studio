@@ -66,7 +66,8 @@ export async function checkDesk(E,send,wait,size) {
   assert.deepEqual(await E('[p.tracks[0].vol,p.tracks[0].pan]'),[gain,0]);
   await click('#emptyMidi');
   assert.ok(await E(`!current().notes.length&&current().regions[0].bars===4`));
-  await click('.barNo[onclick="goBar(2)"]');
+  await click('.barNo[data-bar="2"]');
+  assert.deepEqual(await E("[bar,document.querySelector('#ribbon .here').textContent]"),[2,'3']);
   await click('#splitRegion');
   await click('#copyRegion');
   assert.deepEqual(await E('current().regions.map(r=>r.bars)'),[2,2,2]);

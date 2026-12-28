@@ -12,6 +12,7 @@ import {fixture,model,owner,plan,blueprint} from './ai-fixture.mjs';
 import {checkAuth,checkEditor,checkOffline,checkDesk,checkHostedDesk} from './studio08.mjs';
 import {checkCreation} from './creation-workflow.mjs';
 import {checkCoProducerTools,checkCoProducerGPT} from './coproducer-ui.mjs';
+import {checkTimeline} from './timeline-browser.mjs';
 import {checkEditorPanes} from './editor-panes.mjs';
 import {checkHandoff} from './handoff-browser.mjs';
 import {checkMastering} from './mastering-browser.mjs';
@@ -419,6 +420,7 @@ try {
   console.log('PASS offline approved project auto-open, previous retained, one new row');
   await checkHandoff(E,wait,false);
   await checkEditorPanes(E,wait);
+  await checkTimeline(E,send,wait,size);
   assert.deepEqual(errors,[]);
   console.log('PASS offline startup, MIDI round trip, piano roll drag, panel expansion, rules, six responsive layouts');
 } finally {

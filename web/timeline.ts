@@ -1,0 +1,62 @@
+import type { Track } from '../src/core/project.d.ts';
+import type { TrackIcon } from './editor';
+
+export interface Lane {
+  track: Track;
+  selected: boolean;
+  armed: boolean;
+  audible: boolean;
+  color: string;
+  icon: TrackIcon;
+  instrument: string;
+  effects: string[];
+  regions: { start: number; bars: number }[];
+  sounds: string[];
+}
+
+export interface TimelineView {
+  lanes: Lane[];
+  zoom: number;
+  mode: string;
+  recording: boolean;
+  total: number;
+  bar: number;
+  clipIndex: number;
+}
+
+export interface TimelineActions {
+  splitter(event: React.PointerEvent<HTMLDivElement>): void;
+  resetSplit(): void;
+  moveClip(event: React.PointerEvent<HTMLButtonElement>, index: number, clip: number): void;
+  clipAction(index: number, clip: number, bar: number): void;
+  dropSound(index: number, bar: number, id: string): void;
+  timelineWave(note: Track['notes'][number]): Promise<string | null>;
+  timelineTracks(): TimelineView;
+  focusLane(index: number, bar?: number, clip?: number): void;
+  laneOptions(index: number): void;
+  laneEffects(index: number, resetClip: boolean): void;
+  adjustLane(index: number, field: 'vol' | 'pan', value: number): void;
+  armLane(index: number): void;
+  timelineTools(): {
+    browser: boolean; total: number; time: string; mode: string;
+    cycle: string; range?: string; follow: boolean; zoom: number;
+  };
+  clipMode(mode: 'cut' | 'mute'): void;
+  cycleDialog(): void;
+  journal(): void;
+  shareProject(): void;
+  regionTools(): {audio: boolean; bar: number; exists: boolean; split: boolean};
+  emptyRegion(): void;
+  editRegion(action: 'copy' | 'split' | 'delete'): void;
+  editSections(): void;
+  clipTools(): void;
+  toggleFollow(): boolean;
+  setCycle(mode: string): void;
+  timelineZoom(factor: .8 | 1 | 1.25): void;
+  expandTimeline(): void;
+  rulerView(): {
+    total: number; bar: number; range: [number, number] | null;
+    sections: {start: number; bars: number; label: string; active: boolean; color: string}[];
+  };
+  addTrack(): void;
+}

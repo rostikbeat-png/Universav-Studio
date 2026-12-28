@@ -105,14 +105,6 @@ async function showBin(){
 
 let leftProducer=false,clipMode='',customCycle=null;
 function resetSessionView(){clipMode='';customCycle=null;}
-function arrangementTools(){
-  const item=(k,label,title)=>btn(label,`clipMode=clipMode==='${k}'?'':'${k}';render()`,'tiny '+(clipMode===k?'on':''),`aria-pressed="${clipMode===k}" title="${title}"`);
-  return item('cut',icon('scissors',15),txt('Розрізати за тактом · C','Cut on bar · C'))+
-    item('mute','M',txt('Вимкнути кліп · Shift M','Mute clip · Shift M'))+
-    ib('loop',txt('Цикл за діапазоном','Custom loop'),'cycleDialog()',customCycle&&loopMode==='range'?'on':'ghost')+
-    ib('text',txt('Нотатки проєкту','Project notes'),'journal()')+
-    ib('copy',txt('Спільний доступ','Share project'),'sharing().catch(fail)');
-}
 function journal(){
   modal(txt('Нотатки проєкту','Project notes'),`<textarea id="sessionNote" rows="9" maxlength="16000" placeholder="${txt('Ідеї, таймкоди, правки…','Ideas, time codes, edits…')}">${esc(String(p.memo||''))}</textarea>`+
     btn(tr("Зберегти"),"let text=$('sessionNote').value;$('modal').close();if(text!==p.memo)commit('Notes',()=>p.memo=text)",'primary'));
@@ -142,32 +134,21 @@ function activateRange(){
   customCycle=[a,b];$('modal').close();loopMode='range';loop=true;
   goBar(a-1);
 }
-function fxRail(t,i){
-  const chain=t.rack.filter(x=>x.on);
-  const open=`sel=${i};clipIndex=0;masterEdit=false;resetPick();pane='fx';panelState='both';render()`;
-  return `<div class="fxRail">${chain.slice(0,2).map(x=>btn(esc(fxnames[x.id]||x.id),open,'ghost')).join('')}${chain.length>2?btn('+'+(chain.length-2),open,'ghost'):''}${!chain.length?btn('+ FX',open,'ghost'):''}</div>`;
-}
-function clipAction(e,i,j,strip,button){
+function clipAction(i,j,at){
   const t=p.tracks[i],audio=t.inst==='audio',r=audio?t.notes[j]:midiRegions(t)[j];
   const a=audio?r.s:r.start*16,b=a+(audio?r.d:r.bars*16);
   const inside=n=>audio?n===r:n.s>=a&&n.s<b;
   const notes=t.notes.filter(inside);
-  if(notes.length&&notes.every(n=>n.muted))button.classList.add('off');
-  if(!clipMode)return;
-  button.style.cursor=clipMode==='mute'?'pointer':'crosshair';
-  button.onclick=event=>{
-    if(t.lock)return notify(tr('Доріжку заблоковано'));
-    const at=Math.floor((event.clientX-strip.getBoundingClientRect().left)*bars(p)/strip.clientWidth);
-    if(clipMode==='mute'){
-      if(!notes.length)return;
-      const mute=!notes.every(n=>n.muted);
-      commit(txt('Звук кліпу','Clip mute'),()=>notes.forEach(n=>{if(mute)n.muted=true;else delete n.muted;}));
-    }else{
-      if(at*16<=a||at*16>=b)return notify(txt('Обери межу такту всередині кліпу','Choose a bar boundary inside the clip'));
-      sel=i;bar=at;cursor=at*16;clipIndex=audio?j:0;
-      editRegion('split');
-    }
-  };
+  if(t.lock)return notify(tr('Доріжку заблоковано'));
+  if(clipMode==='mute'){
+    if(!notes.length)return;
+    const mute=!notes.every(n=>n.muted);
+    commit(txt('Звук кліпу','Clip mute'),()=>notes.forEach(n=>{if(mute)n.muted=true;else delete n.muted;}));
+  }else if(clipMode==='cut'){
+    if(at*16<=a||at*16>=b)return notify(txt('Обери межу такту всередині кліпу','Choose a bar boundary inside the clip'));
+    sel=i;bar=at;cursor=at*16;clipIndex=audio?j:0;
+    editRegion('split');
+  }
 }
 function sessionKeys(e){
   if(e.ctrlKey||e.altKey||e.metaKey||tab!=='studio')return;

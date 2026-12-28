@@ -25,7 +25,8 @@ Vite bundles `web/main.tsx` and React into a second inline script. The offline b
 | `audio.js` | Web Audio: `play`, `stop`, `graph`, `bounce` (render to file) |
 | `ui.js` | HTML helpers `btn`, `ib`, `choose`, `modal`, `notify`, `fail`, keyboard |
 | `web/islands/StudioHeader.tsx`, `Transport.tsx` | Header, project title, undo/redo, playback, tempo, key and meter elements. BPM commits on native change. |
-| `desktop.js` | `render()`, timeline (`arrange`), side panel. `transportUI()` and `showMaster()` in `mixing.js` update the play icon, time and meters directly during playback. |
+| `web/islands/Timeline.tsx`, `web/timeline.ts` | The timeline mounts as one React root. Its ruler, toolbar, track controls, MIDI previews and audio waveforms share the typed TimelineActions bridge. |
+| `desktop.js` | `render()`, timeline mounting, clip drag and collision checks, side panel. `transportUI()` and `showMaster()` in `mixing.js` update the play icon, time and meters directly during playback. |
 | `web/islands/`, `web/editor.ts` | Editor tabs, lyrics, instrument controls, effects, audio clips, slice pads, note controls, piano roll and drum grid. EditorActions defines their bridge contract. |
 | `editor.js`, `roll.js`, `mixing.js` | Editor mounting, selection, drag and resize gestures, guarded edits, playback updates and mixer operations. Audio decoding and the scheduler stay outside React. |
 | `desk.js`, `panels.js`, `online.js` | Sound browser, library, export dialog, online sounds |

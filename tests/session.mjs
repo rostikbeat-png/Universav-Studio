@@ -16,9 +16,11 @@ p.tracks[3].notes=[{n:70,s:0,d:6,v:.7},{n:72,s:16,d:4,v:.62}];
 p.tracks[3].rack=[{id:'eq8',v:1,on:true,gains:[1,0,3,-2,0,2,1,-1]}];p.memo='моя нотатка';p.name='<test>';p.sections[0].title='Verse';
 projects=[{x:p,id:p.id,updated:Date.now()}];`);
 assert.ok(run("shelf().includes('<studio-project-cards') && shelfMap(shelfRows[0]).name==='<test>' && shelfMap(shelfRows[0]).lanes[3][1].includes('1')"));
-run(`const root={innerHTML:""};document.getElementById=k=>['main','body'].includes(k)?root:null;wireTimeline=()=>{};`);
+run(`const root={innerHTML:""};document.getElementById=k=>['main','body'].includes(k)?root:null;`);
 assert.ok(run("studioBridge.actions.effectsView().rack[0].gains.join() === '1,0,3,-2,0,2,1,-1'"));
-for(const expr of ['(arrange(),root.innerHTML)','(fxPanel(),root.innerHTML)','masthead()','homeMasthead()','homeHero()','transport()','shelf()','arrangementTools()','fxRail(current(),3)','clipControls()','producerTools()','coProducer.selector()']){
+assert.ok(run("studioBridge.actions.timelineTools().total===16 && studioBridge.actions.regionTools().exists"));
+assert.ok(run("studioBridge.actions.timelineTracks().lanes[3].effects[0]==='8-Band EQ'"));
+for(const expr of ['(arrange(),root.innerHTML)','(fxPanel(),root.innerHTML)','masthead()','homeMasthead()','homeHero()','transport()','shelf()','producerTools()','coProducer.selector()']){
   for(const lang of ['en','uk']){
     run(`language='${lang}'`);
     const markup=run(expr);
@@ -29,12 +31,12 @@ for(const expr of ['(arrange(),root.innerHTML)','(fxPanel(),root.innerHTML)','ma
 run("document.getElementById=()=>null");
 run("customCycle=[3,6];loop=true;loopMode='range'");
 assert.equal(run("cycleRange().join()"),'32,96');
-run("clipMode='mute';let button={style:{},classList:{add(){}}};clipAction(null,3,0,{clientWidth:160,getBoundingClientRect:()=>({left:0})},button);button.onclick({})");
+run("clipMode='mute';clipAction(3,0,0)");
 assert.ok(run("current().notes.every(n=>n.muted)"));
 assert.ok(run("midi(p).length<midi({...p,tracks:history[0].x.tracks}).length"));
 run("recall()");
 assert.ok(run("current().notes.every(n=>!n.muted)"));
-run("clipMode='cut';clipAction(null,3,0,{clientWidth:160,getBoundingClientRect:()=>({left:0})},button);button.onclick({clientX:12})");
+run("clipMode='cut';clipAction(3,0,1)");
 assert.equal(run("midiRegions(current()).length"),2);
 const x=await run('fromJSON(JSON.parse(projectFile(p)))');
 assert.equal(x.memo,'моя нотатка');assert.equal(x.tracks[3].rack[0].gains[2],3);assert.equal(x.sections[0].title,'Verse');

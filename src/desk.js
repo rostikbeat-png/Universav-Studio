@@ -112,16 +112,11 @@ function emptyRegion() {
     panelState="both";
   });
 }
-function clipControls() {
+function regionTools() {
   const t=current(), audio=t.inst==="audio", n=t.notes[clipIndex];
   const r=audio ? n && bar>=Math.floor(n.s/16) && bar<(n.s+n.d)/16 :
     midiRegions(t).find(r=>containsBar(r,bar));
-  if (!r) return audio ? ib("upload",tr("Імпорт аудіо"),"$('files').click()") :
-    tool("plus","emptyRegion()","MIDI","on",`id="emptyMidi" title="${tr("Новий MIDI-кліп")}"`);
-  const split=audio ? n.s<bar*16 : bar>r.start;
-  return ib("copy",tr("Зробити копію"),"editRegion('copy')","ghost",'id="copyRegion"')+
-    ib("scissors",tr("Розрізати")+" · "+(bar+1),"editRegion('split')","ghost",'id="splitRegion"'+(split?"":" disabled"))+
-    ib("trash",tr("Прибрати кліп"),"editRegion('delete')","ghost",'id="deleteRegion"');
+  return { audio, bar, exists:!!r, split:!!r && (audio ? n.s < bar * 16 : bar > r.start) };
 }
 function editRegion(action) {
   if (!guard()) return;

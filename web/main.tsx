@@ -1,3 +1,4 @@
+import { Timeline } from './islands/Timeline';
 import { DrumGrid } from './islands/DrumGrid';
 import { PianoRoll } from './islands/PianoRoll';
 import { NoteSettings } from './islands/NoteSettings';
@@ -64,3 +65,4 @@ defineIsland('studio-note-tools', NoteTools);
 defineIsland('studio-note-settings', NoteSettings);
 defineIsland('studio-piano-roll', PianoRoll);
 defineIsland('studio-drum-grid', DrumGrid);
+defineIsland('studio-timeline', Timeline);

@@ -15,6 +15,69 @@ const studioBridge = (() => {
     commit: (label, fn, keep) => commit(label, () => fn(p), keep),
     tr: key => tr(key),
     actions: {
+      splitter: event => splitter(event),
+      resetSplit() { split = .55; layoutPanels(); },
+      moveClip: (event, i, j) => moveTimelineClip(event, i, j),
+      clipAction: (i, j, at) => clipAction(i, j, at),
+      dropSound(index, at, id) {
+        const track = p.tracks[index];
+        if (!Object.hasOwn(bank, id) || track.lock) return;
+        focusTrack(index, at);
+        insertSound(id, track.inst !== 'audio');
+      },
+      async timelineWave(note) {
+        try { return wavePath(await clipBuf(note, p)); }
+        catch { return null; }
+      },
+      timelineTracks: () => ({
+        lanes:p.tracks.map(timelineLane), zoom, mode:clipMode, total:bars(p), bar, clipIndex, recording:rec?.state === 'recording',
+      }),
+      focusLane: (index, at, clip) => focusTrack(index, at, clip),
+      laneOptions: index => trackOptions(index),
+      laneEffects(index, resetClip) {
+        sel = index;
+        if (resetClip) clipIndex = 0;
+        masterEdit = false;
+        resetPick();
+        pane = 'fx';
+        panelState = 'both';
+        render();
+      },
+      adjustLane(index, field, value) {
+        adjust(index, field, value);
+        if ($('mix')) mixPanel();
+      },
+      armLane(index) {
+        armedTrack = armedTrack === p.tracks[index] ? null : p.tracks[index];
+        render();
+      },
+      timelineTools: () => ({
+        browser:!!$('browser'), total:bars(p), time:timerLabel(projectSecs(p)), mode:clipMode,
+        cycle:loopMode, range:customCycle?.join('–'), follow:autoFollow, zoom:Math.round(100 * zoom),
+      }),
+      clipMode(mode) { clipMode = clipMode === mode ? '' : mode; render(); },
+      cycleDialog: () => cycleDialog(),
+      journal: () => journal(),
+      shareProject: () => sharing().catch(fail),
+      regionTools: () => regionTools(),
+      emptyRegion: () => emptyRegion(),
+      editRegion: action => editRegion(action),
+      editSections: () => editSections(),
+      clipTools: () => clipTools(),
+      toggleFollow: () => (autoFollow = !autoFollow),
+      setCycle: mode => setCycle(mode),
+      timelineZoom: factor => factor === 1 ? fitTimeline() : zoomTime(factor),
+      expandTimeline: () => setPanel('top'),
+      rulerView() {
+        const active = secAt(p, bar);
+        return {
+          total:bars(p), bar, range:loop && loopMode === 'range' ? customCycle : null,
+          sections:p.sections.map(z => ({
+            start:z.start, bars:z.bars, label:z.title || sectionLabel(z), active:active === z, color:markers[z.id],
+          })),
+        };
+      },
+      addTrack: () => addTrack(),
       rollView: () => ({
         ...gridView(),
         fingerprint:[p.id, sel, rollA, rollB].join('-'), end:rollB, height:noteH,

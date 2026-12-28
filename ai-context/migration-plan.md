@@ -79,7 +79,11 @@ Small and independent pieces first.
   - [x] Track instruments, automation and effects for tracks and master
   - [x] Audio clip controls, takes and slice pads
   - [x] Piano roll, note settings, velocity lane and drum sequencer
-- [ ] **4.11** Timeline
+- [x] **4.11** Timeline
+  - [x] Bar ruler, sections and loop range
+  - [x] Arrangement tools, clip actions and zoom
+  - [x] Track labels, mixer controls, effect shortcuts and recording arm
+  - [x] MIDI and audio clips, waveforms, drag and drop, mute and split
 - [ ] **4.12** State from `io.js` moves to a typed store. Remove `render()`, `bridge.js` and the last global names.
 
 ## Phase 5. Clean-up

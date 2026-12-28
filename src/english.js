@@ -1,4 +1,9 @@
 const english = {
+  "Розрізати за тактом · C": "Cut on bar · C",
+  "Вимкнути кліп · Shift M": "Mute clip · Shift M",
+  "Цикл за діапазоном": "Custom loop",
+  "Нотатки проєкту": "Project notes",
+  "Спільний доступ": "Share project",
   "Аудіошари": "Audio layers",
   "Імпорт стемів": "Import stems",
   "Енергія секцій": "Section energy",

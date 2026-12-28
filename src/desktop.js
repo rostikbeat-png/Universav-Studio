@@ -284,115 +284,23 @@ function clearLane(i, remove) {
     clipIndex = 0;
   });
 }
-function arrange() {
-  let len = bars(p),
-    pos = (a, d) =>
-      "left:" +
-      (a / len) * 100 +
-      "%;width:calc(" +
-      (d / len) * 100 +
-      "% - 1px)";
-  let row = (t, i) => {
-    let audio = t.inst === "audio",
-      sectionContent = audio
-        ? t.notes
-            .map(
-              (n, j) =>
-                '<button class="region ' +
-                (sel===i && clipIndex===j ? "sel " : "") + (!audible(p, t) ? "off" : "") +
-                '" style="' +
-                pos(n.s / 16, n.d / 16) +
-                '" onclick="focusTrack(' +
-                i +
-                "," +
-                `Math.floor((${n.s}+${n.d}*Math.max(0,Math.min(.9999,event.detail?event.offsetX/this.clientWidth:0)))/16)` +
-                "," +
-                j +
-                ')" data-wave="' +
-                esc(n.src) +
-                '">' +
-                esc(soundName(bank[n.src])) +
-                "</button>",
-            )
-            .join("")
-        : midiRegions(t)
-            .map((z, j) => {
-              let a = z.start * 16,
-                b = a + z.bars * 16,
-                notes = t.notes.filter((n) => n.s >= a && n.s < b);
-              return btn(
-                `<span>${esc(t.name)} · ${z.start+1}–${z.start+z.bars}</span>`+(notes.length?spark(notes, a, b, t.inst === "drum"):""),
-                "focusTrack(" +
-                  i +
-                  "," +
-                  z.start +
-                  "+Math.min(" +
-                  (z.bars - 1) +
-                  ",Math.floor((event.detail===0?0:event.offsetX)/this.clientWidth*" +
-                  z.bars +
-                  ")))",
-                "region " +
-                  (i === sel && containsBar(z,bar) ? "sel " : "") +
-                  (!audible(p, t) ? "off" : ""),
-                'style="' +
-                  pos(z.start, z.bars) +
-                  '" title="' +
-                  esc(t.name) +
-                  " · " +
-                  (z.start+1)+"–"+(z.start+z.bars) +
-                  " · " +
-                  notes.length +
-                  tr(" нот") + '"',
-              );
-            })
-            .join("");
-    let instrument =
-      t.inst === "sample"
-        ? tr(bank[t.sample]?.cat)
-        : t.inst === "drum"
-          ? i === 0
-            ? Object.keys(t.map).length ? kitNames[p.kit] : instruments.drum
-            : tr("Перкусія")
-          : instruments[t.inst];
-    return `<div class="trackRow" style="--c:${colors[t.kind]}"><div class="label ${i === sel ? "sel" : ""}" oncontextmenu="event.preventDefault();trackOptions(${i})">
- <button class="trackPick" onclick="focusTrack(${i})" ondblclick="trackOptions(${i})" title="${esc(t.name)}"><span class="badge">${icon(icons[t.kind], 18)}</span><span class="laneTitle">${esc(t.name)}<small>${esc(instrument || instruments[t.inst])}</small></span></button>
-  ${fxRail(t,i)}<div class="laneActions">${controls(t, i)}${btn("FX",`sel=${i};resetPick();masterEdit=false;pane='fx';panelState='both';render()`,"tiny",`title="${tr("Ефекти")}"`)}
-  <input id="vol${i}" type="range" min="0" max="1.35" step=".01" value="${t.vol}" title="${tr("Гучність")} · ${dbText(t.vol)}" aria-label="${tr("Гучність ·")} ${esc(t.name)}" oninput="this.title=tr('Гучність')+' · '+dbText(+this.value)" onchange="adjust(${i},'vol',+this.value);if($('mix'))mixPanel()">
-  <input id="pan${i}" class="panInline" type="range" min="-1" max="1" step=".01" value="${t.pan}" title="${tr("Панорама")} · ${Math.round(t.pan*100)}%" aria-label="${tr("Панорама ·")} ${esc(t.name)}" oninput="this.title=tr('Панорама')+' · '+Math.round(+this.value*100)+'%'" onchange="adjust(${i},'pan',+this.value);if($('mix'))mixPanel()" ondblclick="adjust(${i},'pan',0);this.value=0;if($('mix'))mixPanel()"></div><div class="tinyLevel"><i id="meter${i}"></i></div>${audio?ib("rec",tr("Запис на цю доріжку"),`armedTrack=armedTrack===p.tracks[${i}]?null:p.tracks[${i}];render()`,"armTrack tiny "+(t===armedTrack?"on":""),t.lock||rec?.state==="recording"?"disabled":""):""}</div>
- <div class="strip ${i === sel ? "selected" : ""}" onclick="if(event.target===this)focusTrack(${i},Math.floor((event.detail===0?0:event.offsetX)/this.clientWidth*${len}))">${sectionContent}${audio && !t.notes.length ? tool("mic", "focusTrack(" + i + ");record().catch(fail)", tr("Записати дубль"), "arm ghost") : ""}</div></div>`;
+function timelineLane(t, index) {
+  let instrument = instruments[t.inst];
+  if (t.inst === 'sample') instrument = tr(bank[t.sample]?.cat) || instrument;
+  if (t.inst === 'drum') {
+    if (index !== 0) instrument = tr("Перкусія");
+    else if (Object.keys(t.map).length) instrument = kitNames[p.kit] || instrument;
+  }
+  return {
+    track:t, selected:index === sel, armed:t === armedTrack, audible:audible(p,t),
+    color:colors[t.kind], icon:icons[t.kind], instrument,
+    effects:t.rack.filter(x => x.on).map(x => fxnames[x.id] || x.id),
+    regions:t.inst === 'audio' ? [] : midiRegions(t),
+    sounds:t.inst === 'audio' ? t.notes.map(n => soundName(bank[n.src])) : [],
   };
-  $("main").innerHTML = `<section class="upper">
-  <div class="racktop">${ib("lib",tr("Звуки"),"toggleBrowser()",$("browser")?"on":"ghost",'id="browserToggle"')}<div class="rail"><b>${tr("Аранжування")}</b><small class="detailsCount">${len} ${tr("такт. ·")} ${timerLabel(projectSecs(p))}</small><div class="sep"></div>${arrangementTools()}${clipControls()}
- ${tool("layers", "editSections()", tr("Секції"))}${tool("scissors", "clipTools()", tr("Фрагмент"))}${ib("crosshair", tr("Слідкувати за курсором"), "autoFollow=!autoFollow;this.classList.toggle('on',autoFollow)", autoFollow ? "ghost on" : "ghost")}<div class="grow"></div>
- <div class="cycle flex">${icon("loop", 15)}${choose({ project: tr("Проєкт"), section: tr("Секція"), bar: tr("Такт"),...(customCycle?{range:customCycle.join("–")}:{}) }, loopMode, "setCycle(this.value)", tr("Межі циклу"))}</div><div class="flex zoom">${ib("zoom-out", tr("Зменшити масштаб"), "zoomTime(.8)")}${btn(Math.round(100 * zoom) + "%", "fitTimeline()", "ghost mono", `title="${tr("Скинути масштаб")}"`)}${ib("zoom-in", tr("Збільшити масштаб"), "zoomTime(1.25)")}</div>
- </div>${ib("maximize-2", tr("Розгорнути або згорнути доріжки"), "setPanel('top')")}
- </div>
-  <div id="arr" class="arr"><div class="canvas" style="min-width:calc(var(--label) + ${len * 76 * zoom}px);width:calc(var(--label) + (100% - var(--label)) * ${Math.max(1, zoom)});--bar:${100 / len}%">
- <div class="trackRow ruler"><div class="label spread" id="label0">${tool("plus", "addTrack()", tr("Доріжка"), "addLane", `aria-label="${tr("Додати доріжку")}"`)}${ib("ellipsis", tr("Параметри доріжки"), "trackOptions()")}</div>
- <div class="strip" id="ribbon">${p.sections.map((z, j) => btn(esc(z.title||sectionLabel(z)), "goBar(" + z.start + ")", "section " + (secAt(p, bar) === z ? "active" : ""), 'style="' + pos(z.start, z.bars) + ";--s:" + markers[z.id] + '" title="' + esc(z.title||sectionLabel(z)) + " · " + (z.start + 1) + "–" + (z.start + z.bars) + '"')).join("")}${range(
-   len,
- )
-   .map((j) =>
-     btn(
-       j + 1,
-       "goBar(" + j + ")",
-        "barNo " + (customCycle&&loop&&loopMode==='range'&&j+1>=customCycle[0]&&j+1<=customCycle[1]?'inRange ':'') + (j === bar ? "here" : ""),
-       'style="' + pos(j, 1) + '"',
-     ),
-   )
-   .join(
-     "",
-   )}</div></div>${p.tracks.map(row).join("")}<div id="playline"></div></div></div>
- </section><div id="resizer" onpointerdown="splitter(event)" ondblclick="split=.55;layoutPanels()" title="${tr("Змінити висоту панелей")}"></div><section id="editor"></section>`;
-  wireTimeline();
-  document.querySelectorAll("[data-wave]").forEach(async (el) => {
-    try {
-      const n=p.tracks[+el.closest(".trackRow").dataset.track].notes[+el.dataset.index];
-      el.innerHTML = `<span>${esc(soundName(bank[n.src]))}</span>`+waveSvg(await clipBuf(n,p));
-    } catch {
-      el.textContent = tr("Немає запису");
-    }
-  });
+}
+function arrange() {
+  $("main").innerHTML = '<studio-timeline style="display:contents"></studio-timeline><section id="editor"></section>';
 }
 
 function soundArt() {
@@ -448,103 +356,82 @@ function waveCards() {
     .forEach((el) => waveObserver.observe(el));
 }
 
-function wireTimeline() {
-  const area = $("arr");
-  area.querySelectorAll(".trackRow:not(.ruler)").forEach((row, i) => {
-    const strip = row.querySelector(".strip"),
-      t = p.tracks[i];
-    row.dataset.track=i;
-    strip.ondragover=e=>{if(e.dataTransfer.types.includes("application/x-studio-sound")) e.preventDefault();};
-    strip.ondrop=e=>{
-      e.preventDefault();
-      const id=e.dataTransfer.getData("application/x-studio-sound");
-      if(!Object.hasOwn(bank,id) || t.lock) return;
-      focusTrack(i,Math.floor((e.clientX-strip.getBoundingClientRect().left)*bars(p)/strip.clientWidth));
-      insertSound(id,t.inst!=="audio");
-    };
-    row.querySelectorAll(".region").forEach((clip, j) => {
-      clip.dataset.index=j;
-      clipAction(null,i,j,strip,clip);
-      if(clipMode)return;
-      clip.oncontextmenu=e=>{e.preventDefault();focusTrack(i,Math.floor((e.clientX-strip.getBoundingClientRect().left)*bars(p)/strip.clientWidth),j);clipTools();};
-      clip.onpointerdown = (e) => {
-        if (e.pointerType === "touch" || e.button !== 0 || t.lock) return;
-        const scale = strip.clientWidth / bars(p),
-          audio = t.inst === "audio",
-          regions = audio?[]:midiRegions(t),
-          z = regions[j],
-          start = audio ? t.notes[j].s : z.start * 16,
-          end = audio ? start + t.notes[j].d : start + z.bars * 16;
-        let shift = 0,
-          base = area.scrollLeft,
-          changed = false;
-        clip.setPointerCapture(e.pointerId);
-        clip.onpointermove = (a) => {
-          if (Math.abs(a.clientX - e.clientX) < 5 && !changed) return;
-          changed = true;
-          let bounds = area.getBoundingClientRect();
-          if (a.clientX > bounds.right - 20) area.scrollLeft += 12;
-          if (a.clientX < bounds.left + $("label0").offsetWidth + 20)
-            area.scrollLeft -= 12;
-          let step = audio ? 1 : 16;
-          shift = clamp(
-            Math.round(
-              ((a.clientX - e.clientX + area.scrollLeft - base) * 16) /
-                (scale * step),
-            ) * step,
-            -start,
-            bars(p) * 16 - end,
-          );
-          clip.style.transform = "translateX(" + (shift * scale) / 16 + "px)";
-          clip.classList.add("moving");
-        };
-        function clear() {
-          clip.style.transform = "";
-          clip.classList.remove("moving");
-          clip.onpointermove = clip.onpointerup = null;
-        }
-        clip.onpointercancel = clear;
-        clip.onpointerup = (a) => {
-          clear();
-          if (!changed || !shift) return;
-          const duplicate = a.ctrlKey || a.metaKey,
-            group = t.notes.filter((n, k) =>
-              audio ? j === k : n.s >= start && n.s < end,
-            );
-          if (
-            (!audio && (regions.some(r=>(duplicate || r!==z) && r.start*16<end+shift && (r.start+r.bars)*16>start+shift) ||
-              secAt(p,(start+shift)/16)!==secAt(p,(end+shift)/16-1))) ||
-            group.some((n) =>
-              t.notes.some(
-                (m) =>
-                  (duplicate || !group.includes(m)) &&
-                  (audio || m.n === n.n) &&
-                  m.s < n.s + shift + n.d - 0.001 &&
-                  m.s + m.d > n.s + shift + 0.001,
-              ),
-            )
-          ) {
-            notify(tr("Тут уже є звук. Вибери вільне місце."));
-            render();
-            return;
-          }
-          commit(duplicate ? tr("Копія кліпу") : tr("Перенесення кліпу"), () => {
-            if(!audio) t.regions=[...regions.filter(r=>duplicate||r!==z),{...z,start:z.start+shift/16}];
-            if (duplicate)
-              t.notes.push(...group.map((n) => ({ ...n, s: n.s + shift })));
-            else group.forEach((n) => (n.s += shift));
-            sel = i;
-            clipIndex = audio ? (duplicate ? t.notes.length - 1 : j) : 0;
-            bar = Math.floor((start + shift) / 16);
-            cursor = bar * 16;
-            resetPick();
-            pane = audio ? "audio" : "notes";
-            scrollToBar = true;
-          });
-        };
-      };
+function moveTimelineClip(e, i, j) {
+  const area = $("arr"), clip = e.currentTarget, strip = clip.parentElement, t = p.tracks[i];
+  if (e.pointerType === "touch" || e.button !== 0 || t.lock) return;
+  const scale = strip.clientWidth / bars(p),
+    audio = t.inst === "audio",
+    regions = audio?[]:midiRegions(t),
+    z = regions[j],
+    start = audio ? t.notes[j].s : z.start * 16,
+    end = audio ? start + t.notes[j].d : start + z.bars * 16;
+  let shift = 0,
+    base = area.scrollLeft,
+    changed = false;
+  clip.setPointerCapture(e.pointerId);
+  clip.onpointermove = (a) => {
+    if (Math.abs(a.clientX - e.clientX) < 5 && !changed) return;
+    changed = true;
+    let bounds = area.getBoundingClientRect();
+    if (a.clientX > bounds.right - 20) area.scrollLeft += 12;
+    if (a.clientX < bounds.left + $("label0").offsetWidth + 20)
+      area.scrollLeft -= 12;
+    let step = audio ? 1 : 16;
+    shift = clamp(
+      Math.round(
+        ((a.clientX - e.clientX + area.scrollLeft - base) * 16) /
+          (scale * step),
+      ) * step,
+      -start,
+      bars(p) * 16 - end,
+    );
+    clip.style.transform = "translateX(" + (shift * scale) / 16 + "px)";
+    clip.classList.add("moving");
+  };
+  function clear() {
+    clip.style.transform = "";
+    clip.classList.remove("moving");
+    clip.onpointermove = clip.onpointerup = null;
+  }
+  clip.onpointercancel = clear;
+  clip.onpointerup = (a) => {
+    clear();
+    if (!changed || !shift) return;
+    const duplicate = a.ctrlKey || a.metaKey,
+      group = t.notes.filter((n, k) =>
+        audio ? j === k : n.s >= start && n.s < end,
+      );
+    if (
+      (!audio && (regions.some(r=>(duplicate || r!==z) && r.start*16<end+shift && (r.start+r.bars)*16>start+shift) ||
+        secAt(p,(start+shift)/16)!==secAt(p,(end+shift)/16-1))) ||
+      group.some((n) =>
+        t.notes.some(
+          (m) =>
+            (duplicate || !group.includes(m)) &&
+            (audio || m.n === n.n) &&
+            m.s < n.s + shift + n.d - 0.001 &&
+            m.s + m.d > n.s + shift + 0.001,
+        ),
+      )
+    ) {
+      notify(tr("Тут уже є звук. Вибери вільне місце."));
+      render();
+      return;
+    }
+    commit(duplicate ? tr("Копія кліпу") : tr("Перенесення кліпу"), () => {
+      if(!audio) t.regions=[...regions.filter(r=>duplicate||r!==z),{...z,start:z.start+shift/16}];
+      if (duplicate)
+        t.notes.push(...group.map((n) => ({ ...n, s: n.s + shift })));
+      else group.forEach((n) => (n.s += shift));
+      sel = i;
+      clipIndex = audio ? (duplicate ? t.notes.length - 1 : j) : 0;
+      bar = Math.floor((start + shift) / 16);
+      cursor = bar * 16;
+      resetPick();
+      pane = audio ? "audio" : "notes";
+      scrollToBar = true;
     });
-  });
+  };
 }
 
 function miniature(x) {
