@@ -19,7 +19,7 @@ React is a display layer today. State belongs to the typed stores (`document-sto
 
 What is left of the legacy architecture:
 
-- `render()` in `src/desktop.js` rebuilds the page through `innerHTML` after most edits.
+- `render()` in `src/desktop.js` rebuilds the page through `innerHTML` after most edits. Only the header and the timeline stay while the panels are the same.
 - `src/bridge.js` connects React with the global scope.
 - `p` and `rev` are read aliases for the document store. The audio engine compares documents by identity, so do not remove the aliases only for appearance.
 - about 8,500 lines in `src/*.js` share one scope. The plugin in `vite.offline.config.mjs` joins them as text and removes `export` with a regular expression. Vite itself bundles only HTML, CSS and React. The step depends on `stripTypeScriptTypes`, an experimental Node function.
@@ -31,7 +31,7 @@ Apple sign-in was removed on purpose. Do not restore it without a request.
 | Check | Result |
 | --- | --- |
 | `npm ci` and `npm run build` in a clean clone | Same bytes as the committed `dist/Studio.html`, with LF and with CRLF sources. Before this commit the result depended on the line endings of `offline/index.html`, so CI on Linux would have rejected `e807e29` |
-| `npm test` | `RESULT: all 32 checks green` |
+| `npm test` | `RESULT: all 36 checks green` |
 | `test:unit`, `test:server`, `test:audio` | 24/24, 13/13, 4/4 |
 | `test:browser` | Every block prints PASS |
 | `npm audit` | 0 vulnerabilities |
@@ -49,16 +49,31 @@ P0: none found.
 
 ### P1, before a release
 
-1. **Edits are slow in large projects.**
+1. **Server projects hold at most 32 MiB of base64 audio**, about 2 min 20 s of 16-bit 44.1 kHz stereo WAV in total.
+2. **Personal data in public Git history.** The current files are clean, the old commits are not. The owner decides about rewriting history.
 
-   | Project | One edit | JSON saved per edit |
-   | --- | --- | --- |
-   | 8 tracks, 420 notes | 41 ms | 0.1 MB |
-   | 24 tracks, 11,500 notes | 259 ms | 2.8 MB |
-   | 60 tracks, 59,000 notes | 1,239 ms | 14.6 MB |
+Closed in step 6.3, except for the CI measurement: slow edits in large projects. Time of one edit until the next frame, on the development computer:
 
-2. **Server projects hold at most 32 MiB of base64 audio**, about 2 min 20 s of 16-bit 44.1 kHz stereo WAV in total.
-3. **Personal data in public Git history.** The current files are clean, the old commits are not. The owner decides about rewriting history.
+| Project | Edit | Before | Now |
+| --- | --- | --- | --- |
+| 24 tracks, 11,500 notes | note | 294 ms | 32 ms |
+| | fader | 113 ms | 4 ms |
+| | undo | 342 ms | 38 ms |
+| 60 tracks, 59,000 notes | note | 1,690 ms | 69 ms |
+| | fader | 899 ms | 16 ms |
+| | undo | 1,850 ms | 98 ms |
+
+With 60 tracks an edit is still over 50 ms.
+
+`npm run test:speed` checks the 24-track project. It measures script and layout without painting, so its numbers are lower than in the table. Medians of 11 edits, limit 50 ms:
+
+| Run | Note | Fader | Undo |
+| --- | --- | --- | --- |
+| Now, 8 separate runs | 24.8 to 25.6 ms | 3.3 to 3.7 ms | 27.7 to 30.6 ms |
+| Now, `CPU_SLOWDOWN=2`, 2 runs | 72 and 73 ms, FAIL | 11 ms | 83 ms, FAIL |
+| Code before step 6.3 | 233 ms, FAIL | 102 ms, FAIL | 301 ms, FAIL |
+
+The result is stable on a quiet computer and the test notices the old code. A CI runner that is twice as slow will miss the limit. Then compare with this table and make the code faster. Do not raise the limit.
 
 Closed in step 6.2a: new projects have a look-ahead limiter. A tone 12 dB over the ceiling has distortion of about −135 dB instead of −9 dB.
 
@@ -70,12 +85,14 @@ Closed in step 6.1: overwriting between two tabs, server saves without a retry, 
 
 - Old projects keep the hard clip as their limiter (no oversampling) until the user switches to the smooth one. A 7 kHz tone gave an alias at 13 kHz, 22.6 dB below the tone.
 - A server project that was moved to the trash or is no longer shared cannot be saved from an open tab. The tab shows "Unsaved · export JSON" and keeps the change until it is closed.
-- The project worker gets a full copy of the project on every offline save and nobody reads the answer (plan step 0.6, owner decides).
+- The project worker gets a full copy of the project after offline saves (now only in idle time) and nobody reads the answer (plan step 0.6, owner decides).
 - `dist/Studio.html` is 8 MB in every commit that changes it (plan step 5.2, owner decides).
 
 ### P3
 
+- A project saved by this version and opened in an older copy of `Studio.html` in the same browser is correct, but undo there can show a wrong step.
 - A limiter or compressor on a track that mixes mono and stereo files plays the mono parts up to 3 dB louder, because the panner of the browser treats mono and stereo differently.
+- **Import without `rack`.** A version 2 JSON file that has `master` without `master.rack` (or with `null`), or a track without `rack`, is not imported. The user sees `Cannot read properties of undefined (reading 'filter')`. The open project is not touched. A file without the whole `master` opens. The cause is `rack()` in `src/core/project-json.ts`, which was already there before step 6.2a. The studio always writes `rack`, so only files made by hand or by other programs are affected. Not fixed, plan step 6.3a.
 - The saturation of the opt-in `trap-808` sound adds 2.7 ms to its notes (2x oversampling). It is not compensated.
 - An edit during recording restarts playback, so the rest of that take is late by the gap.
 - Unused `impulse`, `ir` and `limiter` in `src/audio.js`.
@@ -93,7 +110,7 @@ The tests use a simulated microphone that reports its true delay. Drivers often 
 
 ## 4. Next work
 
-1. Speed (6.3) together with step 4.12, then 6.4 and 6.5.
+1. Read the `test:speed` numbers of the first CI run and tick 6.3, then 6.4 and 6.5.
 
 Decisions for the owner: Git history (0.4), the project worker (0.6), database move and old scripts (1.3 to 1.5), distribution of `dist/Studio.html` (5.2).
 
@@ -114,8 +131,9 @@ npm run typecheck
 npm test                 # verifier
 npm run test:unit
 npm run test:server
-npm run test:browser     # needs Chrome, includes test:saving
+npm run test:browser     # needs Chrome, includes test:saving and test:speed
 npm run test:saving      # two tabs, conflicts, lost connection
+npm run test:speed       # one edit in a large project, needs a quiet computer
 npm run test:audio       # needs Chrome, includes recording and mix timing
 npm start                # server on http://127.0.0.1:8767/
 ```

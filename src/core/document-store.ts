@@ -40,14 +40,14 @@ export function createDocumentStore(
 
     edit(label: string, mutate: (target: StudioDocument) => void, logLine: string, replacement?: StudioDocument) {
       if (!active || !project) throw new Error('No active document');
-      const before = structuredClone(project);
+      const before = history.snapshot(project);
       const target = replacement ?? project;
       try {
         mutate(target);
         target.log = [...target.log.slice(-99), logLine];
       } catch (error) {
         if (target === project) {
-          project = before;
+          project = structuredClone(before);
           publish(project, revision);
         }
         throw error;
@@ -60,10 +60,11 @@ export function createDocumentStore(
     // stepping back cannot return to the identity of the original.
     fork(id: string, rename: (name: string) => string) {
       if (!active || !project) throw new Error('No active document');
-      for (const x of [project, ...[...history.past, ...history.future].map(entry => entry.x)]) {
-        x.id = id;
-        x.name = rename(x.name);
-      }
+      const renamed = (entries: readonly DocumentEntry[]) =>
+        entries.map(({ label, x }) => ({ label, x: { ...x, id, name: rename(x.name) } }));
+      history.reset(renamed(history.past), renamed(history.future));
+      project.id = id;
+      project.name = rename(project.name);
       install(project);
     },
 

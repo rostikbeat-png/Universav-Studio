@@ -21,7 +21,7 @@ chrome.stdio[4].setEncoding('utf8').on('data', chunk => {
   stream = parts.pop();
   for (const part of parts) { const m = JSON.parse(part); if (m.id) pending.get(m.id)?.(m); }
 });
-function send(method, params = {}) {
+export function send(method, params = {}) {
   return new Promise((ok, no) => {
     const id = ++seq, timer = setTimeout(() => no(Error('timeout ' + method)), 60000);
     pending.set(id, m => { clearTimeout(timer); pending.delete(id); m.error ? no(Error(m.error.message)) : ok(m.result); });

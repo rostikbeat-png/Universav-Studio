@@ -14,13 +14,17 @@ try {
     URL.revokeObjectURL(url);
   }
 } catch (_) {}
-let projectWorkerRequest = 0;
+let projectWorkerRequest = 0, projectWorkerItem = null;
+// Sending copies the project and its history, so it waits for a free moment and sends only the latest state.
 function scheduleProjectWorker(item) {
   if (!projectWorker) return;
-  projectWorker.postMessage({
-    id: ++projectWorkerRequest,
-    project: item.x,
-    history: item.history,
+  const waiting = projectWorkerItem;
+  projectWorkerItem = item;
+  if (waiting) return;
+  (globalThis.requestIdleCallback ?? setTimeout)(() => {
+    const { x: project, history } = projectWorkerItem;
+    projectWorkerItem = null;
+    projectWorker.postMessage({ id: ++projectWorkerRequest, project, history });
   });
 }
 function readMidi(bytes) {
@@ -137,7 +141,7 @@ function save() {
 }
 function activeRow() {
   const project = documentStore.project;
-  return {id:project.id, x:copy(project), history:editHistory.forSave(), updated:Date.now(), stamp:uid()};
+  return {id:project.id, ...editHistory.forSave(project), updated:Date.now(), stamp:uid()};
 }
 function listRow(row) {
   projects = projects.filter(o => o.id !== row.id);

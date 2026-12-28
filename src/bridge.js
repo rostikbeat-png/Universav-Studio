@@ -3,6 +3,7 @@
 const studioBridge = (() => {
   const listeners = new Set();
   let snapshot = null;
+  const iconTemplates = new Map();
   const gridView = () => ({
     notes:current().notes, picked:editorSelection.picked, pitches:range(128).map(k => pitch(k)), start:rollA,
   });
@@ -383,9 +384,15 @@ const studioBridge = (() => {
         render();
       },
       mountIcon(element, name, size) {
-        const template = document.createElement('template');
-        template.innerHTML = icon(name, size ?? (name === 'mix' ? 16 : 18));
-        element.replaceChildren(template.content);
+        size ??= name === 'mix' ? 16 : 18;
+        const key = name + ' ' + size;
+        let template = iconTemplates.get(key);
+        if (!template) {
+          template = document.createElement('template');
+          template.innerHTML = icon(name, size);
+          iconTemplates.set(key, template);
+        }
+        element.replaceChildren(template.content.cloneNode(true));
       },
       renderFile: (index, test) => renderFile(index, test).catch(fail),
       stems: () => stems().catch(fail),

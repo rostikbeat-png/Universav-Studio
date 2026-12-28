@@ -22,7 +22,7 @@ Vite bundles `web/main.tsx` and React into a second inline script. The offline b
 | `core/project-time.ts` | Section lookup, duration and loop bounds. The legacy `cycleRange()` in desktop.js supplies the current editor state. |
 | `separate-signal.ts` | Four-layer stereo separation on PCM arrays. The dialog, cancellation and WAV export remain in separate.js. |
 | `music.js` | Project model, composing rules, `$`, `esc`, `copy` |
-| `core/edit-history.ts` | Typed undo and redo stacks. Retains 18 edits in memory and exports the last 12 undo entries in the existing offline format. |
+| `core/edit-history.ts` | Typed undo and redo stacks. Retains 18 edits in memory and exports the last 12 undo entries in the existing offline format. Snapshots share the tracks that did not change, so they are read-only: clone before editing. |
 | `core/document-store.ts` | Owns active document, revision and session status. Normal edits preserve document identity for playback. Opening, restoring and applying an approved replacement publish a new reference. The dashboard placeholder is inactive. |
 | `core/limiter.ts` | Look-ahead peak limiter from standard Web Audio nodes. No AudioWorklet, because the server CSP allows no script URLs. |
 | `core/audio-timing.ts` | Delays of the mix in sample frames, removal of the delay from a render, and the position of the first beat inside a recorded file. |
@@ -70,6 +70,15 @@ Saving never replaces work it has not seen:
 - **Server** saves send the `version` they are based on. After 409 `resolveConflict()` in `account.js` does the same with a new server project. If the server already holds what this tab sent earlier without getting an answer, it only takes over the version. A create request has a `key`, so a repeated one does not make a second project.
 - Lost connections, 408, 429 and 5xx are repeated after 2, 5, 15, 30 and then every 60 seconds, and at once when the browser is online again or the user returns to the tab. Other errors wait for the user.
 - `showSaveNotice()` tells the user where both versions are and stays until it is closed.
+
+## Speed
+
+- `render()` keeps the header and `<studio-timeline>` in the page while the project, the language and the open panels are the same. `refreshTimeline()` then lets React change only what differs. Everything else is still rebuilt.
+- So the timeline islands live longer than one edit. An input there needs a controlled `value` or must be set again in its `ref`, and an effect that reads a note depends on `view`, because notes change in place.
+- `render()` first takes the focus away from a field in `#app`. A half typed value is then saved before the page is replaced, not in the middle of it.
+- `MidiPreview` draws one path for many notes of similar force, not one element per note. Notes that overlap go to different paths, otherwise their colors would not add up.
+- Undo entries and offline rows share unchanged tracks. IndexedDB stores a shared object once. The fields of the row are the same as before, but tracks inside its history can be one shared object. An older copy of the page opens the project correctly, its undo can then show a wrong step.
+- `tests/speed-browser.mjs` measures the edit time and compares an updated timeline with a rebuilt one after 20 kinds of change. `CPU_SLOWDOWN=2` imitates a slower computer.
 
 ## Audio timing
 

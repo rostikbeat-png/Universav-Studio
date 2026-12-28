@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useReducer } from 'react';
 import { bridge } from '../bridge';
 import { IconButton, StudioIcon } from '../StudioIcon';
 
@@ -20,7 +20,7 @@ function RegionTools() {
 
 export function TimelineTools() {
   const view = actions.timelineTools();
-  const [follow, setFollow] = useState(view.follow);
+  const [, update] = useReducer((n: number) => n + 1, 0);
   return <>
     <IconButton id="browserToggle" name="lib" label={tr("Звуки")} active={view.browser} onClick={actions.toggleBrowser}/>
     <div className="rail">
@@ -36,11 +36,11 @@ export function TimelineTools() {
       <RegionTools/>
       <button className="ghost" onClick={actions.editSections}><StudioIcon name="layers" size={16}/><span>{tr("Секції")}</span></button>
       <button className="ghost" onClick={actions.clipTools}><StudioIcon name="scissors" size={16}/><span>{tr("Фрагмент")}</span></button>
-      <IconButton name="crosshair" extra={follow ? 'on' : ''} label={tr("Слідкувати за курсором")}
-        onClick={() => setFollow(actions.toggleFollow())}/>
+      <IconButton name="crosshair" extra={view.follow ? 'on' : ''} label={tr("Слідкувати за курсором")}
+        onClick={() => { actions.toggleFollow(); update(); }}/>
       <div className="grow"/>
       <div className="cycle flex"><StudioIcon name="loop" size={15}/>
-        <select aria-label={tr("Межі циклу")} defaultValue={view.cycle} onChange={event => actions.setCycle(event.currentTarget.value)}>
+        <select aria-label={tr("Межі циклу")} value={view.cycle} onChange={event => actions.setCycle(event.currentTarget.value)}>
           <option value="project">{tr("Проєкт")}</option><option value="section">{tr("Секція")}</option>
           <option value="bar">{tr("Такт")}</option>
           {view.range && <option value="range">{view.range}</option>}

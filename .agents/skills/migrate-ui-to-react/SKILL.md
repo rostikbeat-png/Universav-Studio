@@ -75,8 +75,8 @@ In this islands phase `Dockerfile` does not change: it copies the host-built `di
 ## Rules
 
 - **Change the project only with `bridge.commit(label, project => { ... }, keep)`.** Pass `true` as `keep` for sliders and small edits: no full re-render.
-- **`project` is one object that changes in place.** `===` never sees a change. No `React.memo`, no `project` in `useMemo` or `useEffect` lists, no React Compiler.
-- **Local state is lost on every legacy `render()`,** because the element is created again. `useState` is fine for a dialog. For anything that must survive, keep the value in legacy state and add it to the snapshot.
+- **`project` is one object that changes in place.** `===` never sees a change. No `React.memo` (the only exception is `StudioIcon`, which gets just a name and a size), no `project` in `useMemo` or `useEffect` lists, no React Compiler.
+- **Local state is lost on every legacy `render()`,** because the element is created again. The timeline is the exception: it stays in the page, so its inputs and effects must follow every refresh (see "Speed" in `ai-context/architecture.md`). `useState` is fine for a dialog. For anything that must survive, keep the value in legacy state and add it to the snapshot.
 - **A new snapshot field needs three things:** `read()` in `src/bridge.js`, the type in `web/bridge.ts`, and a `studioBridge.notify()` where legacy code changes it without `render()`.
 - **Text:** `bridge.tr("Український текст")`, with the English text in `src/english.js`. React escapes text by itself: no `esc()`, no `dangerouslySetInnerHTML`.
 - **Style:** reuse the existing CSS classes from `src/*.css`. No CSS framework, no component library. Do not import CSS from components: the build does not include it.

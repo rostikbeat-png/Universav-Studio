@@ -4,6 +4,7 @@ let split = pref("split8", 0.61),
   peakHold = 0,
   modeButton = false,
   previousRollHeight = 0,
+  studioFrame = "",
   compact = () => innerWidth <= 1050,
   smallScreen = () => innerWidth < 740;
 const markers = {
@@ -49,6 +50,9 @@ function render() {
     studioBridge.notify();
     return;
   }
+  // Finish a half typed value first. Otherwise its edit would run while the page is being replaced
+  // below, and render again in the middle of it.
+  if (document.activeElement?.closest("#app")) document.activeElement.blur();
   const browserScroll=$("sounds")?.scrollTop||0;
   let lastroll = $("roll")?.dataset.fingerprint,
     scr = $("arr"),
@@ -61,21 +65,29 @@ function render() {
     oldAside = $("talk")?.scrollTop || 0;
   let modalSide = mobileOpen && compact(), studio=tab==="studio";
   const left=studio && (compact()?drawer:browserVisible);
-  $("app").innerHTML =
-    masthead() +
-    transport() +
-    `<div class="workspace ${leftProducer?"flip":""} ${side && studio ? "" : "hidden"}">
+  const frame = `<div class="workspace ${leftProducer?"flip":""} ${side && studio ? "" : "hidden"}">
       ${left?`<div id="browser"></div><div class="grip leftGrip" onpointerdown="resizeSide(event,true)"></div>`:""}
       <main class="${studio ? "desk" : "page"}" id="main"></main>
       ${modalSide || (compact() && left) ? `<button class="shade" onclick="${modalSide?'producerToggle()':'toggleBrowser()'}" aria-label="${tr("Закрити панель")}"></button>` : ""}
       ${studio&&side?`<div class="grip" onpointerdown="resizeSide(event,false)"></div>`:""}
       <aside id="aside" class="${modalSide ? "open" : ""}"></aside></div>`;
+  // While the panels stay the same, the timeline stays in the page and updates only what changed.
+  // Rebuilding it for every edit is the slowest part in a large project.
+  const key = [documentStore.project.id, language, frame].join("|"),
+    timeline = studio && key === studioFrame ? document.querySelector("#main > studio-timeline") : null,
+    kept = !!timeline && !!scr;
+  studioFrame = studio ? key : "";
+  if (kept) document.querySelector("#app > studio-transport").outerHTML = transport();
+  else $("app").innerHTML = masthead() + transport() + frame;
   updateUndo();
+  // Sizes and side panels come first: reading a scroll position then needs one layout, not three.
+  layoutPanels();
+  drawProducer();
   if (tab === "studio") {
     if(left) {paintBrowser();$("sounds").scrollTop=browserScroll;}
-    arrange();
+    if (kept) refreshTimeline(timeline);
+    else arrange();
     editor();
-    layoutPanels();
     $("arr").scrollLeft = sx;
     $("arr").scrollTop = sy;
     if (scrollToBar) {
@@ -102,7 +114,6 @@ function render() {
   } else if (tab === "library") library();
   else if (tab === "projects") projectPanel();
   else referencePanel();
-  drawProducer();
   if ($("talk")) $("talk").scrollTop = oldAside;
   transportUI();
   let active = document.querySelector("nav .active");
@@ -302,6 +313,11 @@ function timelineLane(t, index) {
 function arrange() {
   $("main").innerHTML = '<studio-timeline style="display:contents"></studio-timeline><section id="editor"></section>';
 }
+function refreshTimeline(timeline) {
+  // As after a rebuild, a drag that was still going on ends.
+  for (const clip of timeline.querySelectorAll(".region")) clip.onpointercancel?.();
+  timeline.refresh();
+}
 
 function soundArt() {
   return `<svg class="soundArt" viewBox="0 0 310 96" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="tide"><stop stop-color="#aa79ff" stop-opacity="0"/><stop offset=".23" stop-color="#9f75fe"/><stop offset=".5" stop-color="#e4d7ff"/><stop offset=".76" stop-color="#8f89ff"/><stop offset="1" stop-color="#8a7fff" stop-opacity="0"/></linearGradient></defs>${range(
@@ -397,6 +413,10 @@ function moveTimelineClip(e, i, j) {
   clip.onpointerup = (a) => {
     clear();
     if (!changed || !shift) return;
+    // The clip stays in the page, so the browser would also click it now and select it instead of the result.
+    const swallow = (event) => event.stopImmediatePropagation();
+    addEventListener("click", swallow, { capture: true, once: true });
+    setTimeout(() => removeEventListener("click", swallow, true));
     const duplicate = a.ctrlKey || a.metaKey,
       group = t.notes.filter((n, k) =>
         audio ? j === k : n.s >= start && n.s < end,

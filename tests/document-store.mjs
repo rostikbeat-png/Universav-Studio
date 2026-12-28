@@ -51,4 +51,12 @@ store.restore(undefined, true);
 assert.deepEqual([store.project.id, store.project.bpm], ['two', 2]);
 store.close({ name:'blank', tracks:[], log:[] });
 assert.throws(() => store.fork('three', name => name), /No active document/);
+// A failed edit gives a fresh document: editing it must not reach the history.
+const shared = { id:'s', name:'S', log:[], tracks:[{ notes:[1] }] };
+store.open(shared);
+store.edit('a', doc => doc.name = 'S2', 'a');
+assert.throws(() => store.edit('bad', doc => { doc.tracks[0].notes.push(9); throw Error('abort'); }, ''), /abort/);
+assert.deepEqual(store.project.tracks[0].notes, [1]);
+store.project.tracks[0].notes.push(5);
+assert.deepEqual(history.past[0].x.tracks[0].notes, [1]);
 console.log('PASS document identity, revision sequencing, approved replacements, rollback and project isolation');

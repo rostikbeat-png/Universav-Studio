@@ -12,26 +12,59 @@ function fraction(e: MouseEvent<HTMLElement>) {
   return e.detail ? Math.max(0, Math.min(.9999, e.nativeEvent.offsetX / e.currentTarget.clientWidth)) : 0;
 }
 
+// A rectangle with corners of radius 1, drawn from the end of its top left corner.
+// Many notes have the same length, so the last shape is used again.
+let shapeKey = '', shape = '';
+function noteShape(width: number, height: number) {
+  const key = width + '/' + height;
+  if (key === shapeKey) return shape;
+  const r = Math.min(1, width / 2).toFixed(2), flat = Math.max(0, width - 2).toFixed(2), side = (height - 2).toFixed(1);
+  const corner = `a${r} 1 0 0 1 `;
+  shapeKey = key;
+  return shape = `h${flat}${corner}${r} 1v${side}${corner}-${r} 1h-${flat}${corner}-${r} -1v-${side}${corner}${r} -1z`;
+}
+
+const MOST_LAYERS = 8;
+
 function MidiPreview({ notes, start, end, drum }: {
   notes: Lane['track']['notes']; start: number; end: number; drum: boolean;
 }) {
   let lo = 127, hi = 0;
   for (const note of notes) { lo = Math.min(lo, note.n); hi = Math.max(hi, note.n); }
+  // One path for many notes of similar force. An element for every note made each edit of a large project slow.
+  // Notes that overlap go to different paths (layers), because inside one path they would not add up to a stronger color.
+  const forces = new Map<number, { path: string; ends: Float32Array }[]>(), height = drum ? 4 : 3.3;
+  const near = hi === lo ? 0 : Math.ceil(height * (hi - lo) / 28) - 1;
+  for (const { s, n, d, v } of notes) {
+    const force = Math.round(Math.min(.95, .47 + v) * 20) / 20;
+    const x = 160 * (s - start) / (end - start), y = hi === lo ? 16 : 2 + 28 * (hi - n) / (hi - lo);
+    const width = Math.max(1.7, 160 * Math.min(drum ? .65 : d, end - s) / (end - start) - .5);
+    let layers = forces.get(force);
+    if (!layers) forces.set(force, layers = []);
+    let layer = layers.find(({ ends }) => {
+      for (let k = Math.max(lo, n - near); k <= Math.min(hi, n + near); k++) if (ends[k] > x) return false;
+      return true;
+    });
+    if (!layer) {
+      if (layers.length < MOST_LAYERS) layers.push(layer = { path: '', ends: new Float32Array(128) });
+      else layer = layers[MOST_LAYERS - 1];
+    }
+    layer.ends[n] = Math.max(layer.ends[n], x + width);
+    layer.path += `M${Math.round(100 * (x + Math.min(1, width / 2))) / 100} ${Math.round(100 * y) / 100}` + noteShape(width, height);
+  }
   return <svg viewBox="0 0 160 36" preserveAspectRatio="none">
-    {notes.map(({ s, n, d, v }, i) => <rect key={i} x={160 * (s - start) / (end - start)}
-      y={hi === lo ? 16 : 2 + 28 * (hi - n) / (hi - lo)}
-      width={Math.max(1.7, 160 * Math.min(drum ? .65 : d, end - s) / (end - start) - .5)}
-      height={drum ? 4 : 3.3} rx={1} opacity={Math.min(.95, .47 + v)} fill="currentColor"/>)}
+    {Array.from(forces, ([force, layers]) => layers.map(({ path }, i) =>
+      <path key={force + '/' + i} opacity={force} d={path} fill="currentColor"/>))}
   </svg>;
 }
 
-function AudioPreview({ name, note }: { name: string; note: Lane['track']['notes'][number] }) {
+function AudioPreview({ name, note, view }: { name: string; note: Lane['track']['notes'][number]; view: TimelineView }) {
   const [path, setPath] = useState<string | null>();
   useEffect(() => {
     let active = true;
     actions.timelineWave(note).then(value => { if (active) setPath(value); });
     return () => { active = false; };
-  }, [note]);
+  }, [note, view]); // An edit changes the note in place, so read the wave again for every new view.
   if (path === null) return tr("Немає запису");
   return <><span>{name}</span>{path && <svg viewBox="0 0 180 40" preserveAspectRatio="none">
     <path stroke="currentColor" strokeWidth=".76" d={path}/>
@@ -73,7 +106,7 @@ function Clips({ lane, index, view }: { lane: Lane; index: number; view: Timelin
       <button key={j} style={{ ...position(s / 16, d / 16, total), cursor }}
         data-wave={src} data-index={j}
         {...events(j, clipIndex === j, !!track.notes[j].muted, x => Math.floor((s + d * x) / 16))}>
-        <AudioPreview name={sounds[j]} note={track.notes[j]}/></button>);
+        <AudioPreview name={sounds[j]} note={track.notes[j]} view={view}/></button>);
   }
   return regions.map(({ start, bars }, j) => {
     const a = start * 16, b = a + bars * 16;

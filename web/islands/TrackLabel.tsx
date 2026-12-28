@@ -14,7 +14,11 @@ function LaneSlider({ index, field, lane }: { index: number; field: 'vol' | 'pan
     title={title(lane.track[field])} aria-label={(pan ? tr("Панорама ·") : tr("Гучність ·")) + ' ' + lane.track.name}
     onInput={({ currentTarget: input }) => { input.title = title(+input.value); }}
     onDoubleClick={pan ? () => actions.adjustLane(index, field, 0) : undefined}
-    ref={nativeChange(value => actions.adjustLane(index, field, +value))}/>;
+    ref={node => {
+      // The input keeps its own value while it is dragged, so set it again on every refresh.
+      if (node) { node.value = String(lane.track[field]); node.title = title(lane.track[field]); }
+      return nativeChange(value => actions.adjustLane(index, field, +value))(node);
+    }}/>;
 }
 
 export function TrackLabel({ lane, index, recording }: { lane: Lane; index: number; recording: boolean }) {
