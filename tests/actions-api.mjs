@@ -36,6 +36,10 @@ assert.deepEqual(plan,valid);
 assert.equal(payload.text.format.name,'studio_actions');
 assert.equal(payload.text.format.strict,true);
 assert.deepEqual(JSON.parse(payload.input),{prompt:'lower first channel',metadata:actionSnapshot(x)});
+// Repeating a section of the own song is an edit, imitating a song is not.
+await call({prompt:'повтори приспів у кінці'});
+await assert.rejects(call({prompt:'відтвори відому пісню'}),{status:400});
+db.prepare('UPDATE users SET spent=1').run();
 assert.deepEqual(payload.tools,[]);
 assert.equal(payload.store,false);
 assert.ok(!JSON.stringify(actionSnapshot(x)).includes('"notes"'));

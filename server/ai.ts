@@ -252,7 +252,7 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
       uuid(body.request) && text(body.prompt,400) &&
       !/[@:/\\]|\bwww\.|[\p{L}\d-]+\.[\p{L}]{2,}/iu.test(body.prompt),
       400,'Потрібні модель, згода та короткий запит без посилань, адрес і файлів.');
-    check(safeBrief(actions ? body.prompt.replace(/\bcopy\b|скопіювати|скопіюй|копіювати/giu,'duplicate') : body.prompt,original),400,'Лише загальний опис без копіювання, назв та виконавців. Перевірте словник запиту.');
+    check(safeBrief(actions ? body.prompt.replace(/\bcopy\b|скопіювати|скопіюй|копіювати|повторити|повтори/giu,'duplicate') : body.prompt,original),400,'Лише загальний опис без копіювання, назв та виконавців. Перевірте словник запиту.');
     permit(user,choice);
     const project = read();
     let part: PartRequest | undefined;
