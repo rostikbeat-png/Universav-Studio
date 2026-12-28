@@ -169,11 +169,14 @@ async function checkSessionDialogs(E, send, wait, is) {
   await wait(closed);
   await is('archived.map(r=>r.id)', ['t-one', 't-two']);
   await E("window.asked='';window.confirm=question=>{asked=question;return false};showBin().then(()=>nth('Видалити',1).click())");
+  // React draws the button again a moment after the answer.
+  await wait("asked&&!nth('Видалити',1).disabled");
   await is("[$('modal').open,asked,archived.length,nth('Видалити',1).disabled]", [true, 'Видалити назавжди? Два', 2, false], 'deleted only after a confirmation');
   await E("window.change=changeRow;changeRow=()=>new Promise((ok,no)=>window.refuse=()=>no(Error('Помилка <b>')));nth('Відновити',0).click()");
+  await wait("nth('Відновити',0).disabled");
   await is("[...$('modal').querySelectorAll('.grow ~ button')].map(b=>b.disabled)", [true, false, false, false], 'no second click while it works');
   await E('refuse();changeRow=change');
-  await wait("$('err').textContent");
+  await wait("$('err').textContent&&!nth('Відновити',0).disabled");
   await is("[$('modal').open,$('err').textContent,nth('Відновити',0).disabled]", [true, 'Помилка <b>', false], 'an error stays in the dialog');
   await E("nth('Відновити',0).click()");
   await wait(closed);
