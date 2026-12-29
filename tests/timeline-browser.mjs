@@ -10,7 +10,7 @@ export async function checkTimeline(E, send, wait, size) {
   const mouse = (type,x,y,extra={}) => send('Input.dispatchMouseEvent',{
     type,x,y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1,...extra,
   });
-  async function gesture(index, distance, offset=.25, extra={}) {
+  async function gesture(index, distance, offset=.25, extra={}, atOnce='0') {
     const [x,y,width] = await E(`(()=>{
       const strip=document.querySelector('[data-track="${index}"] .strip');
       const clip=strip.querySelector('.region');
@@ -20,11 +20,15 @@ export async function checkTimeline(E, send, wait, size) {
     })()`);
     await mouse('mousePressed',x,y,extra);
     if (distance) await mouse('mouseMoved',x+width*distance,y,extra);
-    await mouse('mouseReleased',x+width*distance,y,extra);
+    await Promise.all([mouse('mouseReleased',x+width*distance,y,extra), E(atOnce)]);
   }
   await gesture(0,2);
   assert.deepEqual(await E('p.tracks[0].notes.map(n=>n.s)'),[32,48],'drag MIDI by two bars');
-  await E("recall();document.querySelectorAll('.racktop [aria-pressed]')[1].click()");
+  // A button pressed in the same moment as the end of a drag works, also on a slow computer.
+  await E('recall()');
+  await gesture(0,2,.25,{},"document.querySelectorAll('.racktop [aria-pressed]')[1].click()");
+  assert.deepEqual(await E('[clipMode,p.tracks[0].notes[0].s]'),['mute',32],'a drag does not swallow the next button');
+  await E('recall()');
   await gesture(0,0);
   assert.ok(await E("clipMode==='mute' && p.tracks[0].notes.every(n=>n.muted) && document.querySelector('[data-track=\"0\"] .region.off')!==null"));
   await E("recall();document.querySelector('.racktop [aria-pressed]').click()");

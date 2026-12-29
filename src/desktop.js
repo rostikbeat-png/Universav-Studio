@@ -386,7 +386,8 @@ function moveTimelineClip(e, i, j) {
     clear();
     if (!changed || !shift) return;
     // The clip stays in the page, so the browser would also click it now and select it instead of the result.
-    const swallow = (event) => event.stopImmediatePropagation();
+    // A moved MIDI clip is a new element and gets no click, so a click elsewhere must pass.
+    const swallow = (event) => { if (strip.contains(event.target)) event.stopImmediatePropagation(); };
     addEventListener("click", swallow, { capture: true, once: true });
     setTimeout(() => removeEventListener("click", swallow, true));
     const duplicate = a.ctrlKey || a.metaKey,
