@@ -4,7 +4,7 @@
 const producerActions = (() => {
   const pending = new WeakMap();
   const t = (uk,en) => language === "en" ? en : uk;
-  const {parse,settings,clip,section,dropout,fade,rename,sectionName,editNotes,batchNotes,arrangeBlank,channel,require,integer,number,obj,pct,summary} = createProjectCommands(t);
+  const {parse,settings,clip,section,dropout,fade,rename,sectionName,editNotes,channel,require,integer,number,pct,summary} = createProjectCommands(t);
   const same = (a,b) => JSON.stringify(a)===JSON.stringify(b);
   const session = () => hosted ? localDesk.profile()?.id : null;
   function addTrack(x,a) {
@@ -47,46 +47,6 @@ const producerActions = (() => {
     const z=secAt(x,a.bar-1),before=pct(lane.auto[z.start]??1);lane.auto[z.start]=a.value/100;
     return summary(`${name} · ${t("Автоматизація гучності","Gain automation")}`,before,pct(lane.auto[z.start]),`${sectionLabel(z)} · ${t("такти","bars")} ${z.start+1}–${z.start+z.bars}`);
   }
-  // Only the explicit local handoff preview can invoke instrument, drums and soundProfile.
-  function instrument(x,a){
-    const {track:lane,name}=channel(x,a.track);
-    require(["synth","fm","sample"].includes(lane.inst)&&["synth","fm","sample"].includes(a.inst),
-      "Доступні synth, fm, sample на мелодичній MIDI-доріжці.","Use synth, fm or sample on a melodic MIDI track.");
-    const old=lane.inst, waves=["sine","triangle","square","sawtooth"];
-    for(const k of ["wave","second"])if(a[k]!==undefined)require(waves.includes(a[k]),"Невідома форма хвилі.","Unknown oscillator waveform.");
-    for(const [k,min,max] of [["cut",100,20000],["detune",0,35],["attack",.001,1],["release",.01,4]])
-      if(a[k]!==undefined)require(number(a[k],min,max),"Параметр інструмента поза межами.","Instrument parameter outside limits.");
-    require(a.sample===undefined||a.inst==="sample"&&typeof a.sample==="string"&&/^v\d+$/.test(a.sample)&&Object.hasOwn(bank,a.sample),
-      "Лише ID вбудованого семплу зі знімка.","Only a built-in sample ID from the snapshot.");
-    require(a.inst!=="sample"||a.sample!==undefined||old==="sample"&&!!lane.sample,
-      "Для sample потрібен ID вбудованого семплу.","Sample mode requires a built-in sample ID.");
-    lane.inst=a.inst;
-    if(a.sample!==undefined)lane.sample=a.sample;
-    for(const k of ["wave","second","cut","detune","attack","release"])if(a[k]!==undefined)lane[k]=a[k];
-    return summary(name+" · "+t("Інструмент","Instrument"),old,lane.inst,Object.entries(a).filter(([k])=>!["op","track","inst"].includes(k)).map(([k,v])=>k+"="+v).join(" · "));
-  }
-  function drums(x,a){
-    const {track:lane,name}=channel(x,a.track);
-    require(lane.inst==="drum","Потрібна барабанна доріжка.","A drum track is required.");
-    require(a.kit!==undefined||a.map!==undefined||a.mix!==undefined,"Вкажи kit, map або mix.","Choose kit, map or mix.");
-    if(a.kit!==undefined)require(integer(a.kit,0,5),"Kit 0–5.","Kit 0–5.");
-    if(a.mix!==undefined)require(number(a.mix,0,1),"Mix 0–1.","Mix 0–1.");
-    if(a.map!==undefined)require(obj(a.map)&&Object.keys(a.map).length<=128&&Object.entries(a.map).every(([k,v])=>/^\d+$/.test(k)&&integer(+k,0,127)&&typeof v==="string"&&/^v\d+$/.test(v)&&Object.hasOwn(bank,v)),
-      "Мапа барабанів: MIDI 0–127, вбудовані семпли.","Drum map: MIDI 0–127, built-in samples.");
-    const before=Object.keys(lane.map).length;
-    if(a.kit!==undefined)lane.map=kit(a.kit);
-    if(a.map!==undefined)lane.map={...lane.map,...a.map};
-    if(a.mix!==undefined)lane.mix=a.mix;
-    return summary(name+" · Drums",before+" "+t("семплів","samples"),Object.keys(lane.map).length+" "+t("семплів","samples"),Object.entries(a).filter(([k])=>!["op","track"].includes(k)).map(([k,v])=>k+"="+JSON.stringify(v)).join(" · "));
-  }
-  function soundProfile(x,a){
-    require(a.profile==="dark-trap"&&typeof applyTrapSound==="function",
-      "Цей профіль недоступний у поточній збірці.","This sound profile is unavailable in this build.");
-    require(x.tracks.length>=6&&x.tracks.slice(0,6).every(l=>!l.notes.length&&!l.takes.length&&!l.lock&&l.inst!=="audio")&&!x.master.lock,
-      "Профіль потребує шести порожніх незаблокованих MIDI-доріжок.","Profile requires six empty, unlocked MIDI tracks.");
-    applyTrapSound(x,[0,1,2,3,4,5],true);
-    return summary(t("Профіль звучання","Sound profile"),t("Налаштування порожніх доріжок","Empty-track settings"),"Dark trap",t("Перші 6 доріжок та master: інструменти, мікс і FX. MIDI не створюється.","First six tracks and master: instruments, mix and FX. No MIDI generated."));
-  }
   // The only sounds that a model or a text command can choose: engines and built-in categories.
   const sounds={synth:"synth",fm:"fm",piano:"Піаніно",organ:"Орган",bells:"Дзвони",harp:"Арфа",flute:"Флейта",trumpet:"Труба",
     strings:"Струнні",violin:"Скрипка",cello:"Віолончель",contrabass:"Контрабас"};
@@ -125,12 +85,12 @@ const producerActions = (() => {
     }
     return summary(`${name} · ${t("Набір барабанів","Drum kit")}`,before,kitOf(lane),t("Ноти залишаються.","The notes stay."));
   }
-  const edits={tempo:settings,key:settings,swing:settings,track:addTrack,clip,notes:batchNotes,instrument,arrangement:arrangeBlank,drums,soundprofile:soundProfile,
+  const edits={tempo:settings,key:settings,swing:settings,track:addTrack,clip,
     mix:controls,fx:controls,automation:controls,section,dropout,sound,kit:drumKit,fade,rename};
   // What an edit really changed, for the report.
   const changesSince=before=>projectChanges(before,documentStore.project,{t,section:sectionName,sound:soundOf});
-  function preview(input,extended=false) {
-    const ops=parse(input,extended),project=documentStore.project,state=JSON.stringify(project),next=copy(project),changes=[],unchanged=[];
+  function preview(input) {
+    const ops=parse(input),project=documentStore.project,state=JSON.stringify(project),next=copy(project),changes=[],unchanged=[];
     for(const a of ops){
       const old=JSON.stringify(next),result=(edits[a.op]||editNotes)(next,a);
       if(JSON.stringify(next)!==old)changes.push(Object.freeze(result));
@@ -140,7 +100,7 @@ const producerActions = (() => {
     require(next.tracks.every(l=>l.notes.length<=100000&&l.takes.length<=10000)&&next.tracks.reduce((n,l)=>n+l.notes.length+l.takes.length,0)<=250000,"Забагато подій у проєкті.","Too many events in the project.");
     for(let i=0;i<project.tracks.length;i++)if(project.tracks[i].lock)require(same(project.tracks[i],next.tracks[i]),"Заблоковані доріжки не можна змінювати.","Locked tracks cannot be changed.");
     const plan=Object.freeze({summary:Object.freeze(changes),changes:changes.length,unchanged:Object.freeze(unchanged)});
-    pending.set(plan,{project,revision:documentStore.revision,who:session(),state,next,extended});return plan;
+    pending.set(plan,{project,revision:documentStore.revision,who:session(),state,next});return plan;
   }
   function isCurrent(plan) {
     const a=plan&&pending.get(plan);
@@ -153,7 +113,7 @@ const producerActions = (() => {
     const a=pending.get(plan),next=copy(a.next),before=documentStore.revision;
     pending.delete(plan);
     const armed=typeof armedTrack!=="undefined"?documentStore.project.tracks.indexOf(armedTrack):-1;
-    commit(a.extended?t("Keks · локальні правки","Keks · local edits"):t("CoProducer · правки студії","CoProducer · studio edits"),target=>{
+    commit(t("CoProducer · правки студії","CoProducer · studio edits"),target=>{
       if(typeof armedTrack!=="undefined")armedTrack=target.tracks[armed]||null;
       editorSelection.reset(editorSelection.track);
       // The song can become shorter.

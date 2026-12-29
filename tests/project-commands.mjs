@@ -5,7 +5,7 @@ import { projectChanges } from '../src/core/project-report.ts';
 // Text commands and note, clip, tempo and key edits without the editor. Preview, undo and the
 // mixer commands are checked through the public actions in producer-actions.mjs.
 const uk = createProjectCommands(text => text), en = createProjectCommands((_, text) => text);
-const { parse, settings, clip, editNotes, batchNotes, arrangeBlank, section, dropout, fade, rename } = en;
+const { parse, settings, clip, editNotes, section, dropout, fade, rename } = en;
 
 // The same command in both languages.
 for (const [a, b, wanted] of [
@@ -54,8 +54,7 @@ for (const word of ['constructor', '__proto__', 'toString', 'valueOf']) {
 }
 assert.throws(() => uk.parse('hello'), /Невідома команда/);
 assert.throws(() => parse('hello'), /Unknown command/);
-assert.throws(() => parse({ op: 'notes', track: 1 }), /Unknown command/, 'only a file may send notes');
-assert.equal(parse({ op: 'notes', track: 1 }, true)[0].op, 'notes');
+assert.throws(() => parse({ op: 'notes', track: 1 }), /Unknown command/);
 const input = { op: 'tempo', value: 90 };
 assert.notEqual(parse(input)[0], input, 'the caller cannot change a parsed command');
 
@@ -102,18 +101,6 @@ assert.throws(() => editNotes(song([note(0, 120)]), { op: 'transpose', track: 1,
 const human = song([note(1), note(2, 62), note(3, 64)]);
 editNotes(human, { op: 'variation', track: 1, kind: 'humanize' });
 assert.ok(lane(human).notes.every((n, i) => n.s !== i + 1 && Math.abs(n.s - i - 1) <= .081 && Math.abs(n.v / .5 - 1) <= .041));
-
-const batch = song([note(0), note(20)]);
-batchNotes(batch, { op: 'notes', track: 1, from: 2, to: 2, mode: 'replace', notes: [note(24, 65), note(16, 64)] });
-assert.deepEqual(lane(batch).notes.map(n => [n.s, n.n]), [[0, 60], [16, 64], [24, 65]]);
-for (const wrong of [note(0), note(16, 128), note(16, 60, 99), { ...note(16), src: 'a' }, null])
-  assert.throws(() => batchNotes(batch, { op: 'notes', track: 1, from: 2, to: 2, mode: 'append', notes: [wrong] }), /Invalid note/);
-
-const empty = song();
-arrangeBlank(empty, { op: 'arrangement', sections: [{ id: 'i', bars: 2 }, { id: 'd', bars: 6 }] });
-assert.deepEqual(empty.sections, [{ id: 'i', start: 0, bars: 2 }, { id: 'd', start: 2, bars: 6 }]);
-assert.throws(() => arrangeBlank(song([note(0)]), { op: 'arrangement', sections: [{ id: 'i', bars: 2 }] }), /empty project/);
-assert.throws(() => arrangeBlank(empty, { op: 'arrangement', sections: [{ id: 'x', bars: 2 }] }), /id i\/v\/h/);
 
 // A song with three sections, notes, takes, an audio clip over all bars, saved clips, volume and lyrics.
 const band = () => ({ ...song(), sections: [{ id: 'i', start: 0, bars: 2 }, { id: 'v', start: 2, bars: 4 }, { id: 'h', start: 6, bars: 2, title: 'Hook' }],
@@ -251,4 +238,4 @@ cmd(c, 'section 3 move to 1');
 assert.equal(projectChanges(a, c, names)[0].detail, 'Hook 2 · Intro 2 · Verse 4');
 
 console.log('PASS sections, silent bars, fades, names and the report: notes, recordings, takes, clips, volume and lyrics, locked tracks and old projects');
-console.log('PASS commands in two languages, refused input, tempo, key, clips, note edits and an empty arrangement');
+console.log('PASS commands in two languages, refused input, tempo, key, clips and note edits');

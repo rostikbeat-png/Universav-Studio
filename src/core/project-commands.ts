@@ -8,10 +8,10 @@ type Section = import('./project.d.ts').Section;
 type Track = import('./project.d.ts').Track;
 type Note = import('./project.d.ts').Note;
 type Span = { start: number; bars: number };
-// Commands come from text, from a model or from a file, so nothing is known about the values.
+// Commands come from text or a model, so nothing is known about the values.
 type Command = { op: string } & Partial<Record<
-  'action' | 'bar' | 'bars' | 'effect' | 'field' | 'from' | 'grid' | 'inst' | 'key' | 'kind' | 'kit' | 'mode' | 'name' | 'notes' | 'on' |
-  'seconds' | 'section' | 'sections' | 'semitones' | 'side' | 'sound' | 'title' | 'to' | 'track' | 'value' | 'variation', unknown>>;
+  'action' | 'bar' | 'bars' | 'effect' | 'field' | 'from' | 'grid' | 'inst' | 'key' | 'kind' | 'kit' | 'mode' | 'name' | 'on' |
+  'seconds' | 'section' | 'semitones' | 'side' | 'sound' | 'title' | 'to' | 'track' | 'value' | 'variation', unknown>>;
 
 // Text commands and the edits of notes, clips, tempo and key that they make. An edit changes the project
 // that it gets, so give it a copy. `t` returns the text in the language of the interface.
@@ -128,21 +128,20 @@ export function createProjectCommands(t: (uk: string, en: string) => string) {
     if(m&&span.from===span.to)return {op:"fade",track:target,bar:span.from,side:m[1]||m[2]?"in":"out",seconds:+m[3]};
     throw unknown();
   }
-  const handoffRules: Record<string,string[]>={soundprofile:["profile"],arrangement:["sections"],drums:["track","kit","map","mix"],notes:["track","from","to","mode","notes"],instrument:["track","inst","sample","wave","second","cut","detune","attack","release"]};
   // Every field name is checked here. The values are checked by the edit that uses them.
-  const allowed = (a: unknown,extended: boolean): a is Command => {
+  const allowed = (a: unknown): a is Command => {
     if(!obj(a))return false;
-    const op=String(a.op),permitted=extended&&Object.hasOwn(handoffRules,op)?handoffRules:rules;
-    return Object.hasOwn(permitted,op)&&!Object.keys(a).some(k=>k!=="op"&&!permitted[op].includes(k));
+    const op=String(a.op);
+    return Object.hasOwn(rules,op)&&!Object.keys(a).some(k=>k!=="op"&&!rules[op].includes(k));
   };
-  function parse(input: unknown,extended=false): Command[] {
+  function parse(input: unknown): Command[] {
     let list: unknown[];
     if(typeof input==="string"){
       require(input.length<=1600,"Скоротіть команди до 1600 символів.","Shorten the commands to 1600 characters.");
       list=input.split(/[;\n]+/).filter(s=>s.trim()).map(parseLine);
     } else list=Array.isArray(input)?[...input]:[input];
     require(list.length>0&&list.length<=16,"Вкажіть 1–16 команд.","Enter 1–16 commands.");
-    if(!list.every((a): a is Command=>allowed(a,extended)))throw unknown();
+    if(!list.every(allowed))throw unknown();
     return structuredClone(list);
   }
   function channel(x: Song,index: unknown): {track: Track; name: string};
@@ -483,47 +482,5 @@ export function createProjectCommands(t: (uk: string, en: string) => string) {
     if(a.op!=="velocity")noNewNoteCollisions(lane,original);
     return summary(`${name} · ${title}`,`${n} ${t("нот","notes")} · ${range}`,`${changed} ${t("змінено","edited")}`,detail);
   }
-  // Only the explicit local handoff preview can invoke these exact note and
-  // instrument operations. Remote model schemas and text commands stay unchanged.
-  function batchNotes(x: Song,a: Command){
-    const {track:lane,name}=channel(x,a.track);
-    require(lane.inst!=="audio", "Потрібна MIDI-доріжка.", "A MIDI track is required.");
-    require(integer(a.from,1,bars(x))&&integer(a.to,a.from,bars(x))&&(a.mode==="append"||a.mode==="replace")&&Array.isArray(a.notes)&&a.notes.length<=2048,
-      "Потрібен діапазон, append/replace, до 2048 нот.","Choose range, append/replace, up to 2048 notes.");
-    const start=(a.from-1)*16,end=a.to*16;
-    const valid=(n: unknown): n is Note=>obj(n)&&Object.keys(n).length===4&&["s","n","d","v"].every(k=>Object.hasOwn(n,k))&&integer(n.n,0,127)&&number(n.s,start,end-1e-6)&&number(n.d,.01,end-start)&&n.s+n.d<=end+1e-6&&number(n.v,.01,1);
-    require(a.notes.every(valid)&& (a.notes.length||a.mode==="replace"),"Некоректна нота: MIDI 0–127, абсолютні кроки, тривалість і velocity 0.01–1.","Invalid note: MIDI 0–127, absolute steps, duration, velocity 0.01–1.");
-    const removed=a.mode==="replace"?lane.notes.filter(n=>!n.src&&n.s>=start&&n.s<end):[];
-    require(!removed.some(n=>n.s+n.d>end+1e-6),"Нота перетинає праву межу: розшир діапазон.","A note crosses the end boundary; expand the range.");
-    const removedSet=new Set(removed), prior=lane.notes.filter(n=>!removedSet.has(n)), incoming: Note[]=structuredClone(a.notes), groups=new Map<number,Note[]>();
-    for(const n of prior.filter(n=>!n.src).concat(incoming)){
-      const arr=groups.get(n.n)||[];arr.push(n);groups.set(n.n,arr);
-    }
-    const newer=new Set(incoming);
-    for(const group of groups.values()){
-      group.sort((a,b)=>a.s-b.s);
-      let allEnd=-Infinity,newEnd=-Infinity;
-      for(const n of group){
-        require(newer.has(n)?allEnd<=n.s+1e-6:newEnd<=n.s+1e-6,
-          "Нові ноти перекривають однакову висоту.","New notes overlap an identical pitch.");
-        allEnd=Math.max(allEnd,n.s+n.d);if(newer.has(n))newEnd=Math.max(newEnd,n.s+n.d);
-      }
-    }
-    lane.notes=prior.concat(incoming).sort((a,b)=>a.s-b.s||a.n-b.n);
-    return summary(name+" · MIDI",removed.length+" "+t("замінюваних нот","notes to replace"),incoming.length+" "+t("нових нот","new notes"),
-      t("Такти ","Bars ")+a.from+"–"+a.to+" · "+a.mode+" · "+incoming.slice(0,8).map(n=>n.n+"@"+n.s+"+"+n.d).join(", ")+(incoming.length>8?"…":""));
-  }
-  function arrangeBlank(x: Song,a: Command){
-    const ids: unknown[]=["i","v","h","d","b","f"];
-    const valid=(z: unknown): z is Pick<Section,"id"|"bars">=>obj(z)&&Object.keys(z).length===2&&ids.includes(z.id)&&integer(z.bars,1,128);
-    require(x.tracks.every(l=>!l.notes.length&&!l.takes.length&&!Object.keys(l.auto||{}).length&&!l.regions?.length)&&!Object.values(x.lyrics||{}).some(Boolean),
-      "Аранжування доступне лише для порожнього проєкту.","Arrangement resizing is only available for an empty project.");
-    require(Array.isArray(a.sections)&&a.sections.length>=1&&a.sections.length<=32&&a.sections.every(valid),
-      "Секції: 1–32, id i/v/h/d/b/f, довжина в тактах.","Sections: 1–32, id i/v/h/d/b/f, length in bars.");
-    const parts: Pick<Section,"id"|"bars">[]=a.sections,size=parts.reduce((n,z)=>n+z.bars,0),before=bars(x);
-    require(size<=128,"Максимум 128 тактів.","Maximum 128 bars.");
-    let start=0;x.sections=parts.map(z=>{const out={id:z.id,start,bars:z.bars};start+=z.bars;return out;});
-    return summary(t("Аранжування","Arrangement"),before+" "+t("тактів","bars"),size+" "+t("тактів","bars"),parts.map(z=>z.id+":"+z.bars).join(" · "));
-  }
-  return {parse,settings,clip,section,dropout,fade,rename,sectionName,editNotes,batchNotes,arrangeBlank,channel,require,integer,number,obj,pct,summary};
+  return {parse,settings,clip,section,dropout,fade,rename,sectionName,editNotes,channel,require,integer,number,pct,summary};
 }

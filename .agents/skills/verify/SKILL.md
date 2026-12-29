@@ -39,7 +39,7 @@ What smoke checks: every main page, editor pane and some dialogs, both languages
 ## Tests that look green but check nothing
 
 These files only export functions for `tests/browser.mjs`. Running them directly exits 0 and tests nothing:
-`coproducer-ui`, `creation-workflow`, `dialogs-browser`, `free-engine-ui`, `handoff-browser`, `mastering-browser`, `online-browser`, `studio08`, `timeline-browser`.
+`coproducer-ui`, `creation-workflow`, `dialogs-browser`, `free-engine-ui`, `mastering-browser`, `online-browser`, `studio08`, `timeline-browser`.
 
 ## Browser tests that verify does not run
 

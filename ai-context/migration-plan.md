@@ -120,7 +120,7 @@ Small and independent pieces first.
   - [x] Track, clip and note selection with bounds checks after restore
   - [x] Typed navigation state for tab, pane, bar, scope and panelState, with compatibility aliases for legacy scripts
   - [ ] Remaining legacy readers of p and rev
-    - [x] Critical document stamps and staleness checks in audio analysis, CoProducer, local handoff and mastering
+    - [x] Critical document stamps and staleness checks in audio analysis, CoProducer and mastering
     - [x] Offline save and creation stamps, producer actions, account revision checks and async session/VST/import checks
     - [x] Session project identity, rename/trash, journal and export reads
     - [x] Undo/restore, recording/import and hosted account identity reads use the document store where compatibility aliases are not required
@@ -140,7 +140,6 @@ Small and independent pieces first.
   - [x] Limiter comparison
   - [x] Mastering
   - [ ] Audio layers
-  - [ ] Keks handoff
   - [ ] Local producer panel in `drawProducer()` and the panel head in `coproducer.js`
   - [x] Save conflict notice, sign-in frame, paid arrangement dialog
   Check: the test runs on the page before and after the change with the same result, see `tests/dialogs-browser.mjs`.

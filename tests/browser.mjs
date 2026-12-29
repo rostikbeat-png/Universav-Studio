@@ -16,7 +16,6 @@ import {checkTimeline} from './timeline-browser.mjs';
 import {checkDialogs,checkHostedTrash} from './dialogs-browser.mjs';
 import {checkAccountDialogs,checkOfflineDialogs,checkSignInFrame} from './account-dialogs.mjs';
 import {checkEditorPanes} from './editor-panes.mjs';
-import {checkHandoff} from './handoff-browser.mjs';
 import {checkMastering} from './mastering-browser.mjs';
 import {checkAudioTools} from './audio-tools.mjs';
 import {checkFreeEngineUI,checkFreeGuestUI,checkFreePartUI,partOptions} from './free-engine-ui.mjs';
@@ -312,7 +311,6 @@ try {
     await E("commit('Fixture edit',()=>p.bpm=82);localDesk.flush()");
     assert.equal(await E("localDesk.api('projects').then(rows=>rows.length)"),2);
     console.log('PASS Chrome installed Qwen selector, blueprint preview, auto-open and no duplicate on edit, old intact');
-    await checkHandoff(E,wait,true);
   } finally { qapp.close(); qapp.closeAllConnections(); await once(qapp,'close'); }
   const gfile=resolve(dir,'gpt.sqlite');
   const env={STUDIO_AI_OWNER_EMAIL:owner,STUDIO_AI_PROVIDER:'openai',STUDIO_OPENAI_PAID:'1',
@@ -438,7 +436,6 @@ try {
   assert.ok(await E("tab==='studio'&&projects.length===oldCount+1&&projects.some(o=>o.id===oldOffline)&&projects.some(o=>o.id===p.id)"));
   await E("compose=oldCompose");
   console.log('PASS offline approved project auto-open, previous retained, one new row');
-  await checkHandoff(E,wait,false);
   await checkEditorPanes(E,wait);
   await checkTimeline(E,send,wait,size);
   await checkDialogs(E,send,wait);

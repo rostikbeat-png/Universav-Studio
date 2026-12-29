@@ -330,7 +330,7 @@ function drawProducer() {
   let y = proposal,
     s = secAt(p, bar);
   const head = `<div class="head"><div class="spark">${icon("spark", 21)}</div><div class="grow"><h3>CoProducer</h3><small>${coProducer.mixer() && !coProducer.local() ? tr("ШІ · план") : tr("Локально · за правилами")}</small></div>${ib("folder",hosted?tr("Акаунт і кредити"):tr("Проєкти"),"navTo('projects')")}${ib("close", tr("Згорнути"), "producerToggle()")}</div>
-  <div id="talk">${producerTools()}<div class="contextLine">${tr("Доріжка")} ${editorSelection.track+1} · ${esc(current().name)}<br>${tr("Такт ")}${bar+1} / ${bars(p)} · ${ton(p)} · ${p.bpm} BPM</div><button id="keksOpen" class="keksEntry" onclick="projectHandoff.open()" title="${language==='en'?'Manual local handoff, no model API':'Локальний обмін без API ШІ'}"><span>Keks</span><small>${language==='en'?'Work with ChatGPT · 0 credits':'Робота з ChatGPT · 0 кр.'}</small></button>${coProducer.selector()}`;
+  <div id="talk">${producerTools()}<div class="contextLine">${tr("Доріжка")} ${editorSelection.track+1} · ${esc(current().name)}<br>${tr("Такт ")}${bar+1} / ${bars(p)} · ${ton(p)} · ${p.bpm} BPM</div>${coProducer.selector()}`;
   if (coProducer.mixer()) return coProducer.draw(head);
   $("aside").innerHTML = head + `
  ${hosted ? '<studio-credits style="display:contents"></studio-credits>' : ""}

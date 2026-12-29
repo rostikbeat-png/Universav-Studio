@@ -54,7 +54,6 @@ main.homePage .projectHome{width:95%;max-width:2100px;margin:0 auto;padding:24px
 #aside #talk{background:#0e0f13}
 #aside .mixSelect,#aside .mixDesk,.workspace .card{background:#17181e;border-color:var(--line)}
 #aside .contextLine{font-size:12px;color:#c1c5d3}
-#aside .keksEntry{background:#15171e;border:1px solid #343741}
 #aside .mixSelect select,#aside textarea,#aside input,#aside select{background:#101116}
 #aside .mixDesk>form{display:flex;flex-direction:column;gap:8px}
 #aside textarea{line-height:1.5}
@@ -122,7 +121,6 @@ nav .active,.tabs .active{color:var(--green);border-color:var(--green)}
 #aside .engineInfo summary{padding:3px 0}
 #aside .modelGuide .locked{opacity:.6}
 #aside .engineInfo[open]{display:flex;flex-direction:column;gap:7px}
-#aside .keksEntry{font-size:12px;padding:7px 10px;margin-bottom:9px}
 #aside .contextLine{padding:4px 0 8px;line-height:1.5}
 #aside .head{padding-inline:12px}
 #aside #mixForm label[for=mixPrompt]{color:var(--ink);font-weight:680}
