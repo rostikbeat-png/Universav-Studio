@@ -7193,7 +7193,7 @@ function goBar(b) {
   cursor = bar * 16;
   editorSelection.note = null;
   scrollToBar = true;
-  render();
+  render("place");
   if ($("roll")) {
     $("roll").scrollLeft =
       ((bar - rollA / 16) / (rollB - rollA)) * 16 * $("field").clientWidth;
@@ -7380,7 +7380,7 @@ function noteClick(n, s, i = -1) {
   if (!guard()) return;
   if (i >= 0) {
     pickOnly(i);
-    render();
+    render("view");
     return;
   }
   pickOnly(current().notes.length);
@@ -7398,7 +7398,7 @@ function adjust(i, k, v) {
   let t = i < 0 ? p.master : p.tracks[i];
   if (t.lock) {
     notify(tr("Доріжку заблоковано"));
-    render();
+    render("view");
     return;
   }
   commit(t.name || tr("Майстер"), () => (t[k] = v), true);
@@ -7862,10 +7862,11 @@ async function hearSound(id) {
   const ticket = previewTicket, b = await decode(id);
   if (ticket === previewTicket) preview(b);
 }
+const soundPlace = () => (editorSelection.track + 1) + ' · ' + current().name + ' · ' + tr("Такт ") + (bar + 1);
 function paintBrowser() {
   $("browser").innerHTML = '<studio-browser-head style="display:contents"></studio-browser-head>' +
     '<studio-sound-tabs style="display:contents"></studio-sound-tabs>' +
-    '<small class="destination">' + (editorSelection.track + 1) + ' · ' + esc(current().name) + ' · ' + tr("Такт ") + (bar + 1) + '</small>' +
+    '<small class="destination">' + esc(soundPlace()) + '</small>' +
     (soundMode === "online" ? onlinePanel(true) : '<studio-browser-sounds style="display:contents"></studio-browser-sounds>');
 }
 function browserSounds() {
@@ -8002,7 +8003,11 @@ function masthead() {
 function transport() {
   return '<studio-transport style="display:contents"></studio-transport>';
 }
-function render() {
+// What changed says which side panels stay as they are:
+// "view" only the look of the timeline or the editor, for example zoom or the selected notes,
+// "place" the selected track, bar, clip or cycle: the producer works on it, the sound list does not change.
+// Without it everything can be different, for example after an edit.
+function render(changed) {
   paintSaveNotice();
   if (!["studio","library","projects","reference"].includes(tab)) tab="studio";
   if(tab==="projects" || !documentStore.active){
@@ -8044,9 +8049,10 @@ function render() {
   updateUndo();
   // Sizes and side panels come first: reading a scroll position then needs one layout, not three.
   layoutPanels();
-  drawProducer();
+  if (!kept || changed !== "view") drawProducer();
   if (tab === "studio") {
-    if(left) {paintBrowser();$("sounds").scrollTop=browserScroll;}
+    if(left && kept && changed) $("browser").querySelector(".destination").textContent=soundPlace();
+    else if(left) {paintBrowser();$("sounds").scrollTop=browserScroll;}
     if (kept) refreshTimeline(timeline);
     else arrange();
     editor();
@@ -8076,7 +8082,7 @@ function render() {
   } else if (tab === "library") library();
   else if (tab === "projects") projectPanel();
   else referencePanel();
-  if ($("talk")) $("talk").scrollTop = oldAside;
+  if ($("talk") && !(kept && changed === "view")) $("talk").scrollTop = oldAside;
   transportUI();
   let active = document.querySelector("nav .active");
   if (active) active.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -8123,12 +8129,12 @@ function fitTimeline() {
   const w=$("arr").clientWidth-$("label0").offsetWidth;
   zoom=clamp(w/(bars(p)*76),.005,1);
   $("arr").scrollLeft = 0;
-  render();
+  render("view");
 }
 function zoomTime(f) {
   zoom = clamp(zoom * f, 0.05, 6);
   scrollToBar = true;
-  render();
+  render("view");
 }
 function buttonState(k, on) {
   const button = $(k);
@@ -8193,7 +8199,7 @@ function setCycle(mode) {
   loopMode = mode;
   loop = true;
   if (playing) resumeRange();
-  render();
+  render("place");
 }
 function toggleLoop() {
   loop = !loop;
@@ -8393,7 +8399,7 @@ function moveTimelineClip(e, i, j) {
       )
     ) {
       notify(tr("Тут уже є звук. Вибери вільне місце."));
-      render();
+      render("view");
       return;
     }
     commit(duplicate ? tr("Копія кліпу") : tr("Перенесення кліпу"), () => {
@@ -8534,7 +8540,7 @@ function togglePad(n, s, i, shift) {
   } else if (shift) {
     pickOnly(i);
     audition(n).catch(fail);
-    render();
+    render("view");
   } else {
     pickOnly(i);
     editPick();
@@ -8659,7 +8665,7 @@ function rollDown(e, vel = false) {
   let i = +el.dataset.index;
   if (e.shiftKey && editorSelection.picked.has(i)) {
     editorSelection.deselect(i);
-    render();
+    render("view");
     return;
   }
   editorSelection.select(t, i, e.shiftKey || editorSelection.picked.has(i));
@@ -8706,11 +8712,11 @@ function rollDown(e, vel = false) {
       );
     else {
       if (!e.shiftKey) pickOnly(i);
-      render();
+      render("view");
     }
     if (!playing && !vel) audition(t.notes[i].n).catch(fail);
   };
-  host.onpointercancel = () => render();
+  host.onpointercancel = () => render("view");
 }
 document.addEventListener("keydown", (e) => {
   if (!p || !documentStore.active || tab === "projects" || $("modal").open || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName))
@@ -11610,7 +11616,7 @@ function clipAction(i,j,at){
 function sessionKeys(e){
   if(e.ctrlKey||e.altKey||e.metaKey||tab!=='studio')return;
   const k=e.code==='KeyC'?'cut':e.code==='KeyM'&&e.shiftKey?'mute':'';
-  if(k||e.key==='Escape'&&clipMode){clipMode=k===clipMode?'':k;render();return true;}
+  if(k||e.key==='Escape'&&clipMode){clipMode=k===clipMode?'':k;render('view');return true;}
 }
 function producerTools(){
   return `<div class="cpTools">${btn('⇄', 'leftProducer=!leftProducer;render()', 'tiny swapSide',`title="${txt('Змінити бік','Swap side')}"`)}
@@ -11777,7 +11783,7 @@ const studioBridge = (() => {
         resetPick();
         pane = 'fx';
         panelState = 'both';
-        render();
+        render('place');
       },
       adjustLane(index, field, value) {
         adjust(index, field, value);
@@ -11785,13 +11791,13 @@ const studioBridge = (() => {
       },
       armLane(index) {
         armedTrack = armedTrack === p.tracks[index] ? null : p.tracks[index];
-        render();
+        render('view');
       },
       timelineTools: () => ({
         browser:!!$('browser'), total:bars(p), time:timerLabel(projectSecs(p)), mode:clipMode,
         cycle:loopMode, range:customCycle?.join('–'), follow:autoFollow, zoom:Math.round(100 * zoom),
       }),
-      clipMode(mode) { clipMode = clipMode === mode ? '' : mode; render(); },
+      clipMode(mode) { clipMode = clipMode === mode ? '' : mode; render('view'); },
       cycleDialog: () => cycleDialog(),
       journal: () => journal(),
       shareProject: () => sharing().catch(fail),
@@ -12224,7 +12230,7 @@ const studioBridge = (() => {
           resetPick();
         }
         pane = 'fx';
-        render();
+        render('place');
       },
       mountIcon(element, name, size) {
         size ??= name === 'mix' ? 16 : 18;

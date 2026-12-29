@@ -94,7 +94,7 @@ Saving never replaces work it has not seen:
 - `render()` first takes the focus away from a field in `#app`. A half typed value is then saved before the page is replaced, not in the middle of it.
 - `MidiPreview` draws one path for many notes of similar force, not one element per note. Notes that overlap go to different paths, otherwise their colors would not add up.
 - Undo entries and offline rows share unchanged tracks. IndexedDB stores a shared object once. The fields of the row are the same as before, but tracks inside its history can be one shared object. An older copy of the page opens the project correctly, its undo can then show a wrong step.
-- `tests/speed-browser.mjs` measures the edit time and compares an updated timeline and transport with rebuilt ones after 27 kinds of change. `tests/editor-browser.mjs` does the same for the panes of the lower editor. Fields in a panel that stays in the page get their saved value from `nativeChange(save, value)`. `CPU_SLOWDOWN=2` imitates a slower computer.
+- `tests/speed-browser.mjs` measures the edit time and compares an updated timeline and transport with rebuilt ones after 27 kinds of change. `tests/editor-browser.mjs` does the same for the panes of the lower editor and for the side panels after a change of selection or zoom. Fields in a panel that stays in the page get their saved value from `nativeChange(save, value)`. `CPU_SLOWDOWN=2` imitates a slower computer.
 
 ## Audio timing
 

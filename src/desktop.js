@@ -40,7 +40,11 @@ function masthead() {
 function transport() {
   return '<studio-transport style="display:contents"></studio-transport>';
 }
-function render() {
+// What changed says which side panels stay as they are:
+// "view" only the look of the timeline or the editor, for example zoom or the selected notes,
+// "place" the selected track, bar, clip or cycle: the producer works on it, the sound list does not change.
+// Without it everything can be different, for example after an edit.
+function render(changed) {
   paintSaveNotice();
   if (!["studio","library","projects","reference"].includes(tab)) tab="studio";
   if(tab==="projects" || !documentStore.active){
@@ -82,9 +86,10 @@ function render() {
   updateUndo();
   // Sizes and side panels come first: reading a scroll position then needs one layout, not three.
   layoutPanels();
-  drawProducer();
+  if (!kept || changed !== "view") drawProducer();
   if (tab === "studio") {
-    if(left) {paintBrowser();$("sounds").scrollTop=browserScroll;}
+    if(left && kept && changed) $("browser").querySelector(".destination").textContent=soundPlace();
+    else if(left) {paintBrowser();$("sounds").scrollTop=browserScroll;}
     if (kept) refreshTimeline(timeline);
     else arrange();
     editor();
@@ -114,7 +119,7 @@ function render() {
   } else if (tab === "library") library();
   else if (tab === "projects") projectPanel();
   else referencePanel();
-  if ($("talk")) $("talk").scrollTop = oldAside;
+  if ($("talk") && !(kept && changed === "view")) $("talk").scrollTop = oldAside;
   transportUI();
   let active = document.querySelector("nav .active");
   if (active) active.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -161,12 +166,12 @@ function fitTimeline() {
   const w=$("arr").clientWidth-$("label0").offsetWidth;
   zoom=clamp(w/(bars(p)*76),.005,1);
   $("arr").scrollLeft = 0;
-  render();
+  render("view");
 }
 function zoomTime(f) {
   zoom = clamp(zoom * f, 0.05, 6);
   scrollToBar = true;
-  render();
+  render("view");
 }
 function buttonState(k, on) {
   const button = $(k);
@@ -231,7 +236,7 @@ function setCycle(mode) {
   loopMode = mode;
   loop = true;
   if (playing) resumeRange();
-  render();
+  render("place");
 }
 function toggleLoop() {
   loop = !loop;
@@ -431,7 +436,7 @@ function moveTimelineClip(e, i, j) {
       )
     ) {
       notify(tr("Тут уже є звук. Вибери вільне місце."));
-      render();
+      render("view");
       return;
     }
     commit(duplicate ? tr("Копія кліпу") : tr("Перенесення кліпу"), () => {

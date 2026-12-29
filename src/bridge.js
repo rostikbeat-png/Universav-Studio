@@ -42,7 +42,7 @@ const studioBridge = (() => {
         resetPick();
         pane = 'fx';
         panelState = 'both';
-        render();
+        render('place');
       },
       adjustLane(index, field, value) {
         adjust(index, field, value);
@@ -50,13 +50,13 @@ const studioBridge = (() => {
       },
       armLane(index) {
         armedTrack = armedTrack === p.tracks[index] ? null : p.tracks[index];
-        render();
+        render('view');
       },
       timelineTools: () => ({
         browser:!!$('browser'), total:bars(p), time:timerLabel(projectSecs(p)), mode:clipMode,
         cycle:loopMode, range:customCycle?.join('–'), follow:autoFollow, zoom:Math.round(100 * zoom),
       }),
-      clipMode(mode) { clipMode = clipMode === mode ? '' : mode; render(); },
+      clipMode(mode) { clipMode = clipMode === mode ? '' : mode; render('view'); },
       cycleDialog: () => cycleDialog(),
       journal: () => journal(),
       shareProject: () => sharing().catch(fail),
@@ -489,7 +489,7 @@ const studioBridge = (() => {
           resetPick();
         }
         pane = 'fx';
-        render();
+        render('place');
       },
       mountIcon(element, name, size) {
         size ??= name === 'mix' ? 16 : 18;

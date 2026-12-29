@@ -81,7 +81,7 @@ function noteClick(n, s, i = -1) {
   if (!guard()) return;
   if (i >= 0) {
     pickOnly(i);
-    render();
+    render("view");
     return;
   }
   pickOnly(current().notes.length);
@@ -99,7 +99,7 @@ function adjust(i, k, v) {
   let t = i < 0 ? p.master : p.tracks[i];
   if (t.lock) {
     notify(tr("Доріжку заблоковано"));
-    render();
+    render("view");
     return;
   }
   commit(t.name || tr("Майстер"), () => (t[k] = v), true);

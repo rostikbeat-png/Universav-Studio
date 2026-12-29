@@ -37,10 +37,11 @@ async function hearSound(id) {
   const ticket = previewTicket, b = await decode(id);
   if (ticket === previewTicket) preview(b);
 }
+const soundPlace = () => (editorSelection.track + 1) + ' · ' + current().name + ' · ' + tr("Такт ") + (bar + 1);
 function paintBrowser() {
   $("browser").innerHTML = '<studio-browser-head style="display:contents"></studio-browser-head>' +
     '<studio-sound-tabs style="display:contents"></studio-sound-tabs>' +
-    '<small class="destination">' + (editorSelection.track + 1) + ' · ' + esc(current().name) + ' · ' + tr("Такт ") + (bar + 1) + '</small>' +
+    '<small class="destination">' + esc(soundPlace()) + '</small>' +
     (soundMode === "online" ? onlinePanel(true) : '<studio-browser-sounds style="display:contents"></studio-browser-sounds>');
 }
 function browserSounds() {

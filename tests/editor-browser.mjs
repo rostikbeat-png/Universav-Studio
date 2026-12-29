@@ -162,4 +162,31 @@ await withStudio(async () => {
     ['same tab', "studioBridge.actions.openPane('mix')"],
     ['notes', 'focusTrack(3,0);studioBridge.actions.openPane("notes")', false],
   ]));
+
+  await check('side panels: zoom leaves them alone, another track or bar updates the producer and the target of a sound', async () => {
+    await E("pane='notes';focusTrack(3,0);if(!side)producerToggle();if(!$('browser'))toggleBrowser()");
+    // [step, the sound list stays, the producer panel stays]
+    const steps = [
+      ['zoomTime(1.25)', true, true], ['fitTimeline()', true, true],
+      ["studioBridge.actions.clipMode('cut');studioBridge.actions.clipMode('cut')", true, true],
+      ['studioBridge.actions.armLane(2)', true, true],
+      ["pickOnly(0);noteClick(0,0,0)", true, true],
+      ['current().lock=true;adjust(3,"vol",1);current().lock=false', true, true],
+      ['goBar(9)', true, false], ['focusTrack(p.tracks.length-1,0,1)', true, false], ['focusTrack(0,2)', true, false],
+      ['studioBridge.actions.laneEffects(4,true)', true, false], ["customCycle=[1,3];setCycle('range')", true, false],
+      ["setCycle('all')", true, false],
+      ["commit('Name',()=>{current().name='<b>Pad</b>'})", false, false], ['recall()', false, false],
+    ];
+    for (const [step, sounds, producer] of steps) {
+      const r = await E(`(()=>{
+        const look=()=>[$('browser'),$('aside')].map(picture),parts=()=>[$('sounds'),$('talk')];
+        $('sounds').scrollTop=30;$('talk').scrollTop=20;
+        const old=parts(),places=()=>parts().map(e=>e.scrollTop).join(),place=places();${step};
+        const same=parts().map((e,i)=>e===old[i]),stayed=place===places(),now=look();
+        render();return [same,now.map((x,i)=>x===look()[i]),stayed];
+      })()`);
+      assert.equal(JSON.stringify(r), JSON.stringify([[sounds, producer], [true, true], true]), step + JSON.stringify(r));
+    }
+    return steps.length + ' steps';
+  });
 });

@@ -14,6 +14,8 @@ const measure = kind => E(`(async()=>{
       note: "commit('Note',()=>{p.tracks[3].notes[k%50].v=.3+k%7/10})",
       slider: "commit('Fader',()=>{p.tracks[3].vol=.3+k%7/10},true)",
       undo: 'recall()',
+      track: 'focusTrack(3+k%5,k%8)',
+      zoom: 'zoomTime(k%2?1.25:.8)',
     }[kind]};
     document.body.getBoundingClientRect();
     times.push(performance.now()-start);
@@ -41,7 +43,7 @@ await withStudio(async () => {
     return tracks + ' tracks, ' + notes + ' notes';
   });
 
-  for (const [kind, title] of [['note', 'one note edit'], ['slider', 'one fader step'], ['undo', 'one undo']])
+  for (const [kind, title] of [['note', 'one note edit'], ['slider', 'one fader step'], ['undo', 'one undo'], ['track', 'choosing a track'], ['zoom', 'one zoom step']])
     await check(title + ' is under ' + LIMIT + ' ms', async () => {
       const times = await measure(kind), text = `median ${times[5].toFixed(1)} ms, from ${times[0].toFixed(1)} to ${times[10].toFixed(1)} ms`;
       assert.ok(times[5] < LIMIT, text);

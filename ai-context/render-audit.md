@@ -1,14 +1,14 @@
 # Who calls `render()`
 
-Audit of 28 December 2026 for step 4.12. `render()` in `src/desktop.js` is called from about 40 places in `src/`. They fall into five groups. The header, the timeline (step 6.3), the transport and the open pane of the lower editor (29 December 2026) stay in the page when the open panels are the same. The sound browser and the producer panel are still created again every time. The audio pane is also always new, because its waveform and slices belong to one clip.
+Audit of 28 December 2026 for step 4.12. `render()` in `src/desktop.js` is called from about 40 places in `src/`. They fall into five groups. The header, the timeline (step 6.3), the transport and the open pane of the lower editor (29 December 2026) stay in the page when the open panels are the same. The sound browser and the producer panel are created again after an edit, but not for zoom, clip tools, arming or picked notes. The audio pane is also always new, because its waveform and slices belong to one clip.
 
 | Group | Where | What really changes | Replacement |
 | --- | --- | --- | --- |
 | Another page or project | `navTo`, `switchTo`, `init`, `showMixer`, `toggleLanguage`, account and library callbacks | Everything | Keep a full rebuild. It is rare and its cost does not matter |
 | Panels open, close or move | `producerToggle`, `toggleBrowser`, `setPanel`, swap side, window resize | The frame and its sizes | Keep for now. Later one React layout component |
 | An edit | `publishEdit` in `io.js` (every `commit` without `keep`), `flip` | Timeline, editor, transport, context line of the producer | Done: transport and editor pane |
-| Selection and view | `goBar`, `focusTrack`, `zoomTime`, `fitTimeline`, `setCycle`, `clipMode`, `armLane`, `laneEffects`, note selection in `roll.js` | Timeline and editor only, the project is the same | Second candidate: a narrow `refreshStudio()` without the producer panel and the sound browser |
-| Undo of a gesture | Refused drags in `roll.js`, `editor.js` and `desktop.js`, `onpointercancel` | One control goes back to the saved value | Refresh only the panel that was dragged |
+| Selection and view | `goBar`, `focusTrack`, `zoomTime`, `fitTimeline`, `setCycle`, `clipMode`, `armLane`, `laneEffects`, note selection in `roll.js` | Timeline and editor only, the project is the same | Done: `render('view')` leaves both side panels alone. `render('place')` (track, bar, clip, cycle) keeps the sound list and changes only its target line. The producer panel must be drawn again there: its places, targets and texts follow the selected track and bar |
+| Undo of a gesture | Refused drags in `roll.js`, `editor.js` and `desktop.js`, `onpointercancel` | One control goes back to the saved value | Done: `render('view')` |
 
 What each replacement must keep, found in the review of step 6.3:
 

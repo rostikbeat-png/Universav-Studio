@@ -140,7 +140,7 @@ function clipAction(i,j,at){
 function sessionKeys(e){
   if(e.ctrlKey||e.altKey||e.metaKey||tab!=='studio')return;
   const k=e.code==='KeyC'?'cut':e.code==='KeyM'&&e.shiftKey?'mute':'';
-  if(k||e.key==='Escape'&&clipMode){clipMode=k===clipMode?'':k;render();return true;}
+  if(k||e.key==='Escape'&&clipMode){clipMode=k===clipMode?'':k;render('view');return true;}
 }
 function producerTools(){
   return `<div class="cpTools">${btn('⇄', 'leftProducer=!leftProducer;render()', 'tiny swapSide',`title="${txt('Змінити бік','Swap side')}"`)}

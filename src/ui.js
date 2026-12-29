@@ -182,7 +182,7 @@ function goBar(b) {
   cursor = bar * 16;
   editorSelection.note = null;
   scrollToBar = true;
-  render();
+  render("place");
   if ($("roll")) {
     $("roll").scrollLeft =
       ((bar - rollA / 16) / (rollB - rollA)) * 16 * $("field").clientWidth;

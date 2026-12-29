@@ -80,7 +80,7 @@ function togglePad(n, s, i, shift) {
   } else if (shift) {
     pickOnly(i);
     audition(n).catch(fail);
-    render();
+    render("view");
   } else {
     pickOnly(i);
     editPick();
@@ -205,7 +205,7 @@ function rollDown(e, vel = false) {
   let i = +el.dataset.index;
   if (e.shiftKey && editorSelection.picked.has(i)) {
     editorSelection.deselect(i);
-    render();
+    render("view");
     return;
   }
   editorSelection.select(t, i, e.shiftKey || editorSelection.picked.has(i));
@@ -252,11 +252,11 @@ function rollDown(e, vel = false) {
       );
     else {
       if (!e.shiftKey) pickOnly(i);
-      render();
+      render("view");
     }
     if (!playing && !vel) audition(t.notes[i].n).catch(fail);
   };
-  host.onpointercancel = () => render();
+  host.onpointercancel = () => render("view");
 }
 document.addEventListener("keydown", (e) => {
   if (!p || !documentStore.active || tab === "projects" || $("modal").open || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName))
