@@ -2,7 +2,18 @@ import type { Section, Track } from '../src/core/project.d.ts';
 
 export type SectionKind = Section['id'] | 'plain';
 
+type LimiterMetrics = { peak: number; lufs: number; crest: number };
+type LimiterView = { status: 'loading' } | { status: 'error'; message: string } | {
+  status: 'ready'; a: LimiterMetrics; b: LimiterMetrics; same: boolean; smooth: boolean;
+  first: number; last: number; playing?: 'a' | 'b';
+};
+
 export interface DialogActions {
+  limiterView(): LimiterView;
+  listenLimiter(key: 'a' | 'b'): void;
+  stopLimiter(): void;
+  chooseLimiter(smooth: boolean): void;
+
   // The track that the options dialog was opened for. Tracks of the starting set cannot be removed.
   trackDialog(): { index: number; name: string; locked: boolean; removable: boolean };
   setTrackName(index: number, name: string): void;

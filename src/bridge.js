@@ -264,6 +264,10 @@ const studioBridge = (() => {
         if (Object.hasOwn(fxnames, id))
           fxChange(t => t.rack.push(id === 'limit' ? limiter() : fx(id, id === 'eq' ? 2 : .28)));
       },
+      limiterView: () => limiterCompare.view(),
+      listenLimiter: key => limiterCompare.listen(key),
+      stopLimiter: () => limiterCompare.stop(),
+      chooseLimiter: smooth => limiterCompare.choose(smooth),
       compareLimiter: index => limiterCompare.open(index),
       showVst: () => vstPanel(editorSelection.track),
       editorView() {

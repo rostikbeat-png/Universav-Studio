@@ -35,6 +35,7 @@ import { NewTrack, TrackOptions } from './islands/TrackDialogs';
 import { SectionsDialog } from './islands/SectionsDialog';
 import { FragmentDialog, LoopRange, ProjectNotes } from './islands/ArrangeDialogs';
 import { SessionHistory, SoundDetails, TextBrief, TrashDialog } from './islands/SessionDialogs';
+import { LimiterCompare } from './islands/LimiterCompare';
 import { ArrangementReport, SaveNotice, ShareDialog, VstDialog } from './islands/AccountDialogs';
 
 defineIsland('studio-help-dialog', HelpDialog);
@@ -87,3 +88,4 @@ defineIsland('studio-share', ShareDialog);
 defineIsland('studio-vst', VstDialog);
 defineIsland('studio-arrangement-report', ArrangementReport);
 defineIsland('studio-save-notice', SaveNotice);
+defineIsland('studio-limiter-compare', LimiterCompare);

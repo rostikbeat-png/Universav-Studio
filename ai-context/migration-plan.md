@@ -137,7 +137,9 @@ Small and independent pieces first.
   - [x] Fragment, loop range, project notes
   - [x] Session history, trash, sound details, text brief
   - [x] Sharing, VST3
-  - [ ] Limiter comparison, mastering, audio layers
+  - [x] Limiter comparison
+  - [ ] Mastering
+  - [ ] Audio layers
   - [ ] Keks handoff
   - [ ] Local producer panel in `drawProducer()` and the panel head in `coproducer.js`
   - [x] Save conflict notice, sign-in frame, paid arrangement dialog

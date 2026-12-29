@@ -25,14 +25,13 @@ const limiterCompare = (() => {
     s.to = Math.min(bars(p) * 16, s.from + SECONDS / unit(p));
     const mine = ticket;
     state = s;
-    modal(txt('Порівняння лімітерів', 'Compare limiters'), '<div id="limiterContent" class="v"></div>');
+    modal(tr("Порівняння лімітерів"), '<studio-limiter-compare id="limiterContent" class="v"></studio-limiter-compare>');
     $('modal').addEventListener('close', close, { once:true });
-    paint();
     try {
       const a = await bounceRange(variant(s, false), s.from, s.to), b = await bounceRange(variant(s, true), s.from, s.to);
       if (mine !== ticket) return;
       const metrics = buffer => masteringMetrics(buffer,
-        () => Error(txt('У цьому фрагменті немає чутного сигналу. Перейдіть на такт зі звуком.', 'This part has no audible signal. Go to a bar with sound.')));
+        () => Error(tr("У цьому фрагменті немає чутного сигналу. Перейдіть на такт зі звуком.")));
       s.a = { buffer:a, ...metrics(a) };
       s.b = { buffer:b, ...metrics(b) };
       let difference = 0;
@@ -46,25 +45,15 @@ const limiterCompare = (() => {
     }
     if (mine === ticket) paint();
   }
-  function paint() {
-    const el = $('limiterContent'), s = state;
-    if (!el || !s) return;
-    const names = { a:txt('A · Попередній', 'A · Previous'), b:txt('B · Плавний', 'B · Smooth') };
-    if (s.error) { el.innerHTML = '<p class="warn">' + esc(s.error) + '</p>'; return; }
-    if (!s.b) { el.innerHTML = '<p>' + txt('Рендер обох варіантів…', 'Rendering both versions…') + '</p>'; return; }
-    const row = (label, key) => '<tr><th>' + label + '</th><td>' + s.a[key] + '</td><td>' + s.b[key] + '</td></tr>';
-    el.innerHTML = '<p class="mutedText">' + txt('Попередній різко обрізає піки. Плавний завчасно зменшує гучність перед піком, тому майже не спотворює.',
-      'The previous one cuts the peaks off. The smooth one lowers the level just before a peak, so it adds almost no distortion.') + '</p>' +
-      '<table class="masterMetrics"><thead><tr><th></th><th>' + names.a + '</th><th>' + names.b + '</th></tr></thead><tbody>' +
-      row(txt('Пік семплів, dBFS', 'Sample peak, dBFS'), 'peak') + row('LUFS-I', 'lufs') + row(txt('Крест, dB', 'Crest, dB'), 'crest') + '</tbody></table>' +
-      (s.same ? '<p>' + txt('У цьому фрагменті піки не досягають лімітера: обидва варіанти однакові.', 'The peaks of this part do not reach the limiter: both versions are the same.') + '</p>' : '') +
-      '<div class="flex">' + ['a', 'b'].map(k => '<button data-limiter="' + k + '" aria-pressed="' + (playback?.now === k) + '" class="' + (playback?.now === k ? 'on' : '') +
-        '" onclick="limiterCompare.listen(\'' + k + '\')">' + names[k] + '</button>').join('') + btn(txt('Стоп', 'Stop'), 'limiterCompare.stop()') + '</div>' +
-      '<small>' + txt('Гучність вирівняно, перемикання не перериває звук. Такти ', 'Levels are matched, switching does not interrupt the sound. Bars ') +
-        (s.from / 16 + 1) + '–' + Math.ceil(s.to / 16) + '. ' +
-        txt('Обмежуються піки семплів. Це не true-peak лімітер.', 'Sample peaks are limited. This is not a true-peak limiter.') + '</small>' +
-      '<div class="flex">' + btn(txt('Залишити попередній', 'Use previous'), 'limiterCompare.choose(false)', s.smooth ? '' : 'primary') +
-        btn(txt('Використати плавний', 'Use smooth'), 'limiterCompare.choose(true)', s.smooth ? 'primary' : '') + '</div>';
+  function paint() { $('limiterContent')?.refresh(); }
+  function view() {
+    const s = state;
+    if (s?.error) return { status:'error', message:s.error };
+    if (!s?.b) return { status:'loading' };
+    // The audio buffers stay with the player.
+    const metrics = ({ peak, lufs, crest }) => ({ peak, lufs, crest });
+    return { status:'ready', a:metrics(s.a), b:metrics(s.b), same:s.same, smooth:s.smooth,
+      first:s.from / 16 + 1, last:Math.ceil(s.to / 16), playing:playback?.now };
   }
   // Both versions run together, only their gains change.
   function listen(key) {
@@ -95,14 +84,14 @@ const limiterCompare = (() => {
   }
   function choose(smooth) {
     const s = state;
-    if (!valid(s)) return notify(txt('Проєкт змінився. Відкрийте порівняння ще раз.', 'The project changed. Open the comparison again.'));
+    if (!valid(s)) return notify(tr("Проєкт змінився. Відкрийте порівняння ще раз."));
     $('modal').close();
     if (smooth === s.smooth) return;
     if (!s.master && p.tracks[s.track].lock) return notify(tr('Доріжку заблоковано'));
-    commit(txt('Алгоритм лімітера', 'Limiter algorithm'), () => {
+    commit(tr("Алгоритм лімітера"), () => {
       const f = (s.master ? p.master : p.tracks[s.track]).rack[s.index];
       if (smooth) f.smooth = true; else delete f.smooth;
     });
   }
-  return { open:index => open(index).catch(fail), listen, choose, stop() { silence(); paint(); } };
+  return { view, open:index => open(index).catch(fail), listen, choose, stop() { silence(); paint(); } };
 })();

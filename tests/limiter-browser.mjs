@@ -134,13 +134,24 @@ await withStudio(async () => {
       for(const lang of ['en','uk']){language=lang;await open();seen[lang]=$('limiterContent').textContent;
         document.querySelector('[data-limiter=b]').click();document.querySelector('[data-limiter=a]').click();
         seen.pressed=[...document.querySelectorAll('[data-limiter]')].map(e=>e.getAttribute('aria-pressed')).join();
-        limiterCompare.choose(false);seen['kept'+lang]=!p.master.rack[0].smooth&&!editHistory.past.length&&!$('modal').open}
+        const buttons=()=>[...$('limiterContent').querySelectorAll('button')];
+        seen['controls'+lang]=buttons().map(b=>b.textContent.trim());
+        seen['metrics'+lang]=[...$('limiterContent').querySelectorAll('tbody tr')].map(tr=>tr.cells.length);
+        buttons()[2].click();
+        seen['stopped'+lang]=[...document.querySelectorAll('[data-limiter]')].every(e=>e.getAttribute('aria-pressed')==='false');
+        buttons()[3].click();seen['kept'+lang]=!p.master.rack[0].smooth&&!editHistory.past.length&&!$('modal').open}
       AudioContext.prototype.createBufferSource=create;seen.loops=loops.filter(s=>s.loop).map(s=>[s.loopStart,s.loopEnd,s.loopEnd<=s.buffer.duration]);
-      await open();limiterCompare.choose(true);seen.switched=p.master.rack[0].smooth===true&&p.master.rack[0].v===.92&&p.master.rack.length===1;
+      await open();$('limiterContent').querySelectorAll('button')[4].click();seen.switched=p.master.rack[0].smooth===true&&p.master.rack[0].v===.92&&p.master.rack.length===1;
       recall();seen.undone=!p.master.rack[0].smooth;
       await open();p.tracks[0].vol=.5;documentStore.edit('x',()=>{},'x');limiterCompare.choose(true);seen.stale=!p.master.rack[0].smooth;$('modal').close();
       return seen})()`);
     assert.ok(/Smooth/.test(r.en) && /not a true-peak limiter/.test(r.en) && /Плавний/.test(r.uk) && /не true-peak лімітер/.test(r.uk), JSON.stringify(r));
+    assert.deepEqual(r.controlsen, ['A · Previous', 'B · Smooth', 'Stop', 'Use previous', 'Use smooth']);
+    assert.deepEqual(r.controlsuk, ['A · Попередній', 'B · Плавний', 'Стоп', 'Залишити попередній', 'Використати плавний']);
+    for (const lang of ['en', 'uk']) {
+      assert.deepEqual(r['metrics'+lang], [3,3,3]);
+      assert.equal(r['stopped'+lang], true);
+    }
     assert.equal(r.loops.length, 4);
     for (const loop of r.loops) assert.deepEqual(loop, [0, r.loops[0][1], true], 'A and B repeat after the same time');
     assert.ok(r.loops[0][1] > 0);
