@@ -38,7 +38,14 @@ const mastering=(()=>{
    html+='<small class="mutedText">'+T('LUFS-I: локальна оцінка K-weighted; пік семплів, не true peak. Наявні FX збережені. Обмеження піку перевіряється повним рендером, а не brickwall-лімітером. Після змін міксу повтори мастеринг.','LUFS-I: local K-weighted estimate; sample peak, not true peak. Existing FX remain. Peak ceiling is verified by full render, not a brickwall limiter. Re-master after editing the mix.')+'</small>';
    el.innerHTML=html;
  }
- function open(){if(!documentStore.active||tab!=='studio')return;cancel();if(p.master.processing)chosen=p.master.processing.target;engine='rules';stop(false);modal(T('ШІ мастеринг','AI Mastering'),'<div id="masteringContent" class="v"></div>');$('modal').addEventListener('close',cancel,{once:true});paint();}
+ // The dialog host is reused. A queued close may belong to the previous opening.
+ function onClose(){
+   const dialog=$('modal');
+   if(dialog.open&&$('masteringContent'))return;
+   dialog.removeEventListener('close',onClose);
+   cancel();
+ }
+ function open(){if(!documentStore.active||tab!=='studio')return;cancel();if(p.master.processing)chosen=p.master.processing.target;engine='rules';stop(false);modal(T('ШІ мастеринг','AI Mastering'),'<div id="masteringContent" class="v"></div>');$('modal').addEventListener('close',onClose);paint();}
  async function run(manual=null){
    if(busy||!documentStore.active||tab!=='studio'||rec?.state==='recording')return;
    cancel();const project=documentStore.project,i=++ticket,s={id:project.id,rev:documentStore.revision,signature:JSON.stringify(project)},x=copy(project),target=chosen,mode=manual?'manual':engine;busy=true;paint();

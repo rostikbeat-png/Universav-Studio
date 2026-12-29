@@ -6,9 +6,11 @@ export async function checkMastering(E){
   assert.ok(await E("!!$('masteringContent')"));
   const blank=await E("(async()=>{try{await mastering.run();return false}catch(e){return true}})()");
   assert.ok(blank);
-  await E("$('modal').close();commit('Single synthetic oscillator',()=>{const t=p.tracks[3];t.inst='synth';t.wave='sine';t.second='sine';t.vol=.3;t.rack=[];t.notes=[{n:69,s:0,d:24,v:.3}]});showMixer();$('masteringBtn').click()");
+  // The previous close is delivered after the next dialog has already opened.
+  await E("window.masterClosed=new Promise(r=>$('modal').addEventListener('close',()=>r(true),{once:true}));$('modal').close();commit('Single synthetic oscillator',()=>{const t=p.tracks[3];t.inst='synth';t.wave='sine';t.second='sine';t.vol=.3;t.rack=[];t.notes=[{n:69,s:0,d:24,v:.3}]});showMixer();$('masteringBtn').click()");
   const base=await E('JSON.stringify({p,history:editHistory.past,rev})');
-  await E('mastering.run()');
+  await E("Promise.all([mastering.run(),window.masterClosed])");
+  await E("delete window.masterClosed");
   assert.equal(await E('JSON.stringify({p,history:editHistory.past,rev})'),base);
   assert.ok(await E("!!$('masterApply')&&!!$('masterReject')"));
   await E('mastering.audition(false);mastering.audition(true);mastering.stop()');
