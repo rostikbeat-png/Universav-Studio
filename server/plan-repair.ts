@@ -4,7 +4,7 @@
 import { originalGenres, blueprintSchema } from '../src/mix-plan.mjs';
 import { partContext, partFeels, partLoop } from '../src/core/part-options.ts';
 import type { PartNote, PartOption, PartRequest } from '../src/core/part-options.ts';
-import { beatFill, beatKinds, beatLoop, beatPitches, beatSteps } from '../src/core/beat.ts';
+import { beatBridgesOf, beatFill, beatKinds, beatLoop, beatPitches, beatSteps } from '../src/core/beat.ts';
 import type { BeatRequest } from '../src/core/beat.ts';
 import { beatSounds, beatTone } from '../src/core/beat-sounds.ts';
 import type { BeatTone } from '../src/core/beat-sounds.ts';
@@ -122,7 +122,7 @@ export function repairBeat(plan: unknown, request: BeatRequest): unknown {
     // An instrument with one phrase plays it everywhere.
     const verse = first.length ? first : second, hook = second.length ? second : first;
     return [{...part, tone: repairTone(part.tone, role, request.plan.genre), sections: sections.length ? sections : [...beatKinds], verse, hook,
-      fill: repairFill(part.fill, verse, role)}];
+      fill: repairFill(part.fill, verse, role), bridge: beatBridgesOf(role).find(b => b === part.bridge) ?? 'verse'}];
   });
   return {...plan, parts};
 }

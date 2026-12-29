@@ -12,7 +12,7 @@ const plan = { genre: 'dark trap', tempo: 140, key: 'A', mode: 'minor', bars: 32
   intro: { energy: 'low', focus: 'atmosphere' }, main: { energy: 'high', focus: 'bass' }, outro: { energy: 'medium', focus: 'lead' } };
 const part = (role, extra = {}) => {
   const n = { drums: 36, percussion: 42, bass: 33, chords: 57, lead: 72, atmosphere: 60 }[role];
-  return { role, tone: beatTone(role, 'drill'), sections: ['verse', 'hook'], verse: [[0, n, 4, 100]], hook: [[0, n, 4, 120], [32, n, 32, 90]], fill: [[0, n, 2, 100], [12, n, 2, 110]], ...extra };
+  return { role, tone: beatTone(role, 'drill'), sections: ['verse', 'hook'], verse: [[0, n, 4, 100]], hook: [[0, n, 4, 120], [32, n, 32, 90]], fill: [[0, n, 2, 100], [12, n, 2, 110]], bridge: 'verse', ...extra };
 };
 const request = (step, written = [], extra = {}) => ({ plan, step, written, facts: '', ...extra });
 const all = beatSteps.flat().map(role => part(role));
@@ -37,7 +37,7 @@ validateBeatRequest(request(2, all.slice(0, 4)));
 validateBeatRequest(request(0, all.slice(2)));
 for (const bad of [null, {}, request(3), request(-1), request('0'), request(0, all.slice(0, 1)), request(1, [all[0], all[0]]),
   request(1, [part('drums', { verse: [] })]), request(1, [part('drums', { verse: [[0, 35, 1, 90]] })]), request(1, [part('drums', { sections: [] })]),
-  request(1, [part('drums', { sections: ['drop'] })]), request(1, [part('drums', { tone: undefined })]), request(1, [part('drums', { fill: undefined })]), request(1, [part('drums', { fill: [[16, 36, 1, 90]] })]),
+  request(1, [part('drums', { sections: ['drop'] })]), request(1, [part('drums', { tone: undefined })]), request(1, [part('drums', { fill: undefined })]), request(1, [part('drums', { bridge: 'up' })]), request(2, [part('bass', { bridge: 'halftime' })]), request(1, [part('drums', { bridge: 'x' })]), request(1, [part('drums', { fill: [[16, 36, 1, 90]] })]),
   request(1, [part('drums', { fill: [[15, 36, 2, 90]] })]), request(1, [part('drums', { fill: Array.from({ length: 33 }, (_, i) => [i % 16, i < 16 ? 36 : i < 32 ? 38 : 42, 1, 90]) })]), request(1, [part('drums', { tone: beatTone('chords', 'drill') })]),
   request(1, [part('drums', { tone: { ...beatTone('drums', 'drill'), echo: 101 } })]), request(1, [part('drums', { tone: { ...beatTone('drums', 'drill'), file: 'x' } })]), request(1, [{ ...part('drums'), name: 'x' }]), request(0, [], { project: 1 }),
   request(0, [], { facts: 'x'.repeat(701) }), request(0, [], { facts: 'a\nb' }), request(0, [], { facts: null }), request(0, [], { plan: { ...plan, tempo: 20 } }), request(0, [], { plan: { ...plan, note: 'x' } }), request(2, [part('bass', { hook: [[60, 33, 8, 90]] })])])
@@ -56,6 +56,7 @@ assert.deepEqual(repaired.parts.map(p => [p.role, p.sections]), [['bass', [...be
 assert.deepEqual([repaired.parts[0].hook, repaired.parts[1].verse], [[[0, 57, 64, 127]], part('chords').hook]);
 assert.deepEqual(repaired.parts[0].tone, { sound: 'reese', bright: 70, drive: 100, echo: 0, space: 0, swing: 5 });
 assert.deepEqual(repairBeat({ parts: [part('drums', { tone: { sound: 'tr-909' } }), part('percussion', { tone: 'loud' })] }, request(0)).parts.map(p => p.tone.sound), ['808', 'trap']);
+assert.deepEqual(['halftime', 'up', 5].map(bridge => repairBeat({ parts: [part('drums', { bridge })] }, request(0)).parts[0].bridge), ['halftime', 'verse', 'verse']);
 const fills = (role, fill, extra = {}) => repairBeat({ parts: [part(role, { fill, ...extra })] }, request(beatSteps.findIndex(s => s.includes(role)))).parts[0].fill;
 assert.deepEqual(fills('bass', []), []);
 assert.deepEqual(fills('bass', [[48, 33, 20, 90], ['60', 21, 2, 90]]), [[0, 33, 16, 90], [12, 21, 2, 90]], 'counted as the fourth bar');
@@ -84,6 +85,16 @@ assert.deepEqual(at('drums').map(n => n.s / 16), [4, 8, 11, 11.75, 12, 14, 16, 1
 assert.deepEqual(at('drums').filter(n => n.s === 18 * 16).map(n => n.d), [16], 'the bar before a new section stops a long note');
 assert.deepEqual(at('drums').filter(n => n.s === 14 * 16).map(n => n.d), [32], 'the same phrase before it is whole');
 assert.ok(!at('lead').some(n => n.s >= 31 * 16), 'the song ends without a turn');
+// The bridge of this plan has the bars 21 to 24, its last bar is the fill.
+const inBridge = (role, extra) => { const y = song(); applyBeat(y, plan, [part(role, { sections: ['bridge'], fill: [], ...extra })]);
+  return y.tracks[partRoles.indexOf(role)].notes.filter(n => n.s >= 320 && n.s < 384).map(n => [n.s - 320, n.n, n.d]); };
+const beatOf = { verse: [[0, 36, 1, 100], [6, 36, 2, 90], [8, 38, 1, 100], [40, 38, 1, 100]] };
+assert.deepEqual(inBridge('drums', { ...beatOf, bridge: 'verse' }), [[0, 36, 1], [6, 36, 2], [8, 38, 1], [40, 38, 1]]);
+assert.deepEqual(inBridge('drums', { ...beatOf, bridge: 'halftime' }), [[0, 36, 2], [12, 36, 4], [16, 38, 2]]);
+assert.deepEqual(inBridge('drums', { ...beatOf, bridge: 'sparse' }), [[0, 36, 1], [8, 38, 1], [40, 38, 1]]);
+assert.deepEqual(inBridge('lead', { verse: [[1, 72, 4, 90]], bridge: 'sparse' }), [[1, 72, 4]], 'never empty');
+assert.deepEqual(inBridge('lead', { verse: [[1, 72, 4, 90], [8, 60, 4, 90]], bridge: 'down' }), [[1, 60, 4], [8, 48, 4]]);
+assert.deepEqual(inBridge('lead', { verse: [[1, 72, 4, 90], [8, 50, 4, 90]], bridge: 'down' }), [[1, 72, 4], [8, 50, 4]], 'the range of the instrument');
 const long = song();
 applyBeat(long, { ...plan, bars: 48 }, [part('drums', { sections: ['verse'], verse: [[0, 36, 1, 90], [48, 36, 1, 90]], fill: [[4, 38, 1, 90]] })]);
 assert.deepEqual(long.tracks[0].notes.filter(n => n.s < 256).map(n => [n.s / 16, n.n]), [[4, 36], [7, 36], [8, 36], [11.25, 38], [12, 36], [15.25, 38]], 'a long section turns after eight bars and at its end');

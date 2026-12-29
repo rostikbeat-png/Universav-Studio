@@ -15,7 +15,7 @@ import {project} from './project.mjs';
 
 const groq='groq/openai/gpt-oss-120b',router='openrouter/free',gemini='gemini/gemini-3.5-flash-lite',gpt='gpt-6.3-astra';
 assert.equal(externalBeatConsent,'external-free-beat-v2');
-const part=(role,n)=>({role,tone:beatTone(role,'drill'),sections:['verse','hook'],verse:[[0,n,4,100]],hook:[[0,n,4,120],[32,n,8,90]],fill:[[0,n,2,100]]});
+const part=(role,n)=>({role,tone:beatTone(role,'drill'),sections:['verse','hook'],verse:[[0,n,4,100]],hook:[[0,n,4,120],[32,n,8,90]],fill:[[0,n,2,100]],bridge:'sparse'});
 const answers=[[part('drums',36),part('percussion',42)],[part('bass',38),part('chords',62)],[part('lead',74),part('atmosphere',62)]];
 
 let sent=[],answer={parts:answers[0]},mode='ok',during;
@@ -100,7 +100,7 @@ try {
   assert.equal(await left(other),8,'another account keeps its credits');
   assert.equal((await call('projects',undefined,200,cookie)).length,1,'the server saves no project by itself');
   // A step once more when the beat is ready, with the largest body.
-  const wide=role=>({role,tone:beatTone(role,'drill'),sections:['intro','verse','hook','bridge','outro'],fill:Array.from({length:32},(_,i)=>[i%16,{bass:21,chords:60,lead:60,atmosphere:60}[role]+Math.floor(i/16),1,110]),...Object.fromEntries(['verse','hook'].map(k=>
+  const wide=role=>({role,tone:beatTone(role,'drill'),sections:['intro','verse','hook','bridge','outro'],bridge:'down',fill:Array.from({length:32},(_,i)=>[i%16,{bass:21,chords:60,lead:60,atmosphere:60}[role]+Math.floor(i/16),1,110]),...Object.fromEntries(['verse','hook'].map(k=>
     [k,Array.from({length:96},(_,i)=>[i%32+10,{bass:21,chords:60,lead:60,atmosphere:60}[role]+Math.floor(i/32),10,100+i%20])]))});
   answer={parts:answers[0]};now+=61000;
   const again=input(0,{beat:beat(0,{written:['bass','chords','lead','atmosphere'].map(wide)})});

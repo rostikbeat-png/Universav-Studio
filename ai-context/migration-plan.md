@@ -44,7 +44,9 @@ Rules for every step: a plan or options first, nothing changes before the owner 
 - [x] **A.9c Facts about the artist from the internet (owner, 29 December 2026).** The plan names an article of the English Wikipedia, the user sees the name and can change or clear it. `POST /api/reference` reads the article once, picks at most 700 characters about the sound and the three requests carry them as untrusted `facts`. No credit. Without an answer the beat goes on. The search of Groq was not used: it does not work together with structured outputs.
   Check: `tests/reference.mjs`, `tests/beat-api.mjs`, `tests/beat-browser.mjs`. Not done: articles in other languages.
 - [x] **A.9d A bar that leads on (29 December 2026).** Every part of the answer has a `fill`: one bar for the end of every section and of every eight bars, or silence. No more requests than before.
-  Check: `tests/beat.mjs`, `tests/beat-api.mjs`, `tests/beat-browser.mjs`. Next idea: a phrase of its own for the bridge, when the answers of the model leave room under 4096 tokens.
+  Check: `tests/beat.mjs`, `tests/beat-api.mjs`, `tests/beat-browser.mjs`.
+- [x] **A.9e A bridge that differs (29 December 2026).** The model says with one word how the verse of an instrument changes in the bridge: sparse, half-time drums, an octave up or down. Notes of its own would risk the limit of 4096 tokens.
+  Check: `tests/beat.mjs`.
 - [ ] **A.10 More models.** Gemini and OpenRouter need only keys of the site. GPT is paid. Claude and others are new entries.
 - [x] **A.11 Every user chooses the AI (owner, 28 December 2026).** The site holds the keys. A signed-in user never enters a key and only chooses a model from the list, as in Veena. All models are free for now; each has a level, `free` or `pro`, and the server checks it, not only the interface.
   Check: a second account sees the same free models, has its own limit, and cannot call a model above its level.
@@ -138,12 +140,12 @@ Small and independent pieces first.
     - [x] Typed selector subscriptions for in-place document snapshots and narrow non-audio islands
     - [x] Small React panels, including project-home filters/cards/history, use narrow bridge subscriptions
     - [x] Audit of all callers of render(): `ai-context/render-audit.md`
-    - [ ] Phased replacement of full render(). The owner approved the order on 29 December 2026, details in `ai-context/render-audit.md`
+    - [x] Phased replacement of full render(). The owner approved the order on 29 December 2026, details in `ai-context/render-audit.md`
       - [x] The transport stays in the page after an edit
       - [x] The lower editor stays in the page after an edit (`showPane` in `roll.js`; the audio pane is always new)
       - [x] Zoom, clip tools and picked notes leave both side panels alone; track, bar and cycle keep the sound list (`render('view')`, `render('place')`)
       - [x] An edit keeps the sound browser, its filter and its scroll position (`soundStock` in `desk.js`)
-      - [ ] The producer panel is one React element now, but `drawProducer()` still creates it anew, so that a consent is never kept for another request
+      - [x] The producer panel is still created anew by `drawProducer()`, and this stays: a consent is never kept for another request, and the redraw takes 2 ms in a project with 60 tracks (measured on 29 December 2026)
     - [ ] Bridge/render retirement deferred until Phase 5 because islands remain; owner selected islands through Phase 5
 - [x] **4.13** Panels and dialogs that are still HTML strings. One line = one step.
   - [x] Track options, new track, song structure

@@ -30,7 +30,7 @@ const server = `
   window.notes={drums:36,percussion:42,bass:33,chords:57,lead:72,atmosphere:60};window.lift=0;
   window.tones={drums:{sound:'boombap',swing:50},bass:{sound:'reese',drive:50},lead:{sound:'flute'}};
   window.parts=step=>[['drums','percussion'],['bass','chords'],['lead','atmosphere']][step].map(role=>({role,tone:{...beatTone(role,'drill'),...tones[role]},sections:['verse','hook'],
-    verse:[[lift,notes[role],4,100]],hook:[[lift,notes[role],4,120],[32,notes[role],8,90]],fill:[[0,notes[role],2,110]]}));
+    verse:[[lift,notes[role],4,100]],hook:[[lift,notes[role],4,120],[32,notes[role],8,90]],fill:[[0,notes[role],2,110]],bridge:'verse'}));
   window.info=(id,provider,tasks)=>({id,provider,label:id,tasks,free:true,external:true,consent:'external-free-v1'});
   window.ai={provider:'free',reason:'',engines:[],models:['${model}','${router}','${plain}'],modelInfo:[
     info('${model}','groq',['mix','blueprint','actions','parts','beat']),info('${router}','openrouter',['mix','blueprint','beat']),info('${plain}','groq',['mix','blueprint'])]};

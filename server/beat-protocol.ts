@@ -17,9 +17,10 @@ export const beatInstructions = `You are an experienced beatmaker. You write the
 
 An entry has the sound of the instrument, two phrases of 4 bars and the places where they play:
 - "tone": "sound" is a name from metadata.sounds for this role. Then numbers from 0 to 100: "bright" 50 is the sound as it is, lower is muffled, higher is sharp; "drive" is distortion; "echo" is delay; "space" is reverb; "swing" of the drums moves every second 16th note of the whole song: 0 is straight, 30 light, 60 strong.
-- "verse": the calmer phrase. It plays in intro, verse, bridge and outro.
+- "verse": the calmer phrase. It plays in intro, verse and outro.
 - "hook": the strongest phrase, for the drop or chorus. Related to the verse, but fuller, higher or with another rhythm.
 - "fill": one bar with starts from 0 to 15. It replaces the last bar before every new section and leads there: a drum fill or a roll, a bass run, a turn of the melody, chords that lead on, on the harmony of bar 4. [] is a bar of silence for this instrument, for a break before the drop. Never the same as the usual bar, and never silence for the drums.
+- "bridge": how the verse phrase changes in the bridge, for contrast: "sparse" keeps only the notes on the beats, "halftime" slows drums and percussion, "up" or "down" moves another instrument by an octave, "verse" changes nothing.
 - "sections": in which of intro, verse, hook, bridge, outro this instrument plays. Arrange like a producer: leave some instruments out of intro, bridge and outro, let the hook be the fullest. metadata.song lists the sections with their energy and the instrument in focus.
 A phrase repeats inside a longer section, so its end must lead to its start.
 
