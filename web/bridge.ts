@@ -157,7 +157,7 @@ export interface StudioBridge {
     decibels(value: number): string;
     mastering(): void;
     effects(index: number): void;
-    mountIcon(element: HTMLElement, name: Editor.TrackIcon | 'scissors' | 'crosshair' | 'zoom-in' | 'zoom-out' | 'square-pen' | 'copy-plus' | 'magnet' | 'arrows-up-from-line' | 'ellipsis' | 'maximize-2' | 'minimize-2' | 'text' | 'open' | 'lock' | 'mix' | 'heart' | 'left' | 'right' | 'play' | 'stop' | 'plus' | 'lib' | 'close' | 'studio' | 'upload' | 'layers' | 'trash' | 'loop' | 'copy' | 'export' | 'pen' | 'activity' | 'spark' | 'sliders-vertical' | 'settings' | 'logo' | 'folder' | 'circle-question-mark' | 'undo' | 'redo' | 'back' | 'rec' | 'metro', size?: number): void;
+    mountIcon(element: HTMLElement, name: Editor.TrackIcon | 'moon' | 'wind' | 'audio-waveform' | 'layers-2' | 'git-branch' | 'arrow-up-right' | 'workflow' | 'dice-5' | 'send' | 'scissors' | 'crosshair' | 'zoom-in' | 'zoom-out' | 'square-pen' | 'copy-plus' | 'magnet' | 'arrows-up-from-line' | 'ellipsis' | 'maximize-2' | 'minimize-2' | 'text' | 'open' | 'lock' | 'mix' | 'heart' | 'left' | 'right' | 'play' | 'stop' | 'plus' | 'lib' | 'close' | 'studio' | 'upload' | 'layers' | 'trash' | 'loop' | 'copy' | 'export' | 'pen' | 'activity' | 'spark' | 'sliders-vertical' | 'settings' | 'logo' | 'folder' | 'circle-question-mark' | 'undo' | 'redo' | 'back' | 'rec' | 'metro', size?: number): void;
     renderFile(index: number, test?: boolean): Promise<void>;
     stems(): Promise<void>;
     midi(index?: number): void;

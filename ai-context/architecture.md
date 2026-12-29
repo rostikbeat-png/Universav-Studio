@@ -49,7 +49,7 @@ Vite bundles `web/main.tsx` and React into a second inline script. The offline b
 | `editor.js`, `roll.js`, `mixing.js` | Editor mounting, selection, drag and resize gestures, guarded edits, playback updates and mixer operations. Audio decoding and the scheduler stay outside React. |
 | `desk.js`, `panels.js`, `online.js` | Sound browser, library, export dialog, online sounds |
 | `session.js`, `account.js` | Project home page; server mode: sign-in, sync, sharing (`localDesk`) |
-| `coproducer.js`, `producer.js`, `producer-actions.js`, `producer-sounds.js` | Assistant: rules, AI plans, sounds and audio, preview, apply |
+| `coproducer.js`, `producer.js`, `producer-actions.js`, `producer-sounds.js` | Assistant: rules, AI plans, sounds and audio, preview, apply. `drawProducer()` first calls `coProducer.prepare()`, which drops what no longer fits the project, then creates one `<studio-producer>` (`web/islands/ProducerPanel.tsx`). `coProducer.body()` says which part it shows |
 | `analysis.js`, `audio-tools.js`, `mastering.js`, `separate.js` | Sound analysis and processing |
 | `i18n.js`, `english.js` | `tr()` and the English dictionary. Ukrainian text is the key |
 | `icons.js`, `fflate.js`, `pack.json` | Icons, ZIP library and sounds. Do not read them, they are huge |

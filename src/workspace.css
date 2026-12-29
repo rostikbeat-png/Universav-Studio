@@ -700,11 +700,11 @@ aside {
   font-weight: 600;
   min-height: 37px;
 }
-.suggestion svg:first-child,
+.suggestion > :first-child svg,
 .variants svg {
   color: #bca2ff;
 }
-.suggestion svg:last-child {
+.suggestion > :last-child svg {
   color: #898b9d;
 }
 .variants {

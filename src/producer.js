@@ -136,6 +136,23 @@ async function ask(q = draft) {
     drawProducer();
   }
 }
+// The producer with built-in rules: what its panel shows.
+function localProducerView() {
+  const y = proposal, s = secAt(p, bar);
+  return {
+    hosted, busy, message, warning:message.includes(tr("Перехід")), undo:!!editHistory.past.length,
+    plan:y && {
+      fresh:!!y.fresh, again:!!y.fresh && !config.on, text:y.msg, changes:y.changes,
+      title:tr("План ·") + " " + (y.fresh ? tr("новий проєкт") : tr("такти ") + (1 + y.a / 16) + "–" + y.b / 16),
+    },
+    seed:p.seed, dna:p.dna.map((value, i) => ({name:dnaNames[i], value})), about:describe(p), credits:credits(y?.x || p),
+    draft, scope, scopes:[
+      ["all", tr("Увесь проєкт")],
+      ["section", sectionLabel(s) + " · " + (s.start + 1) + "–" + (s.start + s.bars)],
+      ["bar", tr("Такт ") + (bar + 1)],
+    ],
+  };
+}
 async function approve() {
   mobileOpen = false;
   let y = proposal;

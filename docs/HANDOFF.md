@@ -10,7 +10,7 @@ Browser DAW with an AI CoProducer. The same code gives an offline page (`dist/St
 | --- | --- |
 | Server TypeScript (phase 2) | Done. Compiled to ESM by `tsc` |
 | Pure browser logic in TypeScript (phase 3) | Done. `src/core/`, `src/separate-signal.ts` |
-| React panels (phase 4) | 4.0 to 4.11 done, 4.12 and 4.13 open |
+| React panels (phase 4) | 4.0 to 4.11 and 4.13 done, 4.12 open |
 | AI producer (phase A) | A.1, A.2, A.4 to A.9 and A.11 done. About twenty real Groq requests worked, nobody has judged the music by ear (A.3). A.9 tested locally with fake providers |
 | Vite build (5.1) | Done. See the limits below |
 | Docker | Works in CI and on the computer of the owner. Loopback port, non-root user |
@@ -167,7 +167,7 @@ Task 2 and its four follow-ups are complete locally. The account limit remains 1
 
 Task 3 (A.9) is complete locally. Commands, mix and parts share up to four turns. If any proposed turn comes from another service, sending the history requires an extra opt-in for this request. Without it only the current request and its selected place go along with the usual project data. The history is never saved in the project. See [GROQ-SETUP.md](GROQ-SETUP.md).
 
-Task 4 has started. Limiter comparison and mastering are now React dialogs. Audio layers are complete. The remaining 4.13 item is the producer panel and its header. Manual JSON exchange for assistant plans has been removed. Ordinary project files, AI model selection and saving stay unchanged. Keep running just one heavy command at a time. The notes about branches and the original failures below describe the initial handoff.
+Task 4 has started. Limiter comparison and mastering are now React dialogs. Audio layers are complete. The producer panel and its head are React too, step 4.13 is complete. Manual JSON exchange for assistant plans has been removed. Ordinary project files, AI model selection and saving stay unchanged. Keep running just one heavy command at a time. The notes about branches and the original failures below describe the initial handoff.
 
 ### What is where (initial handoff)
 
@@ -193,8 +193,6 @@ One task or sub-item = one local commit after its checks.
 2. If it stops again: the likely cause, read in the code and not proven, is the reload in `checkOffline()` in `tests/studio08.mjs`. The page asks for a confirmation while an offline save is running (`beforeunload` in `src/io.js`), the test never answers, so Chrome stays silent. The event `Page.javascriptDialogOpening` proves it. Then let the test wait for `offlineWrites.size===0` before the reload. The question of the page stays.
 3. Run `npm run typecheck`, `npm run test:saving` and `npm test`. Tick "Sharing, VST3" and "Save conflict notice, sign-in frame, paid arrangement dialog" in the plan.
 
-`soundArt()` in `src/desktop.js` stays until task 4: the local producer panel still draws with it.
-
 **Task 2. No lost edits during loading (step 6.4a).** The problem is no. 2 under P1 in section 3. First write a test with two tabs in `tests/saving-browser.mjs`: tab 1 saves version 2, tab 2 opens the project from the list with a delayed answer and edits it meanwhile, once with a note and once with a new sound. It must fail today. Then change `open()` in `src/account.js`. This order kept all work in a trial copy:
 
 ```js
@@ -208,13 +206,13 @@ After that the three smaller problems of step 6.4 under P2 and the one under P3 
 
 Verified on the combined code. The browser test checks English across all three forms, without excluding the applied status. It also checks the opt-in, the actual request and approval payloads and the reset of consent. The two-account API test now checks all three routes before billing or provider dispatch. The unit, server, parts and main browser suites and the verifier passed. Inspected screenshots at 1440 and 390 pixels. No real service was called.
 
-Keep select(), draw() and engineView() in src/coproducer.js independent of producerTalk for tests/engine-groups.mjs. The 6500-character limit remains an estimate.
+Keep select(), prepare() and engineView() in src/coproducer.js independent of producerTalk for tests/engine-groups.mjs. The 6500-character limit remains an estimate.
 
 **Task 4. The rest of step 4.13.** Follow the checklist in the migration plan. Follow `.agents/skills/migrate-ui-to-react/SKILL.md`: the test comes first and passes on the old code, then the same test passes on the new one. Texts go word for word to `tr()` and `src/english.js`. If a Ukrainian text already has another English one there, keep the pair where it is.
 
 - Limiter comparison is complete in `web/islands/LimiterCompare.tsx`. Mastering is complete in `web/islands/Mastering.tsx`. The component sends five numeric parameters for refinement and application. Rendering, metrics, playback and project checks stay in `src/mastering.js`. Reopening the dialog ignores the previous queued close. Tests: `tests/limiter-browser.mjs`, `tests/mastering-browser.mjs`.
 - `web/islands/AudioLayers.tsx` controls the three actions and progress. `src/separate.js` checks the open dialog, document, revision, track and clip before publishing a result. `tests/audio-layers-browser.mjs` checks the stereo double, four tracks, ZIP export, undo and cancellation.
-- The right column, after task 3: `drawProducer()` in `src/desktop.js`. First the head, a string that goes to `coProducer.draw()`, `drawStudio()` and `producerParts.draw()` and leaves `<div id="talk">` open. Then the local panel. Then remove `soundArt()`, `web/SoundArt.tsx` replaces it.
+- The right column is complete: `web/islands/ProducerPanel.tsx` (head, tools, place, model list, one of four parts) and `web/islands/LocalProducer.tsx` (rules without a model). `tests/producer-panel-browser.mjs` passed on the old and the new page. Positions, colors, fonts and texts were equal in 34 states at 1440 and 390 pixels.
 
 **Task 5. The model writes a whole beat.** "Create track" takes only a plan from the model and the built-in generator writes the notes, so two artists of one genre sound close. The owner wants a beat "in the style of" an artist. The rules of phase A apply: options first, nothing changes before the choice, one undo, consent. The free Groq plan may allow about 8000 tokens a minute, so the parts have to come one after another.
 

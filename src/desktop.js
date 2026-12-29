@@ -21,8 +21,6 @@ function timerLabel(sec, ms = false) {
     two(sec / 60) + ":" + two(sec % 60) + (ms ? "." + two((sec % 1) * 100) : "")
   );
 }
-const tool = (i, k, txt, cls = "ghost", attrs = "") =>
-  btn(icon(i, 16) + "<span>" + txt + "</span>", k, cls, attrs);
 function updateUndo() {
   if ($("undo")) $("undo").disabled = !editHistory.past.length;
   if ($("redo")) $("redo").disabled = !editHistory.future.length;
@@ -320,38 +318,11 @@ function refreshTimeline(timeline) {
   timeline.refresh();
 }
 
-function soundArt() {
-  return `<svg class="soundArt" viewBox="0 0 310 96" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="tide"><stop stop-color="#aa79ff" stop-opacity="0"/><stop offset=".23" stop-color="#9f75fe"/><stop offset=".5" stop-color="#e4d7ff"/><stop offset=".76" stop-color="#8f89ff"/><stop offset="1" stop-color="#8a7fff" stop-opacity="0"/></linearGradient></defs>${range(
-    34,
-  )
-    .map(
-      (i) =>
-        `<path fill="none" stroke="url(#tide)" stroke-width=".85" opacity="${0.28 + i * 0.009}" d="M0 ${51 - i * 0.35} C60 ${42 + i * 0.82},68 ${118 - i * 3.35},117 ${47 - i * 0.77} S175 ${39 + i * 2.7},212 ${62 - i * 1.1} S268 ${13 + i * 2.2},310 49"/>`,
-    )
-    .join("")}</svg>`;
-}
 function drawProducer() {
   if(!$("aside")||!documentStore.active)return;
-  let y = proposal,
-    s = secAt(p, bar);
-  const head = `<div class="head"><div class="spark">${icon("spark", 21)}</div><div class="grow"><h3>CoProducer</h3><small>${coProducer.mixer() && !coProducer.local() ? tr("ШІ · план") : tr("Локально · за правилами")}</small></div>${ib("folder",hosted?tr("Акаунт і кредити"):tr("Проєкти"),"navTo('projects')")}${ib("close", tr("Згорнути"), "producerToggle()")}</div>
-  <div id="talk">${producerTools()}<div class="contextLine">${tr("Доріжка")} ${editorSelection.track+1} · ${esc(current().name)}<br>${tr("Такт ")}${bar+1} / ${bars(p)} · ${ton(p)} · ${p.bpm} BPM</div>${coProducer.selector()}`;
-  if (coProducer.mixer()) return coProducer.draw(head);
-  $("aside").innerHTML = head + `
- ${hosted ? '<studio-credits style="display:contents"></studio-credits>' : ""}
- ${message ? `<div class="bubble pre ${message.includes(tr("Перехід")) ? "warn" : ""}">${esc(message)}${editHistory.past.length ? btn(icon("undo", 15) + tr("Скасувати зміну"), "recall();message='';drawProducer()", "ghost") : ""}${ib("close", tr("Приховати звіт"), "message='';drawProducer()")}</div>` : ""}
- ${busy ? `<p class="bubble">${tr("Готую план…")}</p>` : y ? `<div class="bubble v"><b>${tr("План ·")} ${y.fresh ? tr("новий проєкт") : tr("такти ") + (1 + y.a / 16) + "–" + y.b / 16}</b><div class="pre">${esc(y.msg)}</div><small>${esc(y.changes)}</small><div class="row">${y.fresh && !config.on ? btn(tr("Ще варіант"), "ask()", "ghost") : ""}${!y.fresh ? btn(icon("play", 14) + tr("До"), "previewPart(p,proposal.a,proposal.b)") : ""}${btn(icon("play", 14) + (y.fresh ? tr("Слухати") : tr("Після")), "previewPart(proposal.x,proposal.a,proposal.b)")}${ib("stop", tr("Зупинити прослуховування"), "stop()")} ${btn(tr("Прийняти"), "approve()", "primary")}${btn(tr("Відхилити"), "stop();proposal=null;drawProducer()", "ghost")}</div></div>` : !message ? `<div class="intro">${soundArt()}<h2>${tr("Що змінимо в біті?")}</h2><p>${tr("Опиши ідею або вибери дію. Спочатку прослухай зміни, потім прийми їх.")}</p></div>` : ""}
- <div class="caption">${tr("Швидкі дії")}</div><div class="v actions">${[tr("Зроби темніше"), tr("Додай піску"), tr("Бас не дерев’яний"), tr("Мелодія не одна"), tr("Переходи зрозумілі")].map((q, i) => btn(icon(["moon", "wind", "audio-waveform", "layers-2", "git-branch"][i], 17) + `<span class="grow">${esc(q)}</span>` + icon("arrow-up-right", 15), "ask(this.querySelector('span').textContent)", "suggestion")).join("")}</div>
- <div class="caption">${tr("Варіації")}</div><div class="variants">${[
-   ["workflow", tr("Інша схема"), "scheme"],
-   ["sliders-vertical", tr("Інші звуки"), "sounds"],
-   ["dice-5", tr("Здивуй мене"), "notes"],
- ]
-   .map(([i, q, k]) => tool(i, "dimension('" + k + "')", q, "variant"))
-   .join("")}</div>
- <details><summary>${tr("ДНК стилю ·")} ${p.seed}</summary><div class="v"><small>${tr("Параметри наступного біта")}</small>${p.dna.map((v, i) => slider(dnaNames[i], v, 0, 100, 1, "commit(tr('ДНК'),()=>p.dna[" + i + "]=+this.value,true)")).join("")}<small>${esc(describe(p))}</small></div></details>
-  <details><summary>${tr("Записи та автори")}</summary><div class="pre small">${esc(credits(y?.x || p))}</div></details>${tool("copy", "promptPanel()", tr("Текстовий бриф"))}</div>
- <div class="compose"><div class="prompt"><textarea aria-label="${tr("Завдання продюсеру")}" placeholder="${tr("Напиши завдання продюсеру…")}" oninput="draft=this.value" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();ask()}">${esc(draft)}</textarea><div class="flex spread">${choose({ all: tr("Увесь проєкт"), section: sectionLabel(s) + " · " + (s.start + 1) + "–" + (s.start + s.bars), bar: tr("Такт ") + (bar + 1) }, scope, "scope=this.value;proposal=null;drawProducer()", tr("Область правок"))}${ib("send", tr("Підготувати план"), "ask()", "primary", busy ? "disabled" : "")}</div></div></div>`;
+  coProducer.prepare();
+  // A new element: a consent given for the old request must not stay ticked.
+  $("aside").innerHTML = '<studio-producer style="display:contents"></studio-producer>';
 }
 let waveObserver;
 function waveCards() {

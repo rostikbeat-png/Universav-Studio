@@ -48,7 +48,7 @@ const helpers = `
   window.set=(id,value)=>{const e=$(id),type=e instanceof HTMLSelectElement?HTMLSelectElement:e instanceof HTMLTextAreaElement?HTMLTextAreaElement:HTMLInputElement;
     Object.getOwnPropertyDescriptor(type.prototype,'value').set.call(e,String(value));
     if(!(e instanceof HTMLSelectElement))e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))};
-  window.panel=()=>document.querySelector('studio-producer-parts');
+  window.panel=()=>$('partForm')?.closest('section');
   window.cards=()=>[...document.querySelectorAll('.partOption')];
   window.press=text=>{const b=[...panel().querySelectorAll('button')].find(b=>b.textContent===tr(text));if(!b)throw Error('no button '+text);b.click()};
   window.fields=()=>[$('part-role').value,$('part-track').value,$('part-from').value,$('part-to').value,producerParts.view().request.mode];

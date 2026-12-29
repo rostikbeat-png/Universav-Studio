@@ -26,7 +26,51 @@ export interface EngineView {
   engines: EngineSummary;
 }
 
+export interface PanelView {
+  remote: boolean;
+  hosted: boolean;
+  body: 'parts' | 'tools' | 'plan' | 'local';
+  track: number;
+  name: string;
+  bar: number;
+  bars: number;
+  tone: string;
+  bpm: number;
+}
+
+export interface LocalProducerView {
+  hosted: boolean;
+  busy: boolean;
+  message: string;
+  warning: boolean;
+  undo: boolean;
+  plan: { fresh: boolean; again: boolean; title: string; text: string; changes: string } | null;
+  seed: number;
+  dna: { name: string; value: number }[];
+  about: string;
+  credits: string;
+  draft: string;
+  scope: string;
+  scopes: [string, string][];
+}
+
 export interface ProducerActions {
+  producerPanel(): PanelView;
+  swapSides(): void;
+  openHistory(): void;
+  localProducer(): LocalProducerView;
+  // Without a text: the draft in the field.
+  askProducer(text?: string): void;
+  varyBeat(kind: 'scheme' | 'sounds' | 'notes'): void;
+  listenLocal(after: boolean): void;
+  acceptLocal(): void;
+  rejectLocal(): void;
+  undoReport(): void;
+  hideReport(): void;
+  setDna(index: number, value: number): void;
+  draftTask(value: string): void;
+  producerScope(value: string): void;
+  openBrief(): void;
   planView(): PlanView;
   listenPlan(after: boolean): void;
   stopPlan(): void;

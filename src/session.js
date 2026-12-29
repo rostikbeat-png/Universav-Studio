@@ -142,12 +142,6 @@ function sessionKeys(e){
   const k=e.code==='KeyC'?'cut':e.code==='KeyM'&&e.shiftKey?'mute':'';
   if(k||e.key==='Escape'&&clipMode){clipMode=k===clipMode?'':k;render('view');return true;}
 }
-function producerTools(){
-  return `<div class="cpTools">${btn('⇄', 'leftProducer=!leftProducer;render()', 'tiny swapSide',`title="${txt('Змінити бік','Swap side')}"`)}
-   ${btn(txt('Історія','History'),'timelineHistory()','ghost')}
-   ${btn(txt('Нотатки','Notes'),'journal()','ghost')}
-   ${btn(txt('Доступ','Share'),'sharing().catch(fail)','ghost')}</div>`;
-}
 function timelineHistory(){
   modal(txt('Історія сеансу','Session history'),'<studio-session-history style="display:contents"></studio-session-history>');
 }

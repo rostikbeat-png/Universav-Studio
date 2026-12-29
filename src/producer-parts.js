@@ -16,7 +16,7 @@ const producerParts = (() => {
   const span=r=>r.from===r.to?tr("Такт ")+r.from:tr("Такти ")+r.from+"–"+r.to;
   const stale=()=>t("Проєкт змінився. Ці варіанти вже не діють, підготуйте нові.","The project changed. These options no longer apply, prepare new ones.");
   const rules=()=>engine==="rules";
-  const refresh=()=>document.querySelector("studio-producer-parts")?.refresh();
+  const refresh=()=>document.querySelector("studio-producer")?.refresh();
   const redraw=()=>{if($("aside"))drawProducer();};
   const focusOn=id=>$(id)?.focus();
 
@@ -334,10 +334,6 @@ const producerParts = (() => {
       song:songView(),
     };
   }
-  function draw(head) {
-    sync();
-    $("aside").innerHTML=head+'<studio-producer-parts style="display:contents"></studio-producer-parts></div>';
-  }
   // The model chosen for the other tasks stays until another one is chosen here.
   function show(model) {
     if(!picked&&model&&model!=="rules"&&canWrite(model))engine=model;
@@ -351,6 +347,6 @@ const producerParts = (() => {
     get shown() {return shown;}, get engine() {return engine;}, busy:()=>!!pending, local:rules,
     // The song step by step has a step of its own now.
     get guided() {return !!song&&!!nextStep();},
-    show,hide,draw,view,edit,setPlace,chooseEngine,request,listen,choose,reject,next,offer,songStep,tell:text=>say(text),
+    show,hide,sync,view,edit,setPlace,chooseEngine,request,listen,choose,reject,next,offer,songStep,tell:text=>say(text),
   };
 })();

@@ -134,9 +134,9 @@ Small and independent pieces first.
       - [x] The transport stays in the page after an edit
       - [x] The lower editor stays in the page after an edit (`showPane` in `roll.js`; the audio pane is always new)
       - [x] Zoom, clip tools and picked notes leave both side panels alone; track, bar and cycle keep the sound list (`render('view')`, `render('place')`)
-      - [ ] An edit keeps the sound browser. The producer panel waits for its own step in 4.13
+      - [ ] An edit keeps the sound browser. The producer panel is one React element now, but `drawProducer()` still creates it anew, so that a consent is never kept for another request
     - [ ] Bridge/render retirement deferred until Phase 5 because islands remain; owner selected islands through Phase 5
-- [ ] **4.13** Panels and dialogs that are still HTML strings. One line = one step.
+- [x] **4.13** Panels and dialogs that are still HTML strings. One line = one step.
   - [x] Track options, new track, song structure
   - [x] Fragment, loop range, project notes
   - [x] Session history, trash, sound details, text brief
@@ -144,7 +144,7 @@ Small and independent pieces first.
   - [x] Limiter comparison
   - [x] Mastering
   - [x] Audio layers. `tests/audio-layers-browser.mjs` covers the three actions, undo and cancellation.
-  - [ ] Local producer panel in `drawProducer()` and the panel head in `coproducer.js`
+  - [x] Local producer panel and the panel head: `web/islands/ProducerPanel.tsx` and `LocalProducer.tsx`. `tests/producer-panel-browser.mjs` passed on the page before and after.
   - [x] Save conflict notice, sign-in frame, paid arrangement dialog
   Check: the test runs on the page before and after the change with the same result, see `tests/dialogs-browser.mjs`.
 

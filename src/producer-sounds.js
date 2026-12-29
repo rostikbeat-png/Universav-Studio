@@ -6,7 +6,7 @@ const producerSounds = (() => {
   let request = '', draft = '', result = null, searching = 0, heard = null, wanted = '', adding = false, note = null;
   let clipNote = null, instrument = 'piano', plan = null, working = false;
   let scope = 'mix', levels = null, levelsRev = null, measuring = false, levelsError = '';
-  const refresh = () => document.querySelector('studio-producer-tools')?.refresh();
+  const refresh = () => document.querySelector('studio-producer')?.refresh();
   // Texts are kept as pairs, so a change of language translates them too.
   const say = pair => pair ? txt(...pair) : '';
   const problem = e => { const text = tr(e.message); return [text, text]; };

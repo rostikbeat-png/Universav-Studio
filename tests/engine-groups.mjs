@@ -65,15 +65,15 @@ assert.equal(picked.ui.engineView(false).current,'');assert.equal(picked.storage
 picked.ui.selectModel('demo/plain-1');
 assert.equal(picked.storage['us.model'],'demo/plain-1');
 const again=panel({catalogue,ai:state(false),saved:'demo/plain-1'});
-again.ui.draw('');
+again.ui.prepare();
 assert.equal(again.ui.engineView(false).current,'demo/plain-1');assert.equal(again.ui.engineView(false).about,about.en);
 for(const saved of ['demo/strong-1','gemini/gemini-3.5-flash-lite']) {
   const gone=panel({catalogue,ai:state(false),saved});
-  gone.ui.draw('');
+  gone.ui.prepare();
   assert.equal(gone.ui.engineView(false).current,'');assert.match(gone.ui.planView().status,/not available now/);
   assert.equal(gone.storage['us.model'],saved);
 }
 const unknown=panel({catalogue,ai:state(false),saved:'<b>x</b>'});
-unknown.ui.draw('');
+unknown.ui.prepare();
 assert.equal(unknown.ui.engineView(false).current,'');assert.equal(unknown.ui.planView().status,'');
 console.log('PASS model list: groups, names, descriptions and locks come from the catalogue, setup advice only for the owner, remembered choice never replaced');

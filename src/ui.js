@@ -65,44 +65,7 @@ const btn = (text, action, cls = "", attrs = "") =>
       action,
       "square " + cls,
       'title="' + tip + '" aria-label="' + tip + '" ' + attrs,
-    ),
-  opts = (a, v) =>
-    Object.entries(a)
-      .map(
-        ([k, s]) =>
-          '<option value="' +
-          esc(k) +
-          '" ' +
-          (k == v ? "selected" : "") +
-          ">" +
-          esc(s) +
-          "</option>",
-      )
-      .join(""),
-  choose = (a, v, fn, label = tr("Вибір")) =>
-    '<select aria-label="' +
-    label +
-    '" onchange="' +
-    fn +
-    '">' +
-    opts(a, v) +
-    "</select>";
-const slider = (title, v, min, max, step, fn) =>
-  '<label class="slider">' +
-  title +
-  '<input type="range" min="' +
-  min +
-  '" max="' +
-  max +
-  '" step="' +
-  step +
-  '" value="' +
-  v +
-  '" oninput="this.nextElementSibling.value=this.value" onchange="' +
-  fn +
-  '"><output>' +
-  Number(v.toFixed(2)) +
-  "</output></label>";
+    );
 let toastTimer;
 function notify(msg) {
   clearTimeout(toastTimer);

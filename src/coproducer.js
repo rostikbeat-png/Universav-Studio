@@ -13,6 +13,7 @@ const coProducer = (() => {
   const paid = id => gptModels.includes(id??model);
   const supportsBlueprint = id => modelAvailable(id,"blueprint");
   const redraw = () => { if ($("aside")) drawProducer(); };
+  const refresh = () => document.querySelector("studio-producer")?.refresh();
   const focusLabels = () => labels({drums:"Барабани",bass:"Бас",chords:"Акорди",lead:"Мелодія",atmosphere:"Атмосфера",percussion:"Перкусія"});
   const energyLabels = () => labels({low:"Низька",medium:"Середня",high:"Висока"});
   function localMix(input) {
@@ -151,9 +152,6 @@ const coProducer = (() => {
       shared: shared ? {remaining:ai.sharedRemaining, limit:ai.sharedLimit} : null,
       engines: engineSummary(ai),
     };
-  }
-  function selector() {
-    return '<studio-producer-selector style="display:contents"></studio-producer-selector>';
   }
   function select(value,blueprint=false) {
     if (pending || producerParts.busy() || (value && value!=="rules" && !modelAvailable(value,"any"))) return;
@@ -366,7 +364,7 @@ const coProducer = (() => {
     else if (Object.hasOwn(constraints, field)) constraints[field] = value;
     if (!preview) return;
     stop(); preview=null; feedback=t("Опис змінено. Підготуйте новий план.","Brief changed. Prepare a new plan.");
-    document.querySelector("studio-producer-plan").refresh();
+    refresh();
   }
   function consentText(id,task,range="",talk=null) {
     const data=task==="blueprint"?tr("лише цей запит без даних проєкту."):task==="mix"?
@@ -381,15 +379,17 @@ const coProducer = (() => {
     const caution=task==="actions"||task==="parts"?t(" Не вводьте особисті дані та посилання."," Do not enter private data or links."):"";
     return prefix+tr("Дозволяю передати")+" "+target+" "+data+(talk?.consent??"")+caution;
   }
-  function draw(head) {
+  // The part of the panel under the model list.
+  const body = () => producerParts.shown ? "parts" : studioMode ? "tools" : mixer() ? "plan" : "local";
+  // Before the panel is drawn: what no longer fits the project goes away.
+  function prepare() {
     restoreModel();
-    if(producerParts.shown)return producerParts.draw(head);
-    if(studioMode)return drawStudio(head);
+    if(producerParts.shown)return producerParts.sync();
+    if(studioMode)return prepareStudio();
     if (preview && !currentPlan(preview)) {
       preview = null;isError=true;
       feedback = tr("Проєкт змінився. Підготуйте новий план.");
     }
-    $("aside").innerHTML = head + '<studio-producer-plan style="display:contents"></studio-producer-plan></div>';
   }
   function setOutcome(before,notDone=[]) {
     if(!before&&!notDone.length){outcome=null;return;}
@@ -438,7 +438,7 @@ const coProducer = (() => {
     const changed=t("Місце змінено. Підготуйте новий план.","The place changed. Prepare a new plan.");
     if(studioMode&&(studioPreview||studioReport)){clearStudio();studioFeedback=changed;}
     if(!studioMode&&preview){stop();preview=null;feedback=changed;}
-    document.querySelector(studioMode?"studio-producer-tools":"studio-producer-plan").refresh();
+    refresh();
   }
   function forgetTalk() {
     if(pending||producerParts.busy())return;
@@ -742,10 +742,9 @@ const coProducer = (() => {
       items: plan.layers.map(l => [l.name, dbText(l.peakDb)+" / "+dbText(l.rmsDb)]),
     };
   }
-  function drawStudio(head) {
+  function prepareStudio() {
     if(studioPreview&&!validStudio(studioPreview)){cancelStudioPreview();studioFeedback=studioStale();}
     if(studioReport&&!sameStamp(studioReport.stamp)){studioReport=null;studioFeedback=studioStale();}
-    $("aside").innerHTML = head + '<studio-producer-tools style="display:contents"></studio-producer-tools></div>';
   }
   function toolsView() {
     const ai=info();
@@ -769,7 +768,7 @@ const coProducer = (() => {
     if (!studioPreview && !studioReport) return;
     clearStudio();
     studioFeedback = tr("Параметри змінено. Підготуйте новий план.");
-    document.querySelector("studio-producer-tools").refresh();
+    refresh();
   }
   function rejectTool() {
     producerTalk.settle(studioPreview?.remote?.memo,"rejected");
@@ -950,7 +949,7 @@ const coProducer = (() => {
   }
 
   return {
-    mixer, local, selector, draw, engineSummary, engineView, engineMessage:freeStatusText,
+    mixer, local, body, prepare, engineSummary, engineView, engineMessage:freeStatusText,
     select, selectModel, setTask, showStudio, chooseStudio, chooseStudioEngine,
     showParts, stamp, sameProject, modelAvailable, rememberModel, providerName, talkService, consentText, talkField, talkFields, talkChanged, focusLabels,
     talkPlace, forgetTalk, takeStep,
