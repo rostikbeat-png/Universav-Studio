@@ -10432,10 +10432,16 @@ const coProducer = (() => {
   }
   function setOutcome(before,notDone=[]) {
     if(!before&&!notDone.length){outcome=null;return;}
-    outcome={done:before?producerActions.changesSince(before):[],notDone,project:documentStore.project,revision:documentStore.revision};
+    outcome={language,done:before?producerActions.changesSince(before):[],notDone,project:documentStore.project,revision:documentStore.revision};
   }
   function outcomeView() {
     if(outcome&&(outcome.project!==documentStore.project||outcome.revision!==documentStore.revision))outcome=null;
+    // Rebuild translated labels from the same undo entry, keeping user names intact.
+    if(outcome?.done.length && outcome.language!==language) {
+      const before=editHistory.past.at(-1)?.x;
+      if(before)outcome.done=producerActions.changesSince(before);
+      outcome.language=language;
+    }
     return outcome&&{done:outcome.done,notDone:outcome.notDone,steps:outcome.done.length?stepsView():[]};
   }
   // The model of this form or the main one: a step never chooses another service for the user.
@@ -10506,7 +10512,7 @@ const coProducer = (() => {
       plan:tr("Готую і перевіряю план…"),
     };
     return {
-      original, pending, error:isError && !pending, status:pending ? phase[requestPhase] : feedback || created,
+      original, pending, error:isError && !pending, status:pending ? phase[requestPhase] : tr(feedback) || created,
       created:!!created && !pending,
       quota:local() ? null : {remaining:q.remaining, daily:q.daily},
       outcome:original ? null : outcomeView(),
@@ -10604,7 +10610,7 @@ const coProducer = (() => {
       commit("CoProducer · "+(local()?tr("локальний мікшер"):model),()=>applyMix(plan,p));
       if(rev!==revision)producerTalk.settle(y.memo,"applied");
       setOutcome(before,noEffect(same.map(e=>e.track+" · "+e.change)));
-      feedback = tr("Застосовано · Ctrl+Z для скасування");
+      feedback = "Застосовано · Ctrl+Z для скасування";
       promptText = "";
     } catch (e) { preview = null; feedback = tr(e.message);isError=true; }
     finally { pending = false; redraw(); }
@@ -10789,7 +10795,7 @@ const coProducer = (() => {
     if(remote)label=!available?tr("Рушій недоступний"):quota.remaining?tr("Запитати ")+providerName(studioEngine)+" · "+tr("1 кр."):tr("Кредити вичерпано");
     return {
       choice:studioChoice, groups:studioGroups(), pending, label,
-      status:pending ? tr("Працюю…") : studioFeedback,
+      status:pending ? tr("Працюю…") : tr(studioFeedback),
       plan:toolPlan(studioPreview), outcome:outcomeView(), report:studioReport ? studioAnalysis(studioReport.result) : null,
       fields:(spec.fields || []).map(f => ({...f, value:studioValues[f.id] ?? String(f.value ?? "")})),
       hint:spec.hint, disabled:pending || (remote && (!quota.remaining || !available)),
@@ -10972,7 +10978,7 @@ const coProducer = (() => {
       // The next wish of a conversation is another one.
       if(y.remote){producerTalk.settle(y.remote.memo,"applied");studioValues={};}
       setOutcome(before,left);
-      studioFeedback=tr("Застосовано · Ctrl+Z для скасування");
+      studioFeedback="Застосовано · Ctrl+Z для скасування";
     }catch(e){
       if(y.kind==="action")producerActions.cancel?.(y.plan);
       if(y.kind==="pitch"||y.kind==="mid-side")audioTools.cancel(y.plan.id);

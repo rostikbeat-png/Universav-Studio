@@ -388,12 +388,14 @@ async function looks() {
   await check('a wish is shown as text, both languages, names for a screen reader', async () => {
     for (const task of ['tools', 'mix', 'parts']) {
       await open(task);
+      // Track names are project data. Use neutral names before computing the report.
+      await E("p.tracks.forEach((t,i)=>t.name='T'+i);render()");
       await ask('<img src=x onerror=problems.push(1)>');
       await accept();
       if (task !== 'parts') await E("set('talkTarget','track')");
       await is("[turns()[0][0],$('aside').querySelectorAll('.mixDesk img').length,problems]", ['<img src=x onerror=problems.push(1)>', 0, []]);
       await is(nameless, []);
-      await E("consent().click();p.tracks.forEach((t,i)=>t.name='T'+i);toggleLanguage()");
+      await E("consent().click();toggleLanguage()");
       await is('[turns()[0][1],consent().checked]', ['applied', false], 'another language needs another look');
       const text = await E(english);
       assert.ok(!/[А-Яа-яІіЇїЄєҐґ]/.test(text), 'English: ' + text.match(/.{0,40}[А-Яа-яІіЇїЄєҐґ].{0,40}/)?.[0]);
