@@ -20,15 +20,19 @@ export type BeatKind = typeof beatKinds[number];
 // `tone` is the sound of the part, see beat-sounds.ts.
 export type BeatPart = { role: BeatRole; tone: import('./beat-sounds.ts').BeatTone; sections: BeatKind[]; verse: BeatNote[]; hook: BeatNote[] };
 // `written` are parts of the other steps, so a step can also be written once more when the beat is ready.
-export type BeatRequest = { plan: BeatPlan; step: number; written: BeatPart[] };
+// `facts` is what the studio found about the artist or the genre, or an empty text.
+export type BeatRequest = { plan: BeatPlan; step: number; written: BeatPart[]; facts: string };
 
 export const beatSteps: readonly (readonly BeatRole[])[] = [['drums', 'percussion'], ['bass', 'chords'], ['lead', 'atmosphere']];
 export const beatKinds = ['intro', 'verse', 'hook', 'bridge', 'outro'] as const;
 const beatKindOf: Record<BeatSection['id'], BeatKind> = { i: 'intro', v: 'verse', h: 'hook', d: 'hook', b: 'bridge', f: 'outro' };
 // A phrase of four bars. Every section of a plan is a whole number of phrases.
 export const beatLoop = 64;
-// Characters of JSON for the notes of the earlier parts, see partBudget.
+// Characters of JSON for the notes of the earlier parts, see partBudget. The facts take a part of them: prose needs
+// about half as many tokens as numbers.
 const beatBudget = { all: 2200, phrase: 600 };
+
+export const beatFacts = 700;
 
 const beatNotesSchema = { type: 'array', minItems: 1, maxItems: 96, items: {
   type: 'array', minItems: 4, maxItems: 4, items: { type: 'integer', minimum: 0, maximum: 127 },
@@ -85,7 +89,8 @@ function validateBeatPart(part: unknown): BeatPart {
 
 export function validateBeatRequest(request: unknown): BeatRequest {
   const wrong = 'Некоректний запит на біт';
-  partCheck(partFields(request, 'plan|step|written') && Array.isArray(request.written), wrong);
+  partCheck(partFields(request, 'facts|plan|step|written') && Array.isArray(request.written) &&
+    typeof request.facts === 'string' && request.facts.length <= beatFacts && !/[\x00-\x1f\x7f]/.test(request.facts), wrong);
   const roles = beatSteps[request.step as number];
   partCheck(typeof request.step === 'number' && roles, wrong);
   validateBlueprint(request.plan);
@@ -101,14 +106,15 @@ export function validateBeat(answer: unknown, request: BeatRequest): { parts: Be
   return answer as { parts: BeatPart[] };
 }
 
-// Leaves the computer. It has the plan and what the model itself wrote, nothing of any project.
-export function beatContext({ plan, step, written }: BeatRequest) {
+// Leaves the computer. It has the plan, what the model itself wrote and public facts, nothing of any project.
+export function beatContext({ plan, step, written, facts }: BeatRequest) {
   // Percussion says nothing about the harmony, and the drums already give the rhythm.
   const parts = partRoles.flatMap(role => written.filter(part => part.role === role && role !== 'percussion'));
-  const room = Math.min(beatBudget.phrase, Math.floor(beatBudget.all / (parts.length * 2 || 1)));
+  const room = Math.min(beatBudget.phrase, Math.floor((beatBudget.all - facts.length / 2) / (parts.length * 2 || 1)));
   return {
     genre: plan.genre, tempo: plan.tempo, key: plan.key, mode: plan.mode,
     scale: scale[plan.mode].map(n => keys[(n + keys.indexOf(plan.key)) % 12]).join(' '),
+    ...(facts ? { about: facts } : {}),
     steps: beatLoop,
     song: planSections(plan).map(({ id, bars }) => ({ kind: beatKindOf[id], bars, ...planPlace(plan, id) })),
     write: beatSteps[step].map(role => {

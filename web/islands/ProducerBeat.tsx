@@ -26,6 +26,11 @@ export function ProducerBeat({ beat }: { beat: BeatView }) {
     </div>
     <div id="producerStatus" role="status" aria-live="polite">{beat.status}</div>
     {beat.until > 0 && <Countdown until={beat.until} />}
+    {beat.about && <details id="beatAbout"><summary>{tr("Довідка з Вікіпедії: ") + beat.about.title}</summary>
+      <p lang="en">{beat.about.text}</p>
+      <small><a href={beat.about.url} target="_blank" rel="noreferrer">{beat.about.title + ' · Wikipedia'}</a> · CC BY-SA 4.0</small>
+    </details>}
+    {beat.alone && <small id="beatAlone">{beat.alone}</small>}
     {beat.error && <div id="beatError" className="producerError" role="alert">{beat.error}</div>}
     {heard && state !== 'saving' && <>
       <div className="row beatListen">

@@ -481,7 +481,7 @@ const coProducer = (() => {
       created:!!created && !pending,
       quota:local() ? null : {remaining:q.remaining, daily:q.daily},
       outcome:original ? null : outcomeView(),
-      preview:!preview ? null : original ? {...describeOriginal(preview.plan),beat:local()?null:producerBeat.offer(model)} : {kind:"mix", edits:describeMix(preview.plan)},
+      preview:!preview ? null : original ? {...describeOriginal(preview.plan),beat:local()?null:producerBeat.offer(model,preview.article)} : {kind:"mix", edits:describeMix(preview.plan)},
     };
   }
   function rejectPlan() {
@@ -538,7 +538,7 @@ const coProducer = (() => {
       });
       verify(y);
       if (result.model !== model) throw Error(tr("Модель не збігається"));
-      preview = {...y,token:result.token,asked:Date.now(),plan:original?verifyConstraints(validateBlueprint(result.plan),params.selected):validateMix(result.plan,p)};
+      preview = {...y,token:result.token,asked:Date.now(),article:typeof result.article==="string"?result.article:"",plan:original?verifyConstraints(validateBlueprint(result.plan),params.selected):validateMix(result.plan,p)};
       if (talk) Object.assign(preview,{talk,memo:producerTalk.remember(talk,prompt,talkChanges(p,preview.plan.edits.map(({index,action,value})=>
         ({op:"mix",track:index,field:action,value}))))});
     } catch (e) { feedback = tr(e.message);isError=true; }

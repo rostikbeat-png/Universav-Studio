@@ -3,9 +3,9 @@
 // Nothing is saved until save(): the beat becomes a new project, the open one stays as it is.
 const producerBeat = (() => {
   const t=(uk,en)=>language==="en"?en:uk;
-  // state: waiting (for the limit of a minute), writing, stopped, ready, saving.
+  // state: reading (Wikipedia), waiting (for the limit of a minute), writing, stopped, ready, saving.
   let beat=null, timer=null, wake=null;
-  const busy=()=>!!beat&&["waiting","writing","saving"].includes(beat.state);
+  const busy=()=>!!beat&&["reading","waiting","writing","saving"].includes(beat.state);
   const refresh=()=>document.querySelector("studio-producer")?.refresh();
   const engineOf=id=>freeEngines.find(e=>e.models.some(m=>m.id===id));
   const pauseOf=id=>(engineOf(id)?.pause??0)*1000;
@@ -20,16 +20,16 @@ const producerBeat = (() => {
   const missing=()=>beatSteps.map((_,step)=>step).filter(step=>!written(step));
 
   // What the form of a finished plan says about this way to write the notes.
-  function offer(model) {
+  function offer(model,article="") {
     if(!coProducer.modelAvailable(model,"beat"))return null;
     const count=beatSteps.length, name=engineOf(model).label, left=credits();
     return {
-      credits:count, disabled:left<count,
+      credits:count, disabled:left<count, article,
       note:left<count?t("Для цілого біта потрібно "+count+" кредити, лишилося "+left+".","A whole beat needs "+count+" credits, "+left+" left."):
         t("Модель сама вибирає звуки й пише партії парами: "+beatSteps.map((_,step)=>label(step).toLowerCase()).join("; ")+". Це займе до "+minutes(model)+" хв. Готовий біт ви спершу послухаєте.",
           "The model chooses the sounds and writes the parts in pairs: "+beatSteps.map((_,step)=>label(step).toLowerCase()).join("; ")+". This takes up to "+minutes(model)+" min. You listen to the beat before anything is saved."),
-      consent:t("Погоджуюся на "+count+" зовнішні запити безкоштовного рівня API "+name+", один за одним ("+count+" кредити студії). Кожне «Написати ще раз» — ще один такий запит (1 кредит). Дозволяю передати "+name+": опис треку, план (жанр, темп, тональність, секції), ноти та вибрані звуки, які модель уже написала для цього біта. Дані ваших проєктів не передаються. Платні моделі не підставляються. Не вводьте особисті дані та посилання.",
-        "I agree to "+count+" external free-tier API requests to "+name+", one after another ("+count+" Studio credits). Every “Write again” is one more such request (1 credit). I allow sending "+name+" the track brief, the plan (genre, tempo, key, sections), the notes the model already wrote for this beat and the sounds it chose. No data of your projects is sent. No paid fallback. Do not enter private data or links."),
+      consent:t("Погоджуюся на "+count+" зовнішні запити безкоштовного рівня API "+name+", один за одним ("+count+" кредити студії). Кожне «Написати ще раз» — ще один такий запит (1 кредит). Дозволяю передати "+name+": опис треку, план (жанр, темп, тональність, секції), ноти та вибрані звуки, які модель уже написала для цього біта. Якщо поле вище заповнене, студія один раз шукає цю назву у Вікіпедії й додає до запитів кілька речень звідти. Дані ваших проєктів не передаються. Платні моделі не підставляються. Не вводьте особисті дані та посилання.",
+        "I agree to "+count+" external free-tier API requests to "+name+", one after another ("+count+" Studio credits). Every “Write again” is one more such request (1 credit). I allow sending "+name+" the track brief, the plan (genre, tempo, key, sections), the notes the model already wrote for this beat and the sounds it chose. If the field above is filled in, the studio looks this name up in Wikipedia once and adds a few sentences from there to the requests. No data of your projects is sent. No paid fallback. Do not enter private data or links."),
     };
   }
   const minutes=model=>Math.ceil((beatSteps.length*pauseOf(model)/1000+30)/60);
@@ -39,7 +39,19 @@ const producerBeat = (() => {
     const y=coProducer.takePlan(model=>coProducer.modelAvailable(model,"beat")&&credits()>=beatSteps.length);
     if(!y)return;
     // One set of sounds for the whole work: the saved beat sounds as it did in the preview.
-    beat={...y,user:localDesk.profile().id,parts:[],filled:false,error:"",state:"writing",step:0,until:0};
+    beat={...y,user:localDesk.profile().id,parts:[],filled:false,error:"",state:"writing",step:0,until:0,name:String(data.get("article")??"").trim(),about:null};
+    return begin();
+  }
+  // A beat does not fail without the facts: the model then uses only what it knows.
+  async function begin() {
+    const y=beat;
+    if(y.name){
+      y.state="reading";refresh();
+      try{
+        const {found}=await localDesk.api("reference","POST",{name:y.name,consent:aiTasks.beat.consent.external});
+        if(typeof found?.title==="string"&&typeof found.text==="string")y.about={title:found.title,text:found.text.slice(0,beatFacts)};
+      }catch(e){y.lost=tr(e.message);}
+    }
     return write([0,1,2]);
   }
   function sleep(until) {
@@ -57,7 +69,7 @@ const producerBeat = (() => {
         if(!coProducer.modelAvailable(y.model,"beat"))throw Error(t("Модель зараз недоступна. Спробуйте пізніше.","The model is not available now. Try again later."));
         if(!credits())throw Error(tr("Кредити вичерпано"));
         y.state="writing";refresh();
-        const request={plan:y.plan,step,written:y.parts.filter(part=>!beatSteps[step].includes(part.role))};
+        const request={plan:y.plan,step,facts:y.about?.text??"",written:y.parts.filter(part=>!beatSteps[step].includes(part.role))};
         try {
           const result=await localDesk.api("beat","POST",{model:y.model,consent:aiTasks.beat.consent.external,prompt:y.brief,request:crypto.randomUUID(),beat:request});
           if(result.model!==y.model)throw Error(tr("Модель не збігається"));
@@ -125,6 +137,7 @@ const producerBeat = (() => {
     const names={done:t("написала модель","by the model"),writing:t("модель пише…","the model is writing…"),waiting:t("наступна","next"),
       todo:t("ще не написано","not written yet"),rules:t("правила студії","studio rules")};
     const status={
+      reading:t("Читаю Вікіпедію: ","Reading Wikipedia: ")+beat.name+"…",
       waiting:t("Чекаю, доки сервіс дозволить наступний запит. Можна працювати в студії, але не закривайте вкладку.","Waiting until the service allows the next request. You can work in the studio, but keep this tab open."),
       writing:t("Модель пише: ","The model is writing: ")+label(step).toLowerCase()+". "+t("Не закривайте вкладку.","Keep this tab open."),
       saving:t("Зберігаю новий проєкт…","Saving the new project…"),
@@ -139,6 +152,9 @@ const producerBeat = (() => {
         const now=(state==="waiting"||state==="writing")&&i===step, kind=now?state:written(i)?"done":filled?"rules":"todo";
         return {label:label(i),kind,note:names[kind],sounds:written(i)?sounds(i):""};
       }),
+      about:beat.about&&{...beat.about,url:"https://en.wikipedia.org/wiki/"+encodeURIComponent(beat.about.title.replaceAll(" ","_"))},
+      alone:beat.name&&!beat.about&&state!=="reading"?beat.lost?t("Довідку не отримано: ","No facts received: ")+beat.lost+t(" Модель спирається на те, що знає сама."," The model uses only what it knows."):
+        t("У Вікіпедії немає придатного тексту про «","Wikipedia has no suitable text about “")+beat.name+t("». Модель спирається на те, що знає сама.","”. The model uses only what it knows."):"",
       heard:parts.length>0, left:rest.length, credits:left,
     };
   }

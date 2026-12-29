@@ -46,8 +46,9 @@ const server = `
     if(path==='auth/providers')return json({});
     calls.push([path,body]);
     if(reply[path])return reply[path](body,json);
-    if(path==='blueprint'){quota.remaining--;return json({token:'t',plan,model:body.model})}
+    if(path==='blueprint'){quota.remaining--;return json({token:'t',plan,model:body.model,...(window.article?{article}:{})})}
     if(path==='blueprint/approve')return json({plan:body.plan});
+    if(path==='reference')return json({found:{title:'Travis Scott',text:'His sound is dark & <b>heavy</b>.'}});
     if(path==='beat'){quota.remaining--;return json({model:body.model,parts:parts(body.beat.step)})}
     return json({error:'unexpected '+path},404);
   };`;
@@ -103,7 +104,7 @@ try {
       await is("calls.map(([path])=>path)", ['blueprint', 'beat', 'beat', 'beat']);
       await is("calls.slice(1).map(([,{request,...b}])=>[Object.keys(b).sort().join(),b.model,b.consent,b.prompt,b.beat.step,b.beat.written.map(w=>w.role).join(),JSON.stringify(b.beat.plan)===JSON.stringify(plan)])",
         ['', 'drums,percussion', 'drums,percussion,bass,chords'].map((roles, step) =>
-          ['beat,consent,model,prompt', router, 'external-free-beat-v1', 'біт у стилі Travis Scott 64 bars', step, roles, true]));
+          ['beat,consent,model,prompt', router, 'external-free-beat-v2', 'біт у стилі Travis Scott 64 bars', step, roles, true]));
       await is("new Set(calls.slice(1).map(c=>c[1].request)).size", 3);
       await is("[kinds(),quota.remaining]", [['done', 'done', 'done'], 4]);
       await is("[...document.querySelectorAll('.beatSounds')].map(e=>e.textContent)",
@@ -177,6 +178,37 @@ try {
       assert.match(await E("saved.at(-1).log.at(-1)"), /За правилами студії: Мелодія \+ Атмосфера$/);
     });
 
+    await check('facts from Wikipedia: the name of the plan, only after the consent, never a reason to fail', async () => {
+      await E("window.article='Travis Scott'");
+      await open();
+      await is("[$('beatArticle').value,calls.length]", ['Travis Scott', 1], 'nothing is looked up before the consent');
+      assert.match(await E("$('beatConsent').parentElement.textContent"), /шукає цю назву у Вікіпедії й додає до запитів кілька речень/);
+      await begin();
+      await wait("$('beatSave')");
+      await is("calls.map(([path])=>path)", ['blueprint', 'reference', 'beat', 'beat', 'beat']);
+      await is("[calls[1][1],calls.slice(2).every(c=>c[1].beat.facts==='His sound is dark & <b>heavy</b>.'),quota.remaining]",
+        [{ name: 'Travis Scott', consent: 'external-free-beat-v2' }, true, 4]);
+      await is("[$('beatAbout').querySelector('p').textContent,$('beatAbout').querySelector('a').href,$('beatAbout').querySelector('a').rel]",
+        ['His sound is dark & <b>heavy</b>.', 'https://en.wikipedia.org/wiki/Travis_Scott', 'noreferrer']);
+      await E("$('beatAbout').open=true");
+      await shot('beat-about.png');
+      // Another name of the user, and no answer from Wikipedia.
+      await open();
+      await E("reply.reference=(body,json)=>json({error:'Вікіпедія не відповіла.'},502);$('beatArticle').value='Metro Boomin'");
+      await begin();
+      await wait("$('beatSave')");
+      await is("[calls[1][1].name,calls[2][1].beat.facts,!!$('beatAbout'),$('beatAlone').textContent]",
+        ['Metro Boomin', '', false, 'Довідку не отримано: Вікіпедія не відповіла. Модель спирається на те, що знає сама.']);
+      // An empty field asks nobody.
+      await open();
+      await E("$('beatArticle').value=''");
+      await begin();
+      await wait("$('beatSave')");
+      await is("[calls.map(c=>c[0]).includes('reference'),!!$('beatAlone')]", [false, false]);
+      await is('problems', []);
+      await E("window.article=''");
+    });
+
     await check('too few credits, a model without this task, and the way of the rules', async () => {
       await open(plain);
       await is("[!!$('beatForm'),$('mixApprove').className]", [false, 'primary']);
@@ -190,6 +222,7 @@ try {
     });
 
     await check('English, a narrow window', async () => {
+      await E("window.article='Travis Scott'");
       await open();
       await E('toggleLanguage()');
       await wait("$('beatStart')");

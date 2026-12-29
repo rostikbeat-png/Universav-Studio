@@ -61,7 +61,7 @@ try {
   }
   assert.deepEqual([parts.maxTokens,parts.localTokens,parts.maxBytes,parts.inputBytes],[4096,4096,16384,8192]);
   assert.deepEqual(parts.consent,{local:true,external:'external-free-notes-v1',paid:'openai-paid-v1-notes'});
-  assert.deepEqual([beat.maxTokens,beat.maxBytes,beat.inputBytes,beat.consent.external],[4096,16384,8192,'external-free-beat-v1']);
+  assert.deepEqual([beat.maxTokens,beat.maxBytes,beat.inputBytes,beat.consent.external],[4096,16384,8192,'external-free-beat-v2']);
 
   // Damaged entries are refused at the start.
   const model=entry.models[0];

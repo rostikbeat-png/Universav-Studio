@@ -10,6 +10,7 @@ import { partContext, partEffort, validatePartRequest, validateParts } from './p
 import type { PartRequest } from './part-protocol.ts';
 import { beatContext, beatEffort, validateBeat, validateBeatRequest } from './beat-protocol.ts';
 import type { BeatRequest } from './beat-protocol.ts';
+import { referenceName, references } from './reference.ts';
 import { talkLimits, talkPlaceExists, validTalk } from './talk-protocol.ts';
 import { aiTasks, freeEngines, modelLevels, mixModels, qwenModels, mixSnapshot, talkConsent, validateMix, validateBlueprint } from '../src/mix-plan.mjs';
 
@@ -27,6 +28,8 @@ type Provider = ((input:FreeRequest)=>Promise<unknown>) & {
 export type AssistantOptions = {
   db: DatabaseSync; clock: () => number; daily: number; env?: NodeJS.ProcessEnv;
   provider?: Provider|null; timeout?: number;
+  // The network of the lookup in Wikipedia. Tests give their own.
+  lookup?: typeof fetch;
 };
 type Preview = {
   task:PlanTask; hash:string; owner:number; id:string;
@@ -53,7 +56,8 @@ const planTasks: Record<PlanTask,{repair:(plan:unknown,project:Project,part?:Par
 const levelOf = (_user: User) => 'free';
 const mayUse = (user: User,model: {level:string}) => modelLevels.indexOf(model.level)<=modelLevels.indexOf(levelOf(user));
 
-export function assistant({db,clock,daily,env={},provider = configuredProvider(env),timeout = 30000}: AssistantOptions) {
+export function assistant({db,clock,daily,env={},provider = configuredProvider(env),timeout = 30000,lookup}: AssistantOptions) {
+  const find = references({send:lookup,clock});
   const local = !!provider?.installed;
   const paid = provider?.openaiModels;
   const free = provider?.free===true;
@@ -260,6 +264,14 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
       if (!success) transaction(()=>settle(user.id,request,now,false));
     }
   }
+  // Facts for the beat, once before the first request to the model. No credit, no model.
+  async function reference(user:User,body:Record<string,unknown>,session:()=>User|undefined) {
+    check(free,403,'Цей сервіс не пише цілий біт. Оберіть іншу модель.');
+    check(Object.keys(body).length===2 && body.consent===aiTasks.beat.consent.external,400,'Потрібна згода на пошук у Вікіпедії.');
+    const found = await find(user.id,body.name);
+    check(session()?.id===user.id,401);
+    return {found};
+  }
   async function route(path:string,input:unknown,session:()=>User|undefined,hash:string) {
     const user = session();
     check(user && !access(user),403,'ШІ недоступний для цього сеансу');
@@ -287,6 +299,7 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
       }finally{clearTimeout(timer);controller.abort();if(!success)transaction(()=>settle(user.id,body.request as string,now,false));}
     }
     if(path==='/api/beat')return beat(user,body,session);
+    if(path==='/api/reference')return reference(user,body,session);
     const task = path.split('/')[2] as PlanTask;
     check(Object.hasOwn(planTasks,task),404);
     const original = task==='blueprint';
@@ -352,13 +365,20 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
       check(current?.id === user.id,401);
       check(!access(current),403,'GPT недоступний для цього сеансу.');
       const x = read();
+      // The name for Wikipedia comes with the plan but is not a part of it.
+      let article = '';
+      if (original && plan && typeof plan==='object' && 'article' in plan) {
+        const {article:named,...rest} = plan;
+        article = referenceName(named);
+        plan = rest;
+      }
       try { plan = repair(plan,x,part); validate(plan,x,part); }
       catch { check(false,502,'Неприпустимі зміни. Кредит повернено.'); }
       const token = randomUUID();
       check(transaction(()=>settle(user.id,body.request as string,now,true)),409,stale);
       success = true;
       previews.set(token,{task,part,talk,hash,owner:user.id,id:body.id,version:body.version,json:JSON.stringify(plan),until:clock()+300000});
-      return {token,plan,model:body.model};
+      return {token,plan,model:body.model,...(article?{article}:{})};
     } finally {
       if (!success) transaction(()=>settle(user.id,body.request as string,now,false));
     }

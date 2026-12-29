@@ -12,7 +12,7 @@ export const externalFreeConsent = "external-free-v1";
 export const externalNotesConsent = "external-free-notes-v1";
 export const paidNotesConsent = paidConsent + "-notes";
 // A whole beat is several requests after one agreement, and a request can be repeated.
-export const externalBeatConsent = "external-free-beat-v1";
+export const externalBeatConsent = "external-free-beat-v2";
 // So do the last requests and the chosen place, see src/core/producer-talk.ts. `true` is the consent for a local model.
 /** @param {string|true} consent */
 export const talkConsent = consent => (consent === true ? "local-talk-v1" : consent + "-talk");
@@ -96,6 +96,8 @@ export const blueprintSchema = blueprintObject({
   bars:{type:"integer",enum:[16,24,32,48,64]},
   intro:blueprintPart,main:blueprintPart,outro:blueprintPart,
 });
+// What a model returns: the plan and the name to look up in Wikipedia before a whole beat, see server/reference.ts.
+export const blueprintAnswerSchema = blueprintObject({...blueprintSchema.properties,article:{type:"string"}});
 export function validateBlueprint(plan) {
   function valid(v,s) {
     if (s.enum) return s.enum.includes(v);

@@ -229,7 +229,7 @@ export interface ArrangementPlan {
 
 // A beat whose notes a model writes. It is in memory only until the user saves it.
 export interface BeatView {
-  state: 'waiting' | 'writing' | 'stopped' | 'ready' | 'saving';
+  state: 'reading' | 'waiting' | 'writing' | 'stopped' | 'ready' | 'saving';
   busy: boolean;
   model: string;
   arrangement: ArrangementPlan;
@@ -239,6 +239,9 @@ export interface BeatView {
   until: number;
   stopping: boolean;
   steps: { label: string; kind: 'done' | 'writing' | 'waiting' | 'todo' | 'rules'; note: string; sounds: string }[];
+  // What Wikipedia says about the artist, or why there is nothing.
+  about: { title: string; text: string; url: string } | null;
+  alone: string;
   heard: boolean;
   // Requests that the beat still needs, and the credits of today.
   left: number;
@@ -253,5 +256,5 @@ export interface PlanView {
   created: boolean;
   quota: { remaining: number; daily: number } | null;
   outcome: Outcome | null;
-  preview: ArrangementPlan & { beat: { credits: number; disabled: boolean; note: string; consent: string } | null } | { kind: 'mix'; edits: { track: string; change: string }[] } | null;
+  preview: ArrangementPlan & { beat: { credits: number; disabled: boolean; article: string; note: string; consent: string } | null } | { kind: 'mix'; edits: { track: string; change: string }[] } | null;
 }

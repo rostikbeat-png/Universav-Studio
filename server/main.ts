@@ -50,7 +50,7 @@ async function json(req: IncomingMessage, limit: number) {
   return data as Record<string,unknown>;
 }
 
-export function studio({file, daily = 8, clock = Date.now, env = {}, provider, timeout, soundFetch}: StudioOptions) {
+export function studio({file, daily = 8, clock = Date.now, env = {}, provider, timeout, soundFetch, lookup}: StudioOptions) {
   const external = trustedOrigin(env.STUDIO_HTTPS_ORIGIN);
   const localOrigin = env.STUDIO_LOCAL_ORIGIN;
   let auth: ReturnType<typeof oauth> | undefined;
@@ -81,7 +81,7 @@ export function studio({file, daily = 8, clock = Date.now, env = {}, provider, t
   librarySchema(db);
   audioSchema(db,clock());
   const vst=vstBridge(env,!!external);
-  const ai = assistant({db,clock,daily,env,provider,timeout});
+  const ai = assistant({db,clock,daily,env,provider,timeout,lookup});
   const sounds = soundLibrary({fetcher:soundFetch,clock});
   let attempts: number[] = [], hashing = 0;
   async function handle(req: IncomingMessage,res: ServerResponse) {
@@ -177,7 +177,7 @@ export function studio({file, daily = 8, clock = Date.now, env = {}, provider, t
       check(session()?.id===id,401);
       return output;
     }
-    if (method === 'POST' && ['/api/mix','/api/mix/approve','/api/blueprint','/api/blueprint/approve','/api/actions','/api/actions/approve','/api/parts','/api/parts/approve','/api/beat','/api/mastering'].includes(path))
+    if (method === 'POST' && ['/api/mix','/api/mix/approve','/api/blueprint','/api/blueprint/approve','/api/actions','/api/actions/approve','/api/parts','/api/parts/approve','/api/beat','/api/reference','/api/mastering'].includes(path))
       return ai.route(path,body,session,hash);
     if (path === '/api/logout' && method === 'POST') {
       db.prepare('DELETE FROM sessions WHERE hash=?').run(hash);

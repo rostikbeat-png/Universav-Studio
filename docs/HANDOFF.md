@@ -216,10 +216,12 @@ Keep select(), prepare() and engineView() in src/coproducer.js independent of pr
 
 **Task 5. The model writes a whole beat. Done on 29 December 2026 with fake providers** (step A.9a in the plan). `POST /api/beat` takes the approved plan, one of three steps and the parts written before. It reads and saves no project, so it has no approval token: the browser keeps the beat in memory and saves a new project only when the user decides. A phrase has four bars, one for the calm sections and one for the drop or chorus. Limits: the site allows 8 credits a day, so two beats a day; a closed tab loses a beat that was not saved. Open: real requests to Groq and the judgement of the owner by ear. If two artists still sound close, change `beatInstructions` in `server/beat-protocol.ts` first.
 
+**Task 5 went on the same day** (steps A.9b and A.9c): the model chooses named sounds of the studio library for every part, and gets a few sentences of Wikipedia about the artist. Checked with fake providers, the lookup also by hand on real articles. Not checked: a real beat of a model by ear. Known: some recordings in `src/pack.json` have a note that is an octave or more off (for example `v415`, `v416`, `v492`), beats do not use them, old projects do, so they were left as they are.
+
 ### Only with a clear yes of the owner
 
 - Every push.
-- An update of the studio in Docker on the computer of the owner. It runs `8790494` and holds real projects: copy its database first and close all its tabs.
+- An update of the studio in Docker on the computer of the owner. It runs `178141c` and holds real projects: copy its database first and close all its tabs.
 - A higher limit than 128 MiB for an account (`capacity` in `server/projects.ts`).
 - Every step marked **ask** in the plan: Git history (0.4), the project worker (0.6), the database and the old scripts (1.4, 1.5), `dist/Studio.html` (5.2), opening the site (A.12), the subscription (A.13).
 - Deleting the 52 old folders `tests/sound-chrome-*` (252 MB, ignored by Git).

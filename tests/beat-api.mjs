@@ -14,7 +14,7 @@ import {owner,fixture,blueprint} from './ai-fixture.mjs';
 import {project} from './project.mjs';
 
 const groq='groq/openai/gpt-oss-120b',router='openrouter/free',gemini='gemini/gemini-3.5-flash-lite',gpt='gpt-6.3-astra';
-assert.equal(externalBeatConsent,'external-free-beat-v1');
+assert.equal(externalBeatConsent,'external-free-beat-v2');
 const part=(role,n)=>({role,tone:beatTone(role,'drill'),sections:['verse','hook'],verse:[[0,n,4,100]],hook:[[0,n,4,120],[32,n,8,90]]});
 const answers=[[part('drums',36),part('percussion',42)],[part('bass',38),part('chords',62)],[part('lead',74),part('atmosphere',62)]];
 
@@ -31,6 +31,13 @@ async function send(url,o){
   return Response.json({model:url.includes('groq')?body.model:'google/gemma-4-31b-it:free',usage:{cost:0,is_byok:false},
     choices:[{finish_reason:'stop',message:{role:'assistant',content:text()}}]});
 }
+// Wikipedia is a fake too.
+let looked=[],wikiDown=false;
+async function lookup(url,o){
+  looked.push({url:String(url),headers:JSON.stringify(o.headers)});
+  if(wikiDown)throw Error('PRIVATE ERROR');
+  return Response.json({query:{pages:[{title:'Travis Scott',extract:'Travis Scott is an American rapper. His sound is dark, with heavy 808 bass and atmospheric synths.'}]}});
+}
 const root=resolve('tests'),dir=mkdtempSync(resolve(root,'ai-beat-'));assert.ok(resolve(dir).startsWith(root+sep));
 const configs={
   free:{STUDIO_AI_OWNER_EMAIL:owner,STUDIO_AI_PROVIDER:'free',STUDIO_FREE_ACCESS:'verified-google',STUDIO_FREE_GLOBAL_DAILY_LIMIT:'100',
@@ -39,10 +46,10 @@ const configs={
   paid:{STUDIO_AI_OWNER_EMAIL:owner,STUDIO_AI_PROVIDER:'openai',STUDIO_OPENAI_PAID:'1',STUDIO_OPENAI_API_KEY:'fake-only',STUDIO_OPENAI_MODELS:gpt},
 };
 let app,origin,credit,now=Date.now();
-async function start(kind){
+async function start(kind,name=kind){
   await stop();
-  const env=configs[kind],file=resolve(dir,kind+'.sqlite');
-  app=studio({file,env,daily:8,clock:()=>now,timeout:250,provider:(kind==='free'?freeEngine:openai)(env,send)});
+  const env=configs[kind],file=resolve(dir,name+'.sqlite');
+  app=studio({file,env,lookup,daily:8,clock:()=>now,timeout:250,provider:(kind==='free'?freeEngine:openai)(env,send)});
   app.listen(0,'127.0.0.1');await once(app,'listening');origin='http://127.0.0.1:'+app.address().port;
   credit=()=>{const db=new DatabaseSync(file);db.exec('UPDATE users SET spent=0');db.close();};
   return {file,cookie:fixture(file)};
@@ -61,7 +68,7 @@ try {
   const other=fixture(file,'member@studio.invalid');
   const song={...structuredClone(project),name:'PRIVATE PROJECT'};
   await call('projects',{project:song},200,cookie);
-  const beat=(step,extra={})=>({plan:blueprint,step,written:answers.slice(0,step).flat(),...extra});
+  const beat=(step,extra={})=>({plan:blueprint,step,written:answers.slice(0,step).flat(),facts:step?'Dark sound.':'',...extra});
   const input=(step=0,extra={})=>({prompt:'біт у стилі Travis Scott',model:groq,consent:externalBeatConsent,request:randomUUID(),beat:beat(step),...extra});
   const left=async(who=cookie)=>(await call('me',undefined,200,who)).quota.remaining;
   assert.deepEqual(freeEngines.flatMap(e=>e.models).filter(m=>!m.tasks.includes('beat')).map(m=>m.id),[...qwenModels],'free models of the internet only');
@@ -74,7 +81,7 @@ try {
     {id:randomUUID()},{context:{target:{track:1}}},{model:gpt},{model:qwenModels[1]},{model:qwenModels[1],consent:true},{request:'x'},
     {prompt:''},{prompt:'x'.repeat(401)},{prompt:'see https://evil.invalid'}])
     await call('beat',input(0,bad),400,cookie);
-  await call('beat',input(0,{pad:'x'.repeat(18000)}),413,cookie);
+  await call('beat',input(0,{pad:'x'.repeat(18500)}),413,cookie);
   await call('beat/approve',{},404,cookie);
   assert.deepEqual([sent.length,await left()],[0,8]);
 
@@ -97,7 +104,7 @@ try {
     [k,Array.from({length:96},(_,i)=>[i%32+10,{bass:21,chords:60,lead:60,atmosphere:60}[role]+Math.floor(i/32),10,100+i%20])]))});
   answer={parts:answers[0]};now+=61000;
   const again=input(0,{beat:beat(0,{written:['bass','chords','lead','atmosphere'].map(wide)})});
-  assert.ok(JSON.stringify(again).length>4096&&JSON.stringify(again).length<17408,String(JSON.stringify(again).length));
+  assert.ok(JSON.stringify(again).length>4096&&JSON.stringify(again).length<18432-700,String(JSON.stringify(again).length));
   await call('beat',again,200,cookie);
   await call('beat',again,409,cookie);
   // The other free services.
@@ -124,8 +131,29 @@ try {
   now+=61000;during=async()=>{during=null;await call('logout',{},200,cookie);};
   await call('beat',input(),401,cookie);
 
+  // Facts about the artist: only the name leaves, no credit, own consent, sign-in.
+  ({cookie}=await start('free','facts'));sent=[];
+  const wish=(extra={})=>({name:'Travis Scott',consent:externalBeatConsent,...extra});
+  await call('reference',wish(),401);
+  await call('reference',wish(),403,cookie,{origin:'https://evil.invalid'});
+  for(const bad of [{consent:externalFreeConsent},{consent:true},{name:''},{name:'see https://evil.invalid'},{name:5},{project:1}])await call('reference',wish(bad),400,cookie);
+  assert.equal(looked.length,0);
+  assert.deepEqual(await call('reference',wish(),200,cookie),{found:{title:'Travis Scott',text:'His sound is dark, with heavy 808 bass and atmospheric synths.'}});
+  assert.ok(looked.length===1&&!/studio\.invalid|cookie|PRIVATE/i.test(looked[0].url+looked[0].headers));
+  wikiDown=true;await call('reference',wish({name:'Metro Boomin'}),502,cookie);
+  assert.deepEqual([await left(cookie),sent.length],[8,0]);
+  // The plan brings the name of the article, but approval sees only the plan.
+  const row=await call('projects',{project:song},200,cookie);
+  const planning=async named=>{answer={...blueprint,...(named===undefined?{}:{article:named})};now+=61000;
+    return call('blueprint',{id:row.id,version:row.version,model:groq,prompt:'біт у стилі Тревіс Скотт',consent:externalFreeConsent,request:randomUUID()},200,cookie);};
+  const planned=await planning('Travis Scott');
+  assert.deepEqual([planned.plan,planned.article],[blueprint,'Travis Scott']);
+  await call('blueprint/approve',{id:row.id,version:row.version,token:planned.token,plan:planned.plan},200,cookie);
+  for(const named of ['',undefined,'https://evil.invalid',7])assert.equal((await planning(named)).article,undefined);
+
   // Paid GPT does not have this task, with any consent.
   ({cookie}=await start('paid'));sent=[];
+  await call('reference',wish(),403,cookie);
   for(const consent of [externalBeatConsent,paidConsent,paidConsent+'-beat'])await call('beat',input(0,{model:gpt,consent}),403,cookie);
   assert.equal(sent.length,0);
   console.log('PASS beat API: three requests from free engines, own consent, no project data, no paid model, refunds, two accounts. All providers are fakes.');

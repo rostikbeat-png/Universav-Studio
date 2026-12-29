@@ -28,13 +28,16 @@ function Arrangement({ plan }: { plan: ArrangementPlan }) {
 }
 
 // Who writes the notes of the approved plan. The studio rules are the button below.
-function BeatOffer({ beat, pending }: { beat: { credits: number; disabled: boolean; note: string; consent: string }; pending: boolean }) {
+function BeatOffer({ beat, pending }: { beat: { credits: number; disabled: boolean; article: string; note: string; consent: string }; pending: boolean }) {
   return <form id="beatForm" className="v" onSubmit={e => {
     e.preventDefault();
     actions.startBeat(new FormData(e.currentTarget));
   }}>
     <b>{tr("Хто напише ноти?")}</b>
     <small>{beat.note}</small>
+    <label className="v">{tr("Артист, продюсер або жанр для довідки з Вікіпедії")}
+      <input id="beatArticle" name="article" key={beat.article} defaultValue={beat.article} maxLength={80} autoComplete="off" disabled={pending || beat.disabled} /></label>
+    <small>{tr("Англійська назва. Порожнє поле означає без пошуку.")}</small>
     <label className="mixConsent"><input id="beatConsent" name="consent" type="checkbox" required disabled={pending || beat.disabled} />{beat.consent}</label>
     <button id="beatStart" className="primary" disabled={pending || beat.disabled}>
       {tr("Модель напише ноти · ") + beat.credits + tr(" кр.")}</button>

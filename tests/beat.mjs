@@ -14,7 +14,7 @@ const part = (role, extra = {}) => {
   const n = { drums: 36, percussion: 42, bass: 33, chords: 57, lead: 72, atmosphere: 60 }[role];
   return { role, tone: beatTone(role, 'drill'), sections: ['verse', 'hook'], verse: [[0, n, 4, 100]], hook: [[0, n, 4, 120], [32, n, 32, 90]], ...extra };
 };
-const request = (step, written = [], extra = {}) => ({ plan, step, written, ...extra });
+const request = (step, written = [], extra = {}) => ({ plan, step, written, facts: '', ...extra });
 const all = beatSteps.flat().map(role => part(role));
 
 assert.deepEqual([...beatSteps.flat()].sort(), [...partRoles].sort(), 'every part once');
@@ -39,7 +39,7 @@ for (const bad of [null, {}, request(3), request(-1), request('0'), request(0, a
   request(1, [part('drums', { verse: [] })]), request(1, [part('drums', { verse: [[0, 35, 1, 90]] })]), request(1, [part('drums', { sections: [] })]),
   request(1, [part('drums', { sections: ['drop'] })]), request(1, [part('drums', { tone: undefined })]), request(1, [part('drums', { tone: beatTone('chords', 'drill') })]),
   request(1, [part('drums', { tone: { ...beatTone('drums', 'drill'), echo: 101 } })]), request(1, [part('drums', { tone: { ...beatTone('drums', 'drill'), file: 'x' } })]), request(1, [{ ...part('drums'), name: 'x' }]), request(0, [], { project: 1 }),
-  request(0, [], { plan: { ...plan, tempo: 20 } }), request(0, [], { plan: { ...plan, note: 'x' } }), request(2, [part('bass', { hook: [[60, 33, 8, 90]] })])])
+  request(0, [], { facts: 'x'.repeat(701) }), request(0, [], { facts: 'a\nb' }), request(0, [], { facts: null }), request(0, [], { plan: { ...plan, tempo: 20 } }), request(0, [], { plan: { ...plan, note: 'x' } }), request(2, [part('bass', { hook: [[60, 33, 8, 90]] })])])
   assert.throws(() => validateBeatRequest(bad), JSON.stringify(bad)?.slice(0, 120));
 
 const second = request(1, all.slice(0, 2)), good = { parts: [part('bass'), part('chords')] };
@@ -65,7 +65,7 @@ assert.deepEqual(first.song.map(z => z.kind + z.bars), ['intro4', 'verse8', 'hoo
 const full = role => { const [low, step] = { drums: [36, 0], percussion: [42, 0] }[role] ?? [48, 1];
   const notes = Array.from({ length: 96 }, (_, i) => step ? [i % 64, low + Math.floor(i / 64) * 7, 1, 127] : [i % 64, i < 64 ? 42 : role === 'drums' ? 36 : 46, 1, 127]);
   return part(role, { sections: [...beatKinds], verse: notes, hook: notes }); };
-const heavy = beatContext(request(2, beatSteps.slice(0, 2).flat().map(full))), size = JSON.stringify(heavy).length;
+const heavy = beatContext(request(2, beatSteps.slice(0, 2).flat().map(full), { facts: 'x'.repeat(700) })), size = JSON.stringify(heavy).length;
 assert.ok(size < 4200 && beatInstructions.length < 5000, size + ' ' + beatInstructions.length);
 assert.ok(heavy.written.every(w => w.verse.length >= 15 && w.hook.length >= 15 && w.cut > 0));
 
