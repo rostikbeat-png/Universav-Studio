@@ -470,6 +470,12 @@ const studioBridge = (() => {
       flip: (index, field) => flip(index, field),
       decibels: value => dbText(value),
       mastering: () => mastering.open(),
+      masteringControls: () => mastering.controls(),
+      masterTarget: target => mastering.setTarget(target),
+      masterEngine: engine => mastering.setEngine(engine),
+      runMastering: () => mastering.run().catch(fail),
+      cancelMastering() { mastering.cancel(); mastering.paint(); },
+      toggleMastering: () => mastering.toggle(),
       effects(index) {
         masterEdit = index < 0;
         if (!masterEdit) {

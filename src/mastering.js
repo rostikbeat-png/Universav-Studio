@@ -14,16 +14,13 @@ const mastering=(()=>{
     'LUFS-I',T('Пік, dBFS','Sample peak, dBFS'),T('Крест, dB','Crest, dB'),T('Розкид RMS, dB','RMS spread, dB'),'Low %','Mid %','High %'][i]+'</th><td>'+m.before[k]+'</td><td>'+m.after[k]+'</td></tr>').join('');
  }
  function profileReady(){const ai=hosted&&localDesk?.profile()?.ai;return ai&&['free','ollama'].includes(ai.provider)&&ai.models.includes(qwenModels[1]);}
+ function controls(){
+   return {chosen,engine,busy,targets:masterTargets,available:!!profileReady(),
+     enabled:p.master.processing?.enabled,cancelLabel:T('Скасувати','Cancel')};
+ }
  function paint(){
    const el=$('masteringContent');if(!el)return;
-   let html='<div class="masteringControls"><label>'+T('Ціль','Target')+' <select id="masterTarget" onchange="mastering.setTarget(this.value)">'+
-   Object.entries({stream:T('Стримінг','Streaming'),dynamic:T('Динамічний','Dynamic'),punch:T('Потужний','Punchy')}).map(([k,v])=>'<option value="'+k+'" '+(chosen===k?'selected':'')+'>'+v+' · '+masterTargets[k]+' LUFS</option>').join('')+
-   '</select></label><label>'+T('Режим','Mode')+' <select id="masterEngine" onchange="mastering.setEngine(this.value)"><option value="rules" '+(engine==='rules'?'selected':'')+'>'+T('Локальний автоматичний','Local automatic')+' · 0 '+T('кр.','cr.')+'</option>'+
-   '<option value="qwen" '+(engine==='qwen'?'selected':'')+' '+(profileReady()?'':'disabled')+'>Qwen3 4B · 1 '+T('кр.','cr.')+(profileReady()?'':' · '+T('недоступно','unavailable'))+'</option></select></label></div>'+
-   '<p class="mutedText">'+T('Весь мікс вимірюється локально. Qwen за вибором отримує лише 7 числових показників, не звук, ноти чи назву.','The full mix is measured locally. Optional Qwen receives only 7 numeric metrics, no audio, notes or name.')+'</p>'+
-   '<div class="flex">'+btn(busy?T('Аналіз…','Analyzing…'):T('Розрахувати мастер','Master project'),'mastering.run().catch(fail)','primary',busy?'disabled':'id="masterRun"')+
-   (busy?btn(T('Скасувати','Cancel'),'mastering.cancel();mastering.paint()'):'')+
-   (p.master.processing?btn(p.master.processing.enabled?T('Вимкнути мастер','Bypass master'):T('Увімкнути мастер','Enable master'),'mastering.toggle()'):'')+'</div>';
+   let html='<studio-mastering-controls style="display:contents"></studio-mastering-controls>';
    if(pending&&valid(pending.s)){
      const m=pending;
      html+='<div class="card v"><b>'+T('Виміряно · ','Measured · ')+m.model+'</b><table class="masterMetrics"><thead><tr><th></th><th>'+T('До','Before')+'</th><th>'+T('Після','After')+'</th></tr></thead><tbody>'+comparison(m)+'</tbody></table>'+
@@ -87,6 +84,6 @@ const mastering=(()=>{
  }
  function apply(){const m=pending;if(m&&[...document.querySelectorAll('[data-master-param]')].some(el=>Number(el.value)!==m.plan[el.dataset.masterParam]))return notify(T('Спочатку перерахуй параметри.','Re-render edited parameters first.'));if(!m||!valid(m.s))return notify(T('Проєкт змінився.','Project changed.'));cancel();commit(T('ШІ мастеринг','AI Mastering'),()=>p.master.processing=copy(m.plan));$('modal').close();}
  function toggle(){if(!p.master.processing)return;cancel();commit(T('Обхід мастерингу','Mastering bypass'),()=>p.master.processing.enabled=!p.master.processing.enabled);paint();}
- return {open,paint,run,refine,apply,cancel,audition,stop:stopAudition,toggle,metrics,rule,setTarget:v=>{cancel();chosen=v;paint();},setEngine:v=>{cancel();engine=v;paint();}};
+ return {open,controls,paint,run,refine,apply,cancel,audition,stop:stopAudition,toggle,metrics,rule,setTarget:v=>{cancel();chosen=v;paint();},setEngine:v=>{cancel();engine=v;paint();}};
 })();
 

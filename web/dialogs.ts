@@ -1,4 +1,4 @@
-import type { Section, Track } from '../src/core/project.d.ts';
+import type { Project, Section, Track } from '../src/core/project.d.ts';
 
 export type SectionKind = Section['id'] | 'plain';
 
@@ -8,7 +8,21 @@ type LimiterView = { status: 'loading' } | { status: 'error'; message: string } 
   first: number; last: number; playing?: 'a' | 'b';
 };
 
+type MasterPlan = NonNullable<Project['master']['processing']>;
+type MasterTarget = MasterPlan['target'];
+type MasterEngine = 'rules' | 'qwen';
+
 export interface DialogActions {
+  masteringControls(): {
+    chosen: MasterTarget; engine: MasterEngine; busy: boolean; targets: Record<MasterTarget, number>;
+    available: boolean; enabled?: boolean; cancelLabel: string;
+  };
+  masterTarget(target: MasterTarget): void;
+  masterEngine(engine: MasterEngine): void;
+  runMastering(): void;
+  cancelMastering(): void;
+  toggleMastering(): void;
+
   limiterView(): LimiterView;
   listenLimiter(key: 'a' | 'b'): void;
   stopLimiter(): void;

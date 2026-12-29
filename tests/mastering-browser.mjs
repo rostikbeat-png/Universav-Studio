@@ -4,6 +4,22 @@ export async function checkMastering(E){
  try{
   await E("commit('Mastering fixture',()=>{p.bpm=120;p.sections=[{id:'i',start:0,bars:2,plain:true}];p.tracks.forEach(t=>{t.notes=[];t.takes=[];t.regions=[];t.mute=false;t.solo=false});p.master.rack=[];delete p.master.processing});showMixer();$('masteringBtn').click()");
   assert.ok(await E("!!$('masteringContent')"));
+  const initialLanguage=await E('language');
+  for(const lang of ['en','uk']){
+    const controls=await E(`(()=>{
+      language='${lang}';mastering.paint();
+      const target=$('masterTarget'),engine=$('masterEngine');
+      const labels=[...target.options].map(o=>o.textContent);
+      target.value='dynamic';target.dispatchEvent(new Event('change',{bubbles:true}));
+      const changed=$('masterTarget').value;
+      $('masterTarget').value='stream';$('masterTarget').dispatchEvent(new Event('change',{bubbles:true}));
+      return [labels,changed,$('masterTarget').value,engine.value,engine.options[1].disabled,$('masterRun').textContent.trim()];
+    })()`);
+    assert.deepEqual(controls,[lang==='en'?['Streaming · -14 LUFS','Dynamic · -18 LUFS','Punchy · -11 LUFS']:
+      ['Стримінг · -14 LUFS','Динамічний · -18 LUFS','Потужний · -11 LUFS'],'dynamic','stream','rules',true,
+      lang==='en'?'Master project':'Розрахувати мастер']);
+  }
+  await E(`language='${initialLanguage}';mastering.paint()`);
   const blank=await E("(async()=>{try{await mastering.run();return false}catch(e){return true}})()");
   assert.ok(blank);
   // The previous close is delivered after the next dialog has already opened.
@@ -16,7 +32,19 @@ export async function checkMastering(E){
   await E('mastering.audition(false);mastering.audition(true);mastering.stop()');
   await E("$('masterReject').click()");
   assert.equal(await E('JSON.stringify({p,history:editHistory.past,rev})'),base);
-  await E('mastering.run()');
+  const canceled=await E(`(async()=>{
+    const first=mastering.run().then(()=>false,()=>true);
+    const stopped=[...$('masteringContent').querySelectorAll('button')].find(b=>['Cancel','Скасувати'].includes(b.textContent.trim()));
+    const busy=!$('masterRun')&&!!$('masteringContent').querySelector('button:disabled');
+    stopped.click();
+    return [busy,await first,!!$('masterRun'),!!$('masterApply')];
+  })()`);
+  assert.deepEqual(canceled,[true,true,true,false]);
+  assert.equal(await E('JSON.stringify({p,history:editHistory.past,rev})'),base);
+  await E(`(async()=>{
+    $('masterRun').click();
+    for(let i=0;!$('masterApply')&&i<500;i++)await new Promise(r=>setTimeout(r,20));
+  })()`);
   await E("$('masterApply').click()");
   assert.ok(await E('validMasterProcessing(p.master.processing)'));
   const actual=await E('(async()=>mastering.metrics(await bounce(p)))()');
@@ -35,7 +63,7 @@ export async function checkMastering(E){
   assert.ok((await E('(async()=>mastering.metrics(await bounce(p)))()')).peak<=-2.5);
   await E('recall()');
   assert.equal(await E('JSON.stringify(p.master.processing)'),first);
-  await E("showMixer();$('masteringBtn').click();mastering.toggle()");
+  await E("showMixer();$('masteringBtn').click();[...$('masteringContent').querySelectorAll('button')].find(b=>['Вимкнути мастер','Bypass master'].includes(b.textContent.trim())).click()");
   assert.equal(await E('p.master.processing.enabled'),false);
   await E("$('modal').close();recall()");
   assert.equal(await E('p.master.processing.enabled'),true);
