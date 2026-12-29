@@ -1,0 +1,205 @@
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { E, check as report, send, withStudio } from './sound-page.mjs';
+
+// The model writes a whole beat: plan, consent, three requests one after another, listening, a new project.
+// The server is a fake in the page, there is no network. STUDIO_TEST_SHOTS=folder saves pictures.
+const model = 'groq/openai/gpt-oss-120b', router = 'openrouter/free', plain = 'groq/openai/gpt-oss-20b';
+const shots = process.env.STUDIO_TEST_SHOTS;
+const check = (name, fn) => report(name, () => fn().catch(e => { throw Error(e.message.replace(/\s*\n\s*/g, ' ')); }));
+async function wait(condition) {
+  for (const end = Date.now() + 15000; Date.now() < end;) {
+    if (await E(`Boolean(${condition})`).catch(() => false)) return;
+    await new Promise(ok => setTimeout(ok, 40));
+  }
+  throw Error('timeout ' + condition + ' · ' + await E("problems.join('; ')+' '+($('aside')?.innerText??'').slice(0,300)"));
+}
+const is = async (expression, expected, why) => assert.deepEqual(await E(expression), expected, why ?? expression);
+async function shot(name) {
+  if (!shots) return;
+  const { data } = await send('Page.captureScreenshot', { format: 'png' });
+  writeFileSync(resolve(shots, name), Buffer.from(data, 'base64'));
+}
+
+const server = `
+  window.calls=[];window.reply={};window.saved=[];
+  window.quota={daily:8,remaining:8,reset:Date.now()+36e5,cost:1};
+  window.plan={genre:'dark trap',tempo:142,key:'A',mode:'minor',bars:32,intro:{energy:'low',focus:'atmosphere'},main:{energy:'high',focus:'bass'},outro:{energy:'medium',focus:'lead'}};
+  window.notes={drums:36,percussion:42,bass:33,chords:57,lead:72,atmosphere:60};window.lift=0;
+  window.parts=step=>[['drums','percussion'],['bass','chords'],['lead','atmosphere']][step].map(role=>({role,sections:['verse','hook'],
+    verse:[[lift,notes[role],4,100]],hook:[[lift,notes[role],4,120],[32,notes[role],8,90]]}));
+  window.info=(id,provider,tasks)=>({id,provider,label:id,tasks,free:true,external:true,consent:'external-free-v1'});
+  window.ai={provider:'free',reason:'',engines:[],models:['${model}','${router}','${plain}'],modelInfo:[
+    info('${model}','groq',['mix','blueprint','actions','parts','beat']),info('${router}','openrouter',['mix','blueprint','beat']),info('${plain}','groq',['mix','blueprint'])]};
+  window.fetch=async(url,options={})=>{
+    const path=String(url).replace(/^.*\\/api\\//,''),body=options.body?JSON.parse(options.body):null;
+    const json=(value,status=200)=>new Response(JSON.stringify(value),{status});
+    if(path==='me')return json({id:7,name:'Tester',email:'t@studio.invalid',capacity:1e8,quota,ai});
+    if(path==='projects'&&!body)return json([]);
+    if(path==='projects'&&reply.projects)return reply.projects(body,json);
+    if(path.startsWith('projects')){if(path==='projects')saved.push(body.project);
+      return json({id:'00000000-0000-4000-8000-'+String(saved.length).padStart(12,'0'),name:body.project.name,version:(window.version=(window.version||0)+1),bytes:10,updated:Date.now()});}
+    if(path==='library/revision')return json({version:1});
+    if(path==='auth/providers')return json({});
+    calls.push([path,body]);
+    if(reply[path])return reply[path](body,json);
+    if(path==='blueprint'){quota.remaining--;return json({token:'t',plan,model:body.model})}
+    if(path==='blueprint/approve')return json({plan:body.plan});
+    if(path==='beat'){quota.remaining--;return json({model:body.model,parts:parts(body.beat.step)})}
+    return json({error:'unexpected '+path},404);
+  };`;
+const helpers = `
+  window.problems=[];addEventListener('error',e=>problems.push(e.message));addEventListener('unhandledrejection',e=>problems.push(String(e.reason?.message||e.reason)));
+  window.heard=[];previewPart=(x,a,b)=>heard.push([x.tracks.map(t=>t.notes.length),a,b]);
+  window.kinds=()=>[...document.querySelectorAll('.beatSteps li')].map(e=>e.className);
+  window.set=(id,value)=>{const e=$(id);e.value=value;e.dispatchEvent(new Event('input',{bubbles:true}))};0`;
+
+const dir = mkdtempSync(resolve('tests/chrome-'));
+try {
+  await withStudio(async () => {
+    await send('Page.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 950, deviceScaleFactor: 1, mobile: false });
+    await check('the offline page offers only the studio rules', async () => {
+      await E("switchTo(blankProject(16));tab='studio';side=true;render();coProducer.setTask(true);$('mixPrompt').value='trap 140 BPM';$('mixSend').click()");
+      for (let i = 0; i < 100 && !await E("!!$('mixApprove')"); i++) await new Promise(ok => setTimeout(ok, 30));
+      await is("[!!$('mixApprove'),!!$('beatForm'),$('mixApprove').className]", [true, false, 'primary']);
+    });
+    const page = resolve(dir, 'hosted.html');
+    writeFileSync(page, readFileSync(resolve('dist/Studio.html'), 'utf8').replace(/<html/, '<html data-local').replace('<script', `<script>${server}</script><script`));
+    await send('Page.navigate', { url: pathToFileURL(page).href });
+    await wait("typeof hosted!=='undefined'&&hosted&&$('newLocal')");
+    await E(helpers);
+    if (await E('language') !== 'uk') await E('toggleLanguage()');
+    // A plan for this wish. The project that is open has notes of its own.
+    const open = async (engine = router) => {
+      await E("$('beatReject')?.click();window.reply={};calls.length=heard.length=problems.length=0;lift=0;quota.remaining=8;localDesk.refresh()");
+      await E("{const x=blankProject(16);x.name='My song';x.tracks[3].notes=[{n:60,s:0,d:4,v:.7}];switchTo(x);tab='studio';side=true;render()};localDesk.flush()");
+      await E(`coProducer.select('${engine}',true);set('mixPrompt','біт у стилі Travis Scott');$('mixConsent').click();$('mixSend').click()`);
+      await wait("$('mixApprove')&&!$('mixApprove').disabled");
+      await E("window.before=[JSON.stringify(p),documentStore.revision,saved.length];0");
+    };
+    const same = () => is("[JSON.stringify(p)===before[0],documentStore.revision===before[1],saved.length===before[2]]", [true, true, true], 'the open project and the list of projects stay as they were');
+    const begin = async () => { await E("$('beatConsent').click();$('beatStart').click()"); };
+
+    await check('the plan offers both ways, and the consent says what leaves the computer', async () => {
+      await open();
+      await is("[$('beatConsent').required,$('beatConsent').checked,$('beatStart').textContent,$('mixApprove').textContent]",
+        [true, false, 'Модель напише ноти · 3 кр.', 'Створити новий проєкт за правилами студії · 0 кр.']);
+      assert.match(await E("$('beatConsent').parentElement.textContent"),
+        /3 зовнішні запити безкоштовного рівня API OpenRouter.*3 кредити.*Написати ще раз.*опис треку, план .* і ноти, які модель уже написала.*Дані ваших проєктів не передаються\. Платні моделі не підставляються/);
+      await shot('beat-plan.png');
+      await E("$('beatStart').click();studioBridge.actions.startBeat(new FormData())");
+      await is('[calls.length,producerBeat.busy()]', [1, false], 'nothing without the consent');
+      await same();
+    });
+
+    await check('three requests with the earlier notes, a beat to hear, one new project', async () => {
+      await open();
+      await begin();
+      await wait("$('beatSave')");
+      await is("calls.map(([path])=>path)", ['blueprint', 'beat', 'beat', 'beat']);
+      await is("calls.slice(1).map(([,{request,...b}])=>[Object.keys(b).sort().join(),b.model,b.consent,b.prompt,b.beat.step,b.beat.written.map(w=>w.role).join(),JSON.stringify(b.beat.plan)===JSON.stringify(plan)])",
+        ['', 'drums,percussion', 'drums,percussion,bass,chords'].map((roles, step) =>
+          ['beat,consent,model,prompt', router, 'external-free-beat-v1', 'біт у стилі Travis Scott 64 bars', step, roles, true]));
+      await is("new Set(calls.slice(1).map(c=>c[1].request)).size", 3);
+      await is("[kinds(),quota.remaining]", [['done', 'done', 'done'], 4]);
+      await shot('beat-ready.png');
+      await same();
+      await E("$('beatListen').click();[...document.querySelectorAll('.beatListen button')].at(-1).click()");
+      await is("[heard.map(h=>[h[1],h[2]]),heard.every(h=>h[0].slice(0,6).every(n=>n>0))]", [[[0, 512], [448, 512]], true]);
+      await E("$('beatSave').click()");
+      await wait("document.querySelector('.postCreate')");
+      await is("[saved.length-before[2],saved.at(-1).bpm,saved.at(-1).tracks[0].notes.map(n=>[n.s,n.n]).slice(0,2),p.bpm,p.name!=='My song',calls.length]", [1, 142, [[64, 36], [128, 36]], 142, true, 4]);
+      assert.match(await E("saved.at(-1).log.at(-1)"), /Ноти написала модель OpenRouter Free$/);
+      await is('problems', []);
+    });
+
+    await check('the limit of a minute: a countdown, a stop, the studio works meanwhile', async () => {
+      await open(model);
+      await begin();
+      await wait("$('beatCountdown')");
+      await is("[calls.length,kinds()]", [1, ['waiting', 'todo', 'todo']], 'the plan was a request too');
+      assert.match(await E("$('beatCountdown').textContent"), /Наступний запит через (5\d|6[01]) с/);
+      await shot('beat-wait.png');
+      await E("coProducer.showParts();coProducer.showStudio();coProducer.setTask(false)");
+      await is("[!!$('beatCard'),producerParts.shown]", [true, false], 'the producer writes one thing at a time');
+      await E("commit('x',()=>p.bpm=99)");
+      await is("[p.bpm,!!$('beatCard')]", [99, true]);
+      // Later: the time has come.
+      await E("$('beatPause').click()");
+      await wait("$('beatContinue')");
+      await is("[calls.length,quota.remaining,!!$('beatFill'),!!$('beatListen')]", [1, 7, false, false]);
+      await E("window.realNow=Date.now;Date.now=()=>realNow.call(Date)+61000;$('beatContinue').click()");
+      await wait('calls.length===2');
+      await wait("$('beatCountdown')");
+      await is("[kinds(),$('beatListen').textContent]", [['done', 'waiting', 'todo'], "Послухати, що вже є"]);
+      await E("heard.length=0;$('beatListen').click()");
+      await is("[heard[0][0][0]>0,heard[0][0].slice(1,5)]", [true, [0, 0, 0, 0]], 'only what is written');
+      await E("$('beatPause').click();Date.now=realNow");
+      await wait("$('beatReject')");
+      await E("$('beatReject').click()");
+      await is("[!!$('beatCard'),!!$('mixForm'),saved.length===before[2],$('mixPrompt').value]", [false, true, true, 'біт у стилі Travis Scott']);
+    });
+
+    await check('an error keeps what is written, the rules can finish the beat', async () => {
+      await open();
+      await E("reply.beat=(body,json)=>{if(body.beat.step===2)return json({error:'Сервіс ШІ просить зачекати: забагато запитів за хвилину. Спробуйте через хвилину. Кредит повернено.'},429);quota.remaining--;return json({model:body.model,parts:parts(body.beat.step)})}");
+      await begin();
+      await wait("$('beatContinue')");
+      await is("[$('beatError').textContent.includes('зачекати'),$('beatError').getAttribute('role'),kinds(),$('beatContinue').textContent]", [true, 'alert', ['done', 'done', 'todo'], 'Продовжити · 1 кр.']);
+      await is("calls.length", 4, 'no repeat by itself');
+      await shot('beat-stopped.png');
+      await E("$('beatFill').click()");
+      await is("[kinds(),!!$('beatSave')]", [['done', 'done', 'rules'], true]);
+      await E("heard.length=0;$('beatListen').click();studioBridge.actions.listenBeat(0,true)");
+      await is("[heard[0][0][3]===heard[1][0][3],heard[0][0][0]!==heard[1][0][0]]", [true, true], 'the melody of the rules, the drums of the model');
+      // One pair again: the old notes stay until the new ones are here.
+      await E("reply={};lift=2;document.querySelector('.beatSteps li button').click()");
+      await wait("calls.length===5&&$('beatSave')");
+      await is("[calls.at(-1)[1].beat.step,calls.at(-1)[1].beat.written.map(w=>w.role)]", [0, ['bass', 'chords']]);
+      await E("reply.beat=(body,json)=>json({model:body.model,parts:[]});document.querySelector('.beatSteps li button').click()");
+      await wait("$('beatError')&&$('beatSave')");
+      await is("[kinds(),$('beatError').textContent]", [['done', 'done', 'rules'], 'Некоректні партії біта']);
+      await same();
+      // A failed save loses nothing.
+      await E("reply.projects=(body,json)=>json({error:'Synthetic storage failure'},413);$('beatSave').click()");
+      await wait("$('beatError')?.textContent.includes('Synthetic')&&$('beatSave')");
+      await E("reply={};$('beatSave').click()");
+      await wait("document.querySelector('.postCreate')");
+      await is("[saved.at(-1).tracks[0].notes[0].s,saved.length-before[2]]", [66, 1]);
+      assert.match(await E("saved.at(-1).log.at(-1)"), /За правилами студії: Мелодія \+ Атмосфера$/);
+    });
+
+    await check('too few credits, a model without this task, and the way of the rules', async () => {
+      await open(plain);
+      await is("[!!$('beatForm'),$('mixApprove').className]", [false, 'primary']);
+      await open();
+      await E("quota.remaining=2;localDesk.refresh()");
+      await wait("$('beatStart')?.disabled");
+      assert.match(await E("$('beatForm').textContent"), /потрібно 3 кредити, лишилося 2/);
+      await E("$('mixApprove').click()");
+      await wait("document.querySelector('.postCreate')");
+      await is("[calls.map(c=>c[0]),saved.length-before[2]]", [['blueprint', 'blueprint/approve'], 1]);
+    });
+
+    await check('English, a narrow window', async () => {
+      await open();
+      await E('toggleLanguage()');
+      await wait("$('beatStart')");
+      await is("[$('beatStart').textContent,/[а-яіїєґ]/i.test($('beatForm').textContent)]", ['The model writes the notes · 3 cr.', false]);
+      await begin();
+      await wait("$('beatSave')");
+      await is("[$('beatSave').textContent,/[а-яіїєґ]/i.test($('beatCard').textContent)]", ['Save as a new project', false]);
+      await is("$('aside').scrollWidth<=$('aside').clientWidth", true);
+      await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 1, mobile: false });
+      await E('mobileOpen=true;render()');
+      await is("[!!$('beatCard'),document.documentElement.scrollWidth<=390]", [true, true]);
+      await shot('beat-phone.png');
+      await is('problems', []);
+    });
+  });
+} finally {
+  rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+}

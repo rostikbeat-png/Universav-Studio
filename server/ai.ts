@@ -5,9 +5,11 @@ import { configuredProvider,openaiPolicy,verifiedOpenaiUser } from './provider.t
 import { freePolicy,verifiedFreeUser } from './free-providers.ts';
 import { safeBrief } from './brief.ts';
 import { actionSnapshot, repairActions, validateActions } from './action-protocol.ts';
-import { repairBlueprint, repairMix, repairParts } from './plan-repair.ts';
+import { repairBeat, repairBlueprint, repairMix, repairParts } from './plan-repair.ts';
 import { partContext, partEffort, validatePartRequest, validateParts } from './part-protocol.ts';
 import type { PartRequest } from './part-protocol.ts';
+import { beatContext, beatEffort, validateBeat, validateBeatRequest } from './beat-protocol.ts';
+import type { BeatRequest } from './beat-protocol.ts';
 import { talkLimits, talkPlaceExists, validTalk } from './talk-protocol.ts';
 import { aiTasks, freeEngines, modelLevels, mixModels, qwenModels, mixSnapshot, talkConsent, validateMix, validateBlueprint } from '../src/mix-plan.mjs';
 
@@ -39,7 +41,7 @@ const day = 86400000;
 
 // One entry per task that returns a plan for a project: small repairs of the answer, its strict check and what the model gets.
 // The routes /api/<task> and /api/<task>/approve are listed in main.ts.
-type PlanTask = Exclude<Task,'mastering'>;
+type PlanTask = Exclude<Task,'mastering'|'beat'>;
 const planTasks: Record<PlanTask,{repair:(plan:unknown,project:Project,part?:PartRequest)=>unknown; validate:(plan:any,project:Project,part?:PartRequest)=>unknown; context:(project:Project,part?:PartRequest,talk?:string)=>Partial<FreeRequest>}> = {
   mix:{repair:repairMix,validate:validateMix,context:project=>({metadata:mixSnapshot(project)})},
   blueprint:{repair:repairBlueprint,validate:validateBlueprint,context:()=>({original:true})},
@@ -201,6 +203,63 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
 
   const permit = (user:User,model:{level:string}|null|undefined) =>
     check(!free||!!model&&mayUse(user,model),403,'Ця модель недоступна на вашому рівні доступу. Оберіть іншу модель.');
+  // One answer of the model. The caller gives the credit back when it throws.
+  async function ask(input:FreeRequest,maxBytes:number,wait:number): Promise<unknown> {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const deadline = new Promise((_,reject)=>{
+        timer = setTimeout(()=>{ controller.abort(); reject(Error()); },wait);
+      });
+      const raw = await Promise.race([deadline,provider!({...input,signal:controller.signal})]);
+      if (typeof raw !== 'string' || Buffer.byteLength(raw)>maxBytes) throw Error();
+      return JSON.parse(raw);
+    } catch (e) {
+      check((e as {busy?:boolean}|undefined)?.busy!==true,429,'Сервіс ШІ просить зачекати: забагато запитів за хвилину. Спробуйте через хвилину. Кредит повернено.');
+      check(false,controller.signal.aborted?504:502,controller.signal.aborted?
+        'Час очікування минув. Кредит повернено.':'Сервіс не надав план. Кредит повернено.');
+    } finally {
+      clearTimeout(timer);
+      controller.abort();
+    }
+  }
+  // Two parts of a new beat. It reads no project and changes none: the browser saves the finished beat as a new project,
+  // after the user has heard it. So there is no version to compare and nothing to approve here.
+  async function beat(user:User,body:Record<string,unknown>,session:()=>User|undefined) {
+    const {model,prompt,request,consent} = body, choice = free?provider!.known!(model):null;
+    check(free,403,'Цей сервіс не пише цілий біт. Оберіть іншу модель.');
+    check(choice && Object.keys(body).length===5 && consent===(choice.external?aiTasks.beat.consent.external:aiTasks.beat.consent.local) &&
+      uuid(request) && typeof prompt==='string' && text(prompt,400) && safeBrief(prompt),
+      400,'Потрібні модель, згода та короткий запит без посилань, адрес і файлів.');
+    permit(user,choice);
+    check(choice.tasks.includes('beat'),400,'Selected free model does not support this task.');
+    let job: BeatRequest;
+    try { job = validateBeatRequest(body.beat); }
+    catch(e) { check(false,400,(e as Error).message); }
+    check(await provider!.available!(choice.id),503,'Selected free AI engine is unavailable.');
+    const current = () => {
+      const now = session();
+      check(now?.id===user.id,401);
+      check(!access(now),403,'Verified Google access is required.');
+      return now;
+    };
+    permit(current(),choice);
+    const now = clock();
+    reserve(user.id,request,now,choice.provider);
+    let success = false;
+    try {
+      const raw = await ask({task:'beat',model:choice.id,prompt,metadata:beatContext(job),effort:beatEffort(job)},aiTasks.beat.maxBytes,timeout);
+      current();
+      let parts;
+      try { ({parts} = validateBeat(repairBeat(raw,job),job)); }
+      catch { check(false,502,'Модель надіслала партії, які не можна прочитати. Кредит повернено.'); }
+      success = !!transaction(()=>settle(user.id,request,now,true));
+      check(success,409);
+      return {model:choice.id,parts};
+    } finally {
+      if (!success) transaction(()=>settle(user.id,request,now,false));
+    }
+  }
   async function route(path:string,input:unknown,session:()=>User|undefined,hash:string) {
     const user = session();
     check(user && !access(user),403,'ШІ недоступний для цього сеансу');
@@ -227,6 +286,7 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
         check(success,409);return {model:body.model,plan};
       }finally{clearTimeout(timer);controller.abort();if(!success)transaction(()=>settle(user.id,body.request as string,now,false));}
     }
+    if(path==='/api/beat')return beat(user,body,session);
     const task = path.split('/')[2] as PlanTask;
     check(Object.hasOwn(planTasks,task),404);
     const original = task==='blueprint';
@@ -285,24 +345,9 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
     }
     now=clock();
     reserve(user.id,body.request,now,choice?.provider);
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined,success = false;
+    let success = false;
     try {
-      let plan: unknown;
-      try {
-        const deadline = new Promise((_,reject)=>{
-          timer = setTimeout(()=>{ controller.abort(); reject(Error()); },choice?.provider==='ollama'?localTimeout:timeout);
-        });
-        const raw = await Promise.race([deadline,provider!({
-          model:body.model,prompt:body.prompt,...sent,signal:controller.signal,
-        })]);
-        if (typeof raw !== 'string' || Buffer.byteLength(raw)>maxBytes) throw Error();
-        plan = JSON.parse(raw);
-      } catch (e) {
-        check((e as {busy?:boolean}|undefined)?.busy!==true,429,'Сервіс ШІ просить зачекати: забагато запитів за хвилину. Спробуйте через хвилину. Кредит повернено.');
-        check(false,controller.signal.aborted?504:502,controller.signal.aborted?
-          'Час очікування минув. Кредит повернено.':'Сервіс не надав план. Кредит повернено.');
-      }
+      let plan = await ask({model:body.model,prompt:body.prompt,...sent},maxBytes,choice?.provider==='ollama'?localTimeout:timeout);
       const current=session();
       check(current?.id === user.id,401);
       check(!access(current),403,'GPT недоступний для цього сеансу.');
@@ -315,8 +360,6 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
       previews.set(token,{task,part,talk,hash,owner:user.id,id:body.id,version:body.version,json:JSON.stringify(plan),until:clock()+300000});
       return {token,plan,model:body.model};
     } finally {
-      clearTimeout(timer);
-      controller.abort();
       if (!success) transaction(()=>settle(user.id,body.request as string,now,false));
     }
   }

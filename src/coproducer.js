@@ -13,6 +13,8 @@ const coProducer = (() => {
   const paid = id => gptModels.includes(id??model);
   const supportsBlueprint = id => modelAvailable(id,"blueprint");
   const redraw = () => { if ($("aside")) drawProducer(); };
+  // The other forms of the producer that wait for a model. The server takes one request at a time.
+  const busy = () => producerParts.busy() || producerBeat.busy();
   const refresh = () => document.querySelector("studio-producer")?.refresh();
   const focusLabels = () => labels({drums:"Барабани",bass:"Бас",chords:"Акорди",lead:"Мелодія",atmosphere:"Атмосфера",percussion:"Перкусія"});
   const energyLabels = () => labels({low:"Низька",medium:"Середня",high:"Висока"});
@@ -141,7 +143,7 @@ const coProducer = (() => {
     const ai = info(), parts = producerParts.shown, current = command ? studioEngine : parts ? producerParts.engine : model;
     const shared = Number.isInteger(ai.sharedRemaining) && Number.isInteger(ai.sharedLimit);
     return {
-      current, pending:pending || producerParts.busy(), hosted, original, studioMode, parts, toolsLabel:t("Інструменти","Studio tools"),
+      current, pending:pending || busy(), hosted, original, studioMode, parts, toolsLabel:t("Інструменти","Studio tools"),
       groups: modelOptions(ai, command ? "actions" : parts ? "parts" : "any", current),
       about: modelNote(current, ai)?.about || "",
       guide: {title:t("Що вміють моделі","What the models do"),
@@ -154,7 +156,7 @@ const coProducer = (() => {
     };
   }
   function select(value,blueprint=false) {
-    if (pending || producerParts.busy() || (value && value!=="rules" && !modelAvailable(value,"any"))) return;
+    if (pending || busy() || (value && value!=="rules" && !modelAvailable(value,"any"))) return;
     stop();
     producerParts.hide(); clearStudio(); studioMode=false;
     model = value;
@@ -187,7 +189,7 @@ const coProducer = (() => {
     }
   }
   function setTask(creation) {
-    if (pending || !studioMode && !producerParts.shown && creation===original && mixer()) return;
+    if (pending || busy() || !studioMode && !producerParts.shown && creation===original && mixer()) return;
     if (creation) select(supportsBlueprint(model)?model:"",true);
     else select(modelAvailable(model,"mix")?model:"rules",false);
   }
@@ -197,7 +199,7 @@ const coProducer = (() => {
     const talk = original || local() ? null : producerTalk.view("mix",model);
     const hint = original ? (local()?
       tr("Локальний генератор за правилами. Розпізнає жанр, BPM, тональність, довжину та прості описи енергії. Це не GPT."):
-      tr("Модель створює тільки структурований план; звук та ноти формує локальний DAW. Можна назвати стиль чи виконавця. Без посилань.")):
+      tr("Модель складе план. Потім ви оберете, хто напише ноти: модель чи правила студії. Можна назвати стиль чи виконавця. Без посилань.")):
       (local()?tr("Команди без мережі · до 16 змін. Гучність 0–100, панорама −100…100, mute / unmute. Розділяйте крапкою з комою."):
         tr("Весь проєкт · захищені доріжки пропускаються. Не вводьте особисті дані та посилання."));
     const placeholder = original?
@@ -297,30 +299,15 @@ const coProducer = (() => {
       throw Error(t("Модель повернула інші параметри. План відхилено; перевірте запит.","The model returned different settings. The plan was rejected; review the brief."));
     return plan;
   }
-  // This is the actual arrangement consumed by the existing composer after approval.
-  // Keep the preview and realization in agreement; all lengths are musical 4-bar blocks.
-  function arrangement(b) {
-    const drop=["dark trap","drill","phonk","rage","house","dnb","hard techno"].includes(b.genre)?"d":"h";
-    const spans={
-      16:[["i",4],["v",4],[drop,4],["f",4]],
-      24:[["i",4],["v",8],[drop,4],["b",4],["f",4]],
-      32:[["i",4],["v",8],[drop,8],["b",4],[drop,4],["f",4]],
-      48:[["i",4],["v",12],[drop,8],["b",8],["v",4],[drop,8],["f",4]],
-      64:[["i",8],["v",16],[drop,8],["b",8],["v",8],[drop,8],["f",8]]
-    }[b.bars];
-    let start=0;
-    return spans.map(([id,bars])=>{const z={id,start,bars};start+=bars;return z;});
-  }
-  const partFor = (b,z) => z.id==="i"?b.intro:z.id==="f"?b.outro:b.main;
   function describeOriginal(b) {
-    const energy=energyLabels(), focus=focusLabels(), secs=arrangement(b);
+    const energy=energyLabels(), focus=focusLabels(), secs=planSections(b);
     const seconds=Math.round(b.bars*240/b.tempo), levels={low:28,medium:57,high:91};
     return {
       kind:"original", style:styleNames[originalGenres.indexOf(b.genre)],
       duration:Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0"),
       tempo:b.tempo, key:b.key+" "+mode(b), bars:b.bars, roles:originalFocus.map(k=>focus[k]),
       sections:secs.map(z => {
-        const part = partFor(b,z);
+        const part = planPlace(b,z.id);
         return { label:sectionLabel(z), start:z.start, bars:z.bars,
           energy:energy[part.energy], level:levels[part.energy], focus:focus[part.focus] };
       }),
@@ -328,18 +315,35 @@ const coProducer = (() => {
   }
   function fromBlueprint(b) {
     validateBlueprint(b);
+    // The preview and the song have the same sections, see planSections().
     const x = create(originalGenres.indexOf(b.genre),seed(),true,{
-      bpm:b.tempo,key:keys.indexOf(b.key),mode:b.mode,len:b.bars,scheme:1,sections:arrangement(b),
+      bpm:b.tempo,key:keys.indexOf(b.key),mode:b.mode,len:b.bars,scheme:1,sections:planSections(b),
     });
     x.tracks.slice(0,6).forEach((track,i)=>{
-      for (const n of track.notes) {
-        const part = partFor(b,secAt(x,Math.floor(n.s/16)));
-        const energy = {low:0.65,medium:0.85,high:1}[part.energy];
-        n.v = Math.max(.015,Math.min(1,n.v*energy*(part.focus===originalFocus[i]?1.12:0.9)));
-      }
+      for (const n of track.notes) n.v = planVelocity(b,secAt(x,Math.floor(n.s/16)).id,originalFocus[i],n.v);
     });
     x.log.push(t("Створено за попереднім планом CoProducer","Created from approved CoProducer plan"));
     return x;
+  }
+  function announceCreated(result) {
+    createdId=result.id;
+    created=tr("Створено «")+result.name+(result.opened?
+      t("» · відкрито новий проєкт. Попередній збережено.","” · opened in the editor. Previous project saved."):
+      t("» · збережено. Відкрий вручну: редактор змінився.","” · saved. Open manually: the editor changed."));
+    promptText = "";
+  }
+  // The approved plan with its sounds, for a model that writes the notes. A plan of another project goes away as usual.
+  function takePlan(ready) {
+    const y=preview;
+    if(pending||!y||!original||local()||!currentPlan(y)||!ready(y.model))return null;
+    const base=fromBlueprint(y.plan);
+    stop();preview=null;feedback=created="";createdId=null;isError=false;
+    return {plan:y.plan,brief:y.brief,model:y.model,asked:y.asked,base};
+  }
+  // The end of that work: a new project, or nothing changed.
+  function announce(result) {
+    if(result)announceCreated(result);else feedback=tr("Відхилено без змін.");
+    redraw();
   }
   function openCreated(){
     if(!createdId)return;
@@ -417,7 +421,7 @@ const coProducer = (() => {
   }
   // Opens and fills in the usual form. The user looks at it, agrees and sends.
   function takeStep(id) {
-    if(pending||producerParts.busy()||!stepsView().some(([step])=>step===id))return;
+    if(pending||busy()||!stepsView().some(([step])=>step===id))return;
     if(id==="measure") {
       showStudio();chooseStudio(id);
       $("level-scope").focus();
@@ -441,7 +445,7 @@ const coProducer = (() => {
     refresh();
   }
   function forgetTalk() {
-    if(pending||producerParts.busy())return;
+    if(pending||busy())return;
     producerTalk.forget();
     const text=t("Почато нову розмову. Попередні запити більше не надсилаються.","A new conversation has started. The earlier requests are no longer sent.");
     if(producerParts.shown)producerParts.tell(text);
@@ -477,7 +481,7 @@ const coProducer = (() => {
       created:!!created && !pending,
       quota:local() ? null : {remaining:q.remaining, daily:q.daily},
       outcome:original ? null : outcomeView(),
-      preview:!preview ? null : original ? describeOriginal(preview.plan) : {kind:"mix", edits:describeMix(preview.plan)},
+      preview:!preview ? null : original ? {...describeOriginal(preview.plan),beat:local()?null:producerBeat.offer(model)} : {kind:"mix", edits:describeMix(preview.plan)},
     };
   }
   function rejectPlan() {
@@ -528,12 +532,13 @@ const coProducer = (() => {
       if(!modelAvailable(model,original?"blueprint":"mix"))throw Error(t("Рушій недоступний. Оберіть інший вручну.","Engine unavailable. Choose a different engine manually."));
       const y = {model,id,version,rev:revision,state,original};
       verify(y);
+      if (original) y.brief=remoteBrief(prompt,params);
       const result = await localDesk.api(original?"blueprint":"mix","POST",{
-        id,version,prompt:original?remoteBrief(prompt,params):prompt,model,...talkFields(model,original?"blueprint":"mix",talk),request:crypto.randomUUID(),
+        id,version,prompt:y.brief??prompt,model,...talkFields(model,original?"blueprint":"mix",talk),request:crypto.randomUUID(),
       });
       verify(y);
       if (result.model !== model) throw Error(tr("Модель не збігається"));
-      preview = {...y,token:result.token,plan:original?verifyConstraints(validateBlueprint(result.plan),params.selected):validateMix(result.plan,p)};
+      preview = {...y,token:result.token,asked:Date.now(),plan:original?verifyConstraints(validateBlueprint(result.plan),params.selected):validateMix(result.plan,p)};
       if (talk) Object.assign(preview,{talk,memo:producerTalk.remember(talk,prompt,talkChanges(p,preview.plan.edits.map(({index,action,value})=>
         ({op:"mix",track:index,field:action,value}))))});
     } catch (e) { feedback = tr(e.message);isError=true; }
@@ -558,12 +563,7 @@ const coProducer = (() => {
       }
       preview = null;
       if (original) {
-        const result = await saveGeneratedProject(fromBlueprint(plan),source);
-        createdId=result.id;
-        created=tr("Створено «")+result.name+(result.opened?
-          t("» · відкрито новий проєкт. Попередній збережено.","” · opened in the editor. Previous project saved."):
-          t("» · збережено. Відкрий вручну: редактор змінився.","” · saved. Open manually: the editor changed."));
-        promptText = "";
+        announceCreated(await saveGeneratedProject(fromBlueprint(plan),source));
         return;
       }
       validateMix(plan,p);
@@ -591,14 +591,14 @@ const coProducer = (() => {
     studioReport=outcome=null; studioFeedback="";
   }
   function showStudio() {
-    if(pending||producerParts.busy()||studioMode)return;
+    if(pending||busy()||studioMode)return;
     producerParts.hide(); clearStudio(); stop();
     studioMode=true; preview=proposal=null;
     studioEngine="local"; studioChoice="command"; studioValues={};
     redraw();
   }
   function showParts(by=model) {
-    if(pending||producerParts.shown)return;
+    if(pending||busy()||producerParts.shown)return;
     clearStudio(); stop();
     studioMode=false; preview=proposal=null; feedback="";
     producerParts.show(by);
@@ -956,6 +956,6 @@ const coProducer = (() => {
     setOutcome, outcomeView, clearOutcome:()=>{outcome=null;}, modelName:id=>modelNote(id,info())?.name||id,
     toolsView, editTool, studioRequest, studioApply, rejectTool,
     producerForm, editBrief, request,
-    planView, listen, approvePlan, rejectPlan, openCreated, setOutcome,
+    planView, listen, approvePlan, rejectPlan, openCreated, setOutcome, takePlan, announce, describeOriginal,
   };
 })();

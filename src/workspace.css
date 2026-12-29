@@ -1909,3 +1909,15 @@ aside {
 .studioDesk #level-advice {margin:0;font-size:12px;line-height:1.5}
 .studioDesk #level-advice li {margin-bottom:5px}
 @media(max-height:820px){.studioDesk .creationIntro{padding:9px}.creationTabs button{min-height:40px}}
+
+/* A beat written by a model: its three requests, listening and saving. */
+#beatCard,#beatForm {gap:9px;min-width:0}
+#beatForm {border-top:1px solid #354958;padding-top:9px}
+.beatSteps {list-style:none;margin:0;padding:0;display:grid;gap:5px}
+.beatSteps li {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:7px 9px;border:1px solid var(--line);border-radius:8px}
+.beatSteps li.done {border-color:#395251;background:#223538}
+.beatSteps li.writing,.beatSteps li.waiting {border-color:var(--green)}
+.beatSteps b,.beatSteps small {display:block}
+.beatListen {flex-wrap:wrap}
+.creationDesk #beatStart,.creationDesk #beatSave,.creationDesk #beatContinue {color:#102221;background:var(--green);border-color:transparent;min-height:40px}
+.creationDesk #beatStart:disabled,.creationDesk #beatContinue:disabled {opacity:.4}

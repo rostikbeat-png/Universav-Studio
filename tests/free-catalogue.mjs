@@ -53,7 +53,7 @@ try {
   // The shipped list: nothing above the free level, the same limits and consents as before the list existed.
   assert.ok(freeModelInfo.every(m=>m.level==='free'&&m.consent===(m.external?'external-free-v1':true)));
   assert.deepEqual({...freePolicy(base).limits},{ollama:80,openrouter:30,groq:30,gemini:10});
-  const {parts,...plans}=aiTasks;
+  const {parts,beat,...plans}=aiTasks;
   assert.deepEqual(Object.keys(plans),['mix','blueprint','actions','mastering']);
   for(const task of Object.values(plans)){
     assert.deepEqual([task.maxTokens,task.localTokens,task.maxBytes,task.inputBytes],[1536,900,4096,8192]);
@@ -61,12 +61,13 @@ try {
   }
   assert.deepEqual([parts.maxTokens,parts.localTokens,parts.maxBytes,parts.inputBytes],[4096,4096,16384,8192]);
   assert.deepEqual(parts.consent,{local:true,external:'external-free-notes-v1',paid:'openai-paid-v1-notes'});
+  assert.deepEqual([beat.maxTokens,beat.maxBytes,beat.inputBytes,beat.consent.external],[4096,16384,8192,'external-free-beat-v1']);
 
   // Damaged entries are refused at the start.
   const model=entry.models[0];
   for(const bad of [{id:'Demo'},{id:'openai',models:[{...model,id:'openai/x'}]},{id:'groq',models:[{...model,id:'groq/x'}]},
     {url:'http://api.demo.invalid/v1'},{url:undefined},{url:'https://user@api.demo.invalid/v1'},{url:'https://api.demo.invalid/v1?key=1'},
-    {adapter:'other'},{pricing:'zero-price'},{pricing:'local'},{limit:0},{limit:21},{models:[]},
+    {adapter:'other'},{pricing:'zero-price'},{pricing:'local'},{limit:0},{limit:21},{pause:0},{pause:'60'},{models:[]},
     {models:[{...model,id:'vendor/x'}]},{models:[model,model]},{models:[{...model,level:'vip'}]},{models:[{...model,tasks:['other']}]}])
     assert.throws(()=>freeEngine(env,send,[...freeEngines,{...entry,...bad}]),/Invalid free engine entry/,JSON.stringify(bad));
   assert.equal(freePolicy({...env,STUDIO_FREE_DEMO_DAILY_LIMIT:'21'},catalogue),null);

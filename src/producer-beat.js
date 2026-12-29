@@ -1,0 +1,140 @@
+"use strict";
+// A whole beat by a model. After an approved plan the model writes six parts in three requests, one after another.
+// Nothing is saved until save(): the beat becomes a new project, the open one stays as it is.
+const producerBeat = (() => {
+  const t=(uk,en)=>language==="en"?en:uk;
+  // state: waiting (for the limit of a minute), writing, stopped, ready, saving.
+  let beat=null, timer=null, wake=null;
+  const busy=()=>!!beat&&["waiting","writing","saving"].includes(beat.state);
+  const refresh=()=>document.querySelector("studio-producer")?.refresh();
+  const engineOf=id=>freeEngines.find(e=>e.models.some(m=>m.id===id));
+  const pauseOf=id=>(engineOf(id)?.pause??0)*1000;
+  const credits=()=>hosted?localDesk.profile().quota.remaining:0;
+  const label=step=>beatSteps[step].map(role=>coProducer.focusLabels()[role]).join(" + ");
+  const written=step=>beatSteps[step].every(role=>beat.parts.some(part=>part.role===role));
+  const missing=()=>beatSteps.map((_,step)=>step).filter(step=>!written(step));
+
+  // What the form of a finished plan says about this way to write the notes.
+  function offer(model) {
+    if(!coProducer.modelAvailable(model,"beat"))return null;
+    const count=beatSteps.length, name=engineOf(model).label, left=credits();
+    return {
+      credits:count, disabled:left<count,
+      note:left<count?t("Для цілого біта потрібно "+count+" кредити, лишилося "+left+".","A whole beat needs "+count+" credits, "+left+" left."):
+        t("Модель пише партії парами: "+beatSteps.map((_,step)=>label(step).toLowerCase()).join("; ")+". Це займе до "+minutes(model)+" хв. Готовий біт ви спершу послухаєте.",
+          "The model writes the parts in pairs: "+beatSteps.map((_,step)=>label(step).toLowerCase()).join("; ")+". This takes up to "+minutes(model)+" min. You listen to the beat before anything is saved."),
+      consent:t("Погоджуюся на "+count+" зовнішні запити безкоштовного рівня API "+name+", один за одним ("+count+" кредити студії). Кожне «Написати ще раз» — ще один такий запит (1 кредит). Дозволяю передати "+name+": опис треку, план (жанр, темп, тональність, секції) і ноти, які модель уже написала для цього біта. Дані ваших проєктів не передаються. Платні моделі не підставляються. Не вводьте особисті дані та посилання.",
+        "I agree to "+count+" external free-tier API requests to "+name+", one after another ("+count+" Studio credits). Every “Write again” is one more such request (1 credit). I allow sending "+name+" the track brief, the plan (genre, tempo, key, sections) and the notes the model already wrote for this beat. No data of your projects is sent. No paid fallback. Do not enter private data or links."),
+    };
+  }
+  const minutes=model=>Math.ceil((beatSteps.length*pauseOf(model)/1000+30)/60);
+
+  function start(data) {
+    if(busy()||beat||!data.has("consent"))return;
+    const y=coProducer.takePlan(model=>coProducer.modelAvailable(model,"beat")&&credits()>=beatSteps.length);
+    if(!y)return;
+    // One set of sounds for the whole work: the saved beat sounds as it did in the preview.
+    beat={...y,user:localDesk.profile().id,parts:[],filled:false,error:"",state:"writing",step:0,until:0};
+    return write([0,1,2]);
+  }
+  function sleep(until) {
+    return new Promise(done=>{wake=done;timer=setTimeout(done,Math.max(0,until-Date.now()));}).finally(()=>{clearTimeout(timer);timer=wake=null;});
+  }
+  async function write(steps) {
+    const y=beat;
+    Object.assign(y,{error:"",stopping:false});
+    try {
+      for(const step of steps) {
+        y.step=step;y.until=y.asked+pauseOf(y.model);
+        if(y.until>Date.now()){y.state="waiting";refresh();await sleep(y.until);}
+        if(y.stopping)break;
+        if(localDesk.profile()?.id!==y.user)throw Error(t("Обліковий запис змінився.","The account changed."));
+        if(!coProducer.modelAvailable(y.model,"beat"))throw Error(t("Модель зараз недоступна. Спробуйте пізніше.","The model is not available now. Try again later."));
+        if(!credits())throw Error(tr("Кредити вичерпано"));
+        y.state="writing";refresh();
+        const request={plan:y.plan,step,written:y.parts.filter(part=>!beatSteps[step].includes(part.role))};
+        try {
+          const result=await localDesk.api("beat","POST",{model:y.model,consent:aiTasks.beat.consent.external,prompt:y.brief,request:crypto.randomUUID(),beat:request});
+          if(result.model!==y.model)throw Error(tr("Модель не збігається"));
+          y.parts=[...request.written,...validateBeat({parts:result.parts},request).parts];
+        } finally {
+          y.asked=Date.now();
+          await localDesk.refresh().catch(()=>{});
+        }
+        if(y.stopping)break;
+      }
+    } catch(e){y.error=tr(e.message);}
+    y.state=y.filled||!missing().length?"ready":"stopped";
+    refresh();
+    // The user may be working on another project meanwhile.
+    if(y.state==="ready"&&!y.error)notify(t("Біт готовий. Послухайте його в панелі продюсера.","The beat is ready. Listen to it in the producer panel."));
+  }
+  // A request that is on its way is paid for, so its notes are kept.
+  function pause() {
+    if(!beat||!["waiting","writing"].includes(beat.state)||beat.stopping)return;
+    beat.stopping=true;wake?.();refresh();
+  }
+  function go() {
+    if(beat?.state==="stopped"&&credits())return write(missing());
+  }
+  function again(step) {
+    if(beat?.state==="ready"&&beatSteps[step]&&credits()){stop();return write([step]);}
+  }
+  // The parts that the model did not write come from the studio rules, which wrote the same plan.
+  function fill() {
+    if(beat?.state!=="stopped"||!beat.parts.length)return;
+    Object.assign(beat,{filled:true,state:"ready",error:""});refresh();
+  }
+  function song() {
+    const x=copy(beat.base);
+    applyBeat(x,beat.plan,beat.parts);
+    if(!beat.filled)for(const step of missing())for(const role of beatSteps[step])x.tracks[partRoles.indexOf(role)].notes=[];
+    return x;
+  }
+  function listen(from=0,rules=false) {
+    if(!beat||beat.state==="saving"||!beat.parts.length)return;
+    previewPart(rules?copy(beat.base):song(),from*16,beat.plan.bars*16);
+  }
+  async function save() {
+    const y=beat;
+    if(y?.state!=="ready")return;
+    stop();
+    Object.assign(y,{state:"saving",error:""});refresh();
+    try {
+      const x=song(), rules=missing(), name=coProducer.modelName(y.model);
+      x.log.push(t("Ноти написала модель ","Notes written by the model ")+name+(rules.length?t(". За правилами студії: ",". By the studio rules: ")+rules.map(label).join(", "):""));
+      const result=await saveGeneratedProject(x,creationStamp());
+      beat=null;
+      coProducer.announce(result);
+    } catch(e){y.state="ready";y.error=tr(e.message);refresh();}
+  }
+  function reject() {
+    if(!beat||busy())return;
+    stop();beat=null;
+    coProducer.announce(null);
+  }
+  function view() {
+    if(!beat)return null;
+    const {plan,model,state,step,parts,filled,error,stopping,until}=beat, left=credits(), rest=missing();
+    const names={done:t("написала модель","by the model"),writing:t("модель пише…","the model is writing…"),waiting:t("наступна","next"),
+      todo:t("ще не написано","not written yet"),rules:t("правила студії","studio rules")};
+    const status={
+      waiting:t("Чекаю, доки сервіс дозволить наступний запит. Можна працювати в студії, але не закривайте вкладку.","Waiting until the service allows the next request. You can work in the studio, but keep this tab open."),
+      writing:t("Модель пише: ","The model is writing: ")+label(step).toLowerCase()+". "+t("Не закривайте вкладку.","Keep this tab open."),
+      saving:t("Зберігаю новий проєкт…","Saving the new project…"),
+      stopped:parts.length?t("Зупинено. Написане лишається, можна продовжити.","Stopped. What is written stays, you can go on."):t("Зупинено. Нічого ще не написано.","Stopped. Nothing is written yet."),
+      ready:t("Біт готовий. Послухайте його. Збережеться він лише після вашого рішення.","The beat is ready. Listen to it. It is saved only when you decide so."),
+    };
+    return {
+      state, busy:busy(), model:coProducer.modelName(model), arrangement:coProducer.describeOriginal(plan),
+      status:stopping&&state==="writing"?t("Зупинюся після цієї відповіді: запит уже надіслано.","Stopping after this answer: the request is already sent."):status[state],
+      error, until:state==="waiting"&&!stopping?until:0, stopping:!!stopping,
+      steps:beatSteps.map((_,i)=>{
+        const now=(state==="waiting"||state==="writing")&&i===step, kind=now?state:written(i)?"done":filled?"rules":"todo";
+        return {label:label(i),kind,note:names[kind]};
+      }),
+      heard:parts.length>0, left:rest.length, credits:left,
+    };
+  }
+  return {offer,start,busy,view,pause,go,again,fill,listen,save,reject};
+})();

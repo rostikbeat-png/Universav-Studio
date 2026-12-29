@@ -32,19 +32,19 @@ export const partSchema = {
   },
 };
 
-const partWindows = { bass: [21, 57], chords: [40, 86], lead: [48, 98], atmosphere: [36, 98] };
+export const partWindows = { bass: [21, 57], chords: [40, 86], lead: [48, 98], atmosphere: [36, 98] };
 // The drum synthesizer and every kit have the first list. Percussion tracks have no kick and snare of their own.
-const partDrums = { drums: [36, 38, 39, 42, 46], percussion: [39, 42, 46] };
-const isPartDrum = (role: PartRole): role is 'drums' | 'percussion' => role === 'drums' || role === 'percussion';
+export const partDrums = { drums: [36, 38, 39, 42, 46], percussion: [39, 42, 46] };
+export const isPartDrum = (role: PartRole): role is 'drums' | 'percussion' => role === 'drums' || role === 'percussion';
 // Characters of JSON. With the instructions and the answer it stays under the 8000 tokens a minute of the free Groq plan.
 const partBudget = { all: 3300, track: 700 };
 
-function partCheck(ok: unknown, message: string): asserts ok {
+export function partCheck(ok: unknown, message: string): asserts ok {
   if (!ok) throw Error(message);
 }
 const partInteger = (n: unknown, min: number, max: number): n is number =>
   typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max;
-const partFields = (v: unknown, names: string): v is Record<string, unknown> =>
+export const partFields = (v: unknown, names: string): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).sort().join('|') === names;
 
 // Length of the phrase in bars. A longer range repeats the phrase and cuts the last repeat.
@@ -85,21 +85,25 @@ function partPitches(project: PartSong, request: PartRequest) {
   return { drums: [...new Set([...partDrums[role], ...mapped.filter(n => partInteger(n, 0, 127))])].sort((a, b) => a - b) };
 }
 
-function validatePartOption(option: unknown, project: PartSong, request: PartRequest): PartOption {
-  const wrong = 'Некоректні варіанти партії';
-  partCheck(partFields(option, 'feel|notes') && partFeels.includes(option.feel as PartFeel), wrong);
-  const { notes } = option, steps = partLoop(request) * 16, { range, drums } = partPitches(project, request);
+// The notes of one phrase. A melodic part has a range of pitches, a drum part a list of them.
+export function validatePartNotes(notes: unknown, steps: number, { range, drums }: { range?: readonly number[]; drums?: readonly number[] }, wrong: string) {
   partCheck(Array.isArray(notes) && notes.length >= 1 && notes.length <= 96, wrong);
   const seen = new Set<string>();
   for (const note of notes as unknown[]) {
     partCheck(Array.isArray(note) && note.length === 4, wrong);
     const [start, pitch, length, velocity] = note as unknown[];
     partCheck(partInteger(start, 0, steps - 1) && partInteger(length, 1, steps - start) && partInteger(velocity, 1, 127) &&
-      partInteger(pitch, 0, 127) && (range ? pitch >= range[0] && pitch <= range[1] : drums.includes(pitch)), wrong);
+      partInteger(pitch, 0, 127) && (range ? pitch >= range[0] && pitch <= range[1] : drums!.includes(pitch)), wrong);
     seen.add(start + ':' + pitch);
   }
   // The same key twice at one moment is one louder note.
   partCheck(seen.size === notes.length, wrong);
+}
+
+function validatePartOption(option: unknown, project: PartSong, request: PartRequest): PartOption {
+  const wrong = 'Некоректні варіанти партії';
+  partCheck(partFields(option, 'feel|notes') && partFeels.includes(option.feel as PartFeel), wrong);
+  validatePartNotes(option.notes, partLoop(request) * 16, partPitches(project, request), wrong);
   return option as PartOption;
 }
 
@@ -132,7 +136,7 @@ function partPhrase(t: PartTrack, first: number, steps: number): PartNote[] {
 }
 
 // Keeps strong beats, and kick and snare before the other drums.
-function partThin(notes: PartNote[], drum: boolean, room: number) {
+export function partThin(notes: PartNote[], drum: boolean, room: number) {
   const weight = ([start, pitch]: PartNote) => (drum && pitch !== 36 && pitch !== 38 ? 5 : 0) +
     (start % 16 === 0 ? 0 : start % 8 === 0 ? 1 : start % 4 === 0 ? 2 : start % 2 === 0 ? 3 : 4);
   const kept: PartNote[] = [];

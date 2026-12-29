@@ -1,6 +1,7 @@
 import { request } from 'node:http';
 import {actionModelSchema} from './action-protocol.ts';
 import {partInstructions,partSchema} from './part-protocol.ts';
+import {beatInstructions,beatSchema} from './beat-protocol.ts';
 import type {FreeRequest as ProviderRequest,FreeEngineEntry,Protocol} from './free-providers.ts';
 import {freeProvider,inputOf,responseLimit,systemOf,taskOf} from './free-providers.ts';
 import { aiTasks, freeEngines, mixModels, qwenModels, gptModels, blueprintSchema } from '../src/mix-plan.mjs';
@@ -75,8 +76,8 @@ function native(host: string,port: string,path: string,signal: AbortSignal,paylo
 
 import {masterModelSchema,masterModelInstruction} from '../src/mix-plan.mjs';
 const protocol: Protocol = {
-  schemas:{mix:mixSchema,blueprint:blueprintSchema,actions:actionModelSchema,parts:partSchema,mastering:masterModelSchema},
-  instructions:{mix:instructions,blueprint:originalInstructions,actions:actionInstructions,parts:partInstructions,mastering:masterModelInstruction},
+  schemas:{mix:mixSchema,blueprint:blueprintSchema,actions:actionModelSchema,parts:partSchema,beat:beatSchema,mastering:masterModelSchema},
+  instructions:{mix:instructions,blueprint:originalInstructions,actions:actionInstructions,parts:partInstructions,beat:beatInstructions,mastering:masterModelInstruction},
 };
 export function ollama(env: NodeJS.ProcessEnv) {
   const host = env.STUDIO_AI_HOST === 'host.docker.internal' ? 'host.docker.internal' : '127.0.0.1';

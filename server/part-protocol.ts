@@ -13,13 +13,16 @@ export const partApprovalBytes = aiTasks.parts.maxBytes + 1024;
 // Drums need no harmony but have many hits, so thinking would leave no room for the answer.
 export const partEffort = ({ role }: PartRequest) => role === 'drums' || role === 'percussion' ? 'low' : 'medium';
 
-export const partInstructions = `You are an experienced producer. You write one instrument part for a song in a music editor. The input is JSON: "prompt" is the wish of the user, "metadata" describes the song. Return only JSON of the schema with exactly 3 options.
-
-A note is [start, pitch, length, velocity], four integers:
+// The same words for every task that writes notes.
+export const noteFormat = `A note is [start, pitch, length, velocity], four integers:
 - start: 1/16 steps from the start of the phrase. Every bar is 4/4 and has 16 steps: beats at 0, 4, 8, 12, the next bar starts at 16. start is less than metadata.steps, start + length is at most metadata.steps.
 - pitch: MIDI number, 60 is middle C. Use pitches from lowestPitch to highestPitch, for drums and percussion only those in drumPitches.
 - length: 1/16 steps, at least 1. Drum hits have length 1.
-- velocity: 1 to 127. Vary it, accents are louder.
+- velocity: 1 to 127. Vary it, accents are louder.`;
+
+export const partInstructions = `You are an experienced producer. You write one instrument part for a song in a music editor. The input is JSON: "prompt" is the wish of the user, "metadata" describes the song. Return only JSON of the schema with exactly 3 options.
+
+${noteFormat}
 Example, one bar of drums: {"feel":"simple","notes":[[0,36,1,112],[0,42,1,70],[4,38,1,104],[8,36,1,108],[12,38,1,106]]}
 Drum pitches: 36 kick, 38 snare, 39 clap, 42 closed hi-hat or shaker, 46 open hi-hat, 49 crash. Others are extra sounds of this kit.
 

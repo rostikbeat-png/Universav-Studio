@@ -11,6 +11,7 @@ import { check, text, capacity, maxBody, projectRoute, report } from './projects
 import { audioSchema, partBytes, readPart, storePart } from './audio.ts';
 import { normalizeEmail, oauth, trustedOrigin } from './oauth.ts';
 import { assistant } from './ai.ts';
+import { beatRequestBytes } from './beat-protocol.ts';
 import { partApprovalBytes } from './part-protocol.ts';
 import { soundLibrary } from './sounds.ts';
 
@@ -157,7 +158,7 @@ export function studio({file, daily = 8, clock = Date.now, env = {}, provider, t
     check(session(),401,'Увійдіть знову');
     const part = path === '/api/audio' && method === 'POST' ? await read(req,/^application\/octet-stream$/i,partBytes) : null;
     const body = method === 'GET' || part ? null : await json(req,(match && ['PUT','POST'].includes(method) || path==='/api/vst' && vst.list().length) ? maxBody :
-      path === '/api/parts/approve' ? partApprovalBytes : 4096);
+      path === '/api/parts/approve' ? partApprovalBytes : path === '/api/beat' ? beatRequestBytes : 4096);
     const user = session();
     check(user,401);
     const {id,name,email} = user;
@@ -176,7 +177,7 @@ export function studio({file, daily = 8, clock = Date.now, env = {}, provider, t
       check(session()?.id===id,401);
       return output;
     }
-    if (method === 'POST' && ['/api/mix','/api/mix/approve','/api/blueprint','/api/blueprint/approve','/api/actions','/api/actions/approve','/api/parts','/api/parts/approve','/api/mastering'].includes(path))
+    if (method === 'POST' && ['/api/mix','/api/mix/approve','/api/blueprint','/api/blueprint/approve','/api/actions','/api/actions/approve','/api/parts','/api/parts/approve','/api/beat','/api/mastering'].includes(path))
       return ai.route(path,body,session,hash);
     if (path === '/api/logout' && method === 'POST') {
       db.prepare('DELETE FROM sessions WHERE hash=?').run(hash);

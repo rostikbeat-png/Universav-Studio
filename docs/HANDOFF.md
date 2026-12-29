@@ -11,7 +11,7 @@ Browser DAW with an AI CoProducer. The same code gives an offline page (`dist/St
 | Server TypeScript (phase 2) | Done. Compiled to ESM by `tsc` |
 | Pure browser logic in TypeScript (phase 3) | Done. `src/core/`, `src/separate-signal.ts` |
 | React panels (phase 4) | 4.0 to 4.11 and 4.13 done, 4.12 open |
-| AI producer (phase A) | A.1, A.2, A.4 to A.9 and A.11 done. About twenty real Groq requests worked, nobody has judged the music by ear (A.3). A.9 tested locally with fake providers |
+| AI producer (phase A) | A.1, A.2, A.4 to A.9a and A.11 done. About twenty real Groq requests worked, nobody has judged the music by ear (A.3). A.9 tested locally with fake providers |
 | Vite build (5.1) | Done. See the limits below |
 | Docker | Works in CI and on the computer of the owner. Loopback port, non-root user |
 | Release (5.2, phase 6) | 6.1 to 6.4a done, 6.5 and 5.2 open. No tags, no GitHub Releases |
@@ -38,7 +38,7 @@ Results for the commit `8bb4f51`, without the unfinished changes of section 4.
 | `test:unit`, `test:server`, `test:audio` | 32/32, 17/17, 5/5 |
 | `test:browser` | Every block prints PASS |
 | `npm audit` | 0 vulnerabilities |
-| GitHub Actions, including Docker | Green for `8790494`, all seven jobs. Later commits were not pushed when this file was written |
+| GitHub Actions, including Docker | Green for `8790494`. For `9e552d3` six jobs were green and `tests (browser)` failed: after a clip was dragged, a click elsewhere in the next moment was swallowed. Fixed in `9999e39`, not pushed when this was written |
 
 Local runs used Node 26. CI uses Node 24.
 
@@ -214,7 +214,7 @@ Keep select(), prepare() and engineView() in src/coproducer.js independent of pr
 - `web/islands/AudioLayers.tsx` controls the three actions and progress. `src/separate.js` checks the open dialog, document, revision, track and clip before publishing a result. `tests/audio-layers-browser.mjs` checks the stereo double, four tracks, ZIP export, undo and cancellation.
 - The right column is complete: `web/islands/ProducerPanel.tsx` (head, tools, place, model list, one of four parts) and `web/islands/LocalProducer.tsx` (rules without a model). `tests/producer-panel-browser.mjs` passed on the old and the new page. Positions, colors, fonts and texts were equal in 34 states at 1440 and 390 pixels.
 
-**Task 5. The model writes a whole beat.** "Create track" takes only a plan from the model and the built-in generator writes the notes, so two artists of one genre sound close. The owner wants a beat "in the style of" an artist. The rules of phase A apply: options first, nothing changes before the choice, one undo, consent. The free Groq plan may allow about 8000 tokens a minute, so the parts have to come one after another.
+**Task 5. The model writes a whole beat. Done on 29 December 2026 with fake providers** (step A.9a in the plan). `POST /api/beat` takes the approved plan, one of three steps and the parts written before. It reads and saves no project, so it has no approval token: the browser keeps the beat in memory and saves a new project only when the user decides. A phrase has four bars, one for the calm sections and one for the drop or chorus. Limits: the site allows 8 credits a day, so two beats a day; a closed tab loses a beat that was not saved. Open: real requests to Groq and the judgement of the owner by ear. If two artists still sound close, change `beatInstructions` in `server/beat-protocol.ts` first.
 
 ### Only with a clear yes of the owner
 

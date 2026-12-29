@@ -9,7 +9,7 @@ const added={id:'demo',label:'Demo',adapter:'openai-compatible',pricing:'conditi
   url:'https://api.demo.invalid/v1/chat/completions',models:[
     {id:'demo/plain-1',label:'Demo plain',level:'free',tasks,name:'Plain',about},
     {id:'demo/strong-1',label:'Demo strong',level:'pro',tasks,name:'Strong',about}]};
-const source=['coproducer','producer-parts'].map(name=>readFileSync(new URL('../src/'+name+'.js',import.meta.url),'utf8')).join('\n');
+const source=['coproducer','producer-beat','producer-parts'].map(name=>readFileSync(new URL('../src/'+name+'.js',import.meta.url),'utf8')).join('\n');
 function panel({catalogue=shared.freeEngines,ai,owner=false,hosted=true,language='en',saved=null}) {
   const page={innerHTML:''},storage={'us.model':saved};
   const context=vm.createContext({...shared,freeEngines:catalogue,hosted,language,tr:x=>x,stop(){},drawProducer(){},proposal:null,

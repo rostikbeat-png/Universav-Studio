@@ -4,6 +4,8 @@
 import { originalGenres, blueprintSchema } from '../src/mix-plan.mjs';
 import { partContext, partFeels, partLoop } from '../src/core/part-options.ts';
 import type { PartNote, PartOption, PartRequest } from '../src/core/part-options.ts';
+import { beatKinds, beatLoop, beatPitches, beatSteps } from '../src/core/beat.ts';
+import type { BeatRequest } from '../src/core/beat.ts';
 import type { Project } from '../src/core/project.d.ts';
 
 type Fields = Record<string, unknown>;
@@ -43,36 +45,56 @@ export function repairBlueprint(plan: unknown): unknown {
 const drumLike: Record<number, number[]> = {35: [36], 36: [39], 37: [38, 39], 38: [39], 39: [38], 40: [38, 39], 44: [42], 46: [42], 49: [46], 51: [42],
   53: [42], 54: [42], 55: [46], 57: [49, 46], 59: [42], 69: [42], 70: [42], 82: [42]};
 
+function repairNotes(written: unknown[], steps: number, {drums, range}: {drums?: readonly number[]; range?: readonly number[]}): PartNote[] {
+  function pitchOf(n: number) {
+    if (drums) return [n, ...(drumLike[n] ?? [])].find(k => drums.includes(k));
+    // The same note in the nearest octave that the part may use.
+    const [lowest, highest] = range!;
+    while (n < lowest) n += 12;
+    while (n > highest) n -= 12;
+    return n < lowest ? undefined : n;
+  }
+  const notes = new Map<string, PartNote>();
+  for (const note of written) {
+    const [start, key, length, velocity] = (Array.isArray(note) && note.length === 4 ? note : []).map(v => {
+      const n = numeric(v);
+      return n === undefined ? NaN : Math.round(n);
+    });
+    if (!(start >= 0 && start < steps && key >= 0 && key <= 127) || Number.isNaN(length) || Number.isNaN(velocity)) continue;
+    const pitch = pitchOf(key), place = start + ':' + pitch, loud = clamp(velocity, 1, 127);
+    // The same key twice at one moment is one louder note.
+    if (pitch !== undefined && !((notes.get(place)?.[3] ?? 0) >= loud))
+      notes.set(place, [start, pitch, clamp(length, 1, steps - start), loud]);
+  }
+  return [...notes.values()].sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, 96);
+}
+
 export function repairParts(plan: unknown, project: Project, request: PartRequest): unknown {
   if (!record(plan) || !Array.isArray(plan.options)) return plan;
   const {lowestPitch, highestPitch, drumPitches} = partContext(project, request) as {lowestPitch?: number; highestPitch?: number; drumPitches?: number[]};
-  const steps = partLoop(request) * 16, options: PartOption[] = [], seen = new Set<string>();
-  function pitchOf(n: number) {
-    if (drumPitches) return [n, ...(drumLike[n] ?? [])].find(k => drumPitches.includes(k));
-    // The same note in the nearest octave that the part may use.
-    while (n < lowestPitch!) n += 12;
-    while (n > highestPitch!) n -= 12;
-    return n < lowestPitch! ? undefined : n;
-  }
+  const options: PartOption[] = [], seen = new Set<string>();
   for (const option of plan.options) {
     if (!record(option) || !Array.isArray(option.notes)) continue;
-    const notes = new Map<string, PartNote>();
-    for (const note of option.notes as unknown[]) {
-      const [start, key, length, velocity] = (Array.isArray(note) && note.length === 4 ? note : []).map(v => {
-        const n = numeric(v);
-        return n === undefined ? NaN : Math.round(n);
-      });
-      if (!(start >= 0 && start < steps && key >= 0 && key <= 127) || Number.isNaN(length) || Number.isNaN(velocity)) continue;
-      const pitch = pitchOf(key), place = start + ':' + pitch, loud = clamp(velocity, 1, 127);
-      // The same key twice at one moment is one louder note.
-      if (pitch !== undefined && !((notes.get(place)?.[3] ?? 0) >= loud))
-        notes.set(place, [start, pitch, clamp(length, 1, steps - start), loud]);
-    }
-    const list = [...notes.values()].sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, 96);
+    const list = repairNotes(option.notes, partLoop(request) * 16, {drums: drumPitches, range: [lowestPitch!, highestPitch!]});
     const melody = list.map(([start, pitch]) => start + ':' + pitch).join();
     if (!list.length || seen.has(melody) || options.length === 3) continue;
     seen.add(melody);
     options.push({...option, notes: list, feel: partFeels.find(f => f === option.feel) ?? partFeels.find(f => !options.some(o => o.feel === f))!});
   }
   return {...plan, options};
+}
+
+export function repairBeat(plan: unknown, request: BeatRequest): unknown {
+  if (!record(plan) || !Array.isArray(plan.parts)) return plan;
+  // The right order, and a part that nobody asked for goes.
+  const parts = beatSteps[request.step].flatMap(role => {
+    const part = (plan.parts as unknown[]).find(p => record(p) && p.role === role) as Fields | undefined;
+    if (!part) return [];
+    const sections = beatKinds.filter(kind => Array.isArray(part.sections) && part.sections.includes(kind));
+    const phrase = (notes: unknown) => Array.isArray(notes) ? repairNotes(notes, beatLoop, beatPitches(role)) : [];
+    const verse = phrase(part.verse), hook = phrase(part.hook);
+    // An instrument with one phrase plays it everywhere.
+    return [{...part, sections: sections.length ? sections : [...beatKinds], verse: verse.length ? verse : hook, hook: hook.length ? hook : verse}];
+  });
+  return {...plan, parts};
 }

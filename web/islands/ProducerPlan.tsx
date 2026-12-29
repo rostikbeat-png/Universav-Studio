@@ -4,6 +4,7 @@ import type { ArrangementPlan, PlanView } from '../producer';
 import { IconButton } from '../StudioIcon';
 import { ProducerForm } from './ProducerForm';
 import { OutcomeReport } from './OutcomeReport';
+import { ProducerBeat } from './ProducerBeat';
 
 const { actions, tr } = bridge;
 
@@ -26,6 +27,20 @@ function Arrangement({ plan }: { plan: ArrangementPlan }) {
   </>;
 }
 
+// Who writes the notes of the approved plan. The studio rules are the button below.
+function BeatOffer({ beat, pending }: { beat: { credits: number; disabled: boolean; note: string; consent: string }; pending: boolean }) {
+  return <form id="beatForm" className="v" onSubmit={e => {
+    e.preventDefault();
+    actions.startBeat(new FormData(e.currentTarget));
+  }}>
+    <b>{tr("Хто напише ноти?")}</b>
+    <small>{beat.note}</small>
+    <label className="mixConsent"><input id="beatConsent" name="consent" type="checkbox" required disabled={pending || beat.disabled} />{beat.consent}</label>
+    <button id="beatStart" className="primary" disabled={pending || beat.disabled}>
+      {tr("Модель напише ноти · ") + beat.credits + tr(" кр.")}</button>
+  </form>;
+}
+
 function Preview({ plan, pending }: { plan: NonNullable<PlanView['preview']>; pending: boolean }) {
   return <div className="bubble v" id="planCard">
     <b>{tr("Попередній перегляд")}</b>
@@ -37,9 +52,10 @@ function Preview({ plan, pending }: { plan: NonNullable<PlanView['preview']>; pe
         <IconButton name="stop" label={tr("Зупинити")} disabled={pending} onClick={actions.stopPlan} />
       </div>
     </>}
+    {plan.kind === 'original' && plan.beat && <BeatOffer beat={plan.beat} pending={pending} />}
     <div className={plan.kind === 'original' ? 'v' : 'row'}>
-      <button id="mixApprove" className="primary" disabled={pending} onClick={actions.approvePlan}>
-        {plan.kind === 'original' ? tr("Створити новий оригінальний проєкт за планом") : tr("Прийняти")}
+      <button id="mixApprove" className={plan.kind === 'original' && plan.beat ? undefined : 'primary'} disabled={pending} onClick={actions.approvePlan}>
+        {plan.kind === 'original' && plan.beat ? tr("Створити новий проєкт за правилами студії · 0 кр.") : plan.kind === 'original' ? tr("Створити новий оригінальний проєкт за планом") : tr("Прийняти")}
       </button>
       <button id="mixReject" disabled={pending} onClick={actions.rejectPlan}>{tr("Відхилити")}</button>
     </div>
@@ -48,6 +64,8 @@ function Preview({ plan, pending }: { plan: NonNullable<PlanView['preview']>; pe
 
 export function ProducerPlan() {
   const { original, pending, error, status, quota, created, preview, outcome } = actions.planView();
+  const beat = original ? actions.beatView() : null;
+  if (beat) return <section className="mixDesk v creationDesk"><ProducerBeat beat={beat} /></section>;
   return <section className={original ? 'mixDesk v creationDesk' : 'mixDesk v'}>
     {original && <div className="creationIntro">
       <small className="creationEyebrow">{tr("ВІД ІДЕЇ ДО АРАНЖУВАННЯ")}</small>

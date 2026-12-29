@@ -77,6 +77,16 @@ export interface ProducerActions {
   approvePlan(): void;
   rejectPlan(): void;
   openCreated(): void;
+  beatView(): BeatView | null;
+  startBeat(data: FormData): void;
+  // From this bar to the end. With `rules`: the same plan as the studio rules write it.
+  listenBeat(from: number, rules: boolean): void;
+  pauseBeat(): void;
+  continueBeat(): void;
+  rewriteBeat(step: number): void;
+  fillBeat(): void;
+  saveBeat(): void;
+  rejectBeat(): void;
   producerForm(): BriefView;
   editBrief(field: string, value: string): void;
   requestPlan(data: FormData): void;
@@ -217,6 +227,24 @@ export interface ArrangementPlan {
   }[];
 }
 
+// A beat whose notes a model writes. It is in memory only until the user saves it.
+export interface BeatView {
+  state: 'waiting' | 'writing' | 'stopped' | 'ready' | 'saving';
+  busy: boolean;
+  model: string;
+  arrangement: ArrangementPlan;
+  status: string;
+  error: string;
+  // The time of the next request, 0 when nothing is awaited.
+  until: number;
+  stopping: boolean;
+  steps: { label: string; kind: 'done' | 'writing' | 'waiting' | 'todo' | 'rules'; note: string }[];
+  heard: boolean;
+  // Requests that the beat still needs, and the credits of today.
+  left: number;
+  credits: number;
+}
+
 export interface PlanView {
   original: boolean;
   pending: boolean;
@@ -225,5 +253,5 @@ export interface PlanView {
   created: boolean;
   quota: { remaining: number; daily: number } | null;
   outcome: Outcome | null;
-  preview: ArrangementPlan | { kind: 'mix'; edits: { track: string; change: string }[] } | null;
+  preview: ArrangementPlan & { beat: { credits: number; disabled: boolean; note: string; consent: string } | null } | { kind: 'mix'; edits: { track: string; change: string }[] } | null;
 }

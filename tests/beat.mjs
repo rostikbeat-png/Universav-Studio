@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import { applyBeat, beatContext, beatKinds, beatSchema, beatSteps, planSections, validateBeat, validateBeatRequest } from '../src/core/beat.ts';
+import { partRoles } from '../src/core/part-options.ts';
+import { repairBeat } from '../server/plan-repair.ts';
+import { beatInstructions } from '../server/beat-protocol.ts';
+import { blueprintSchema, originalFocus } from '../src/mix-plan.mjs';
+
+// The model writes a whole beat: the shape of a request and an answer, the data for the model, the finished song.
+const plan = { genre: 'dark trap', tempo: 140, key: 'A', mode: 'minor', bars: 32,
+  intro: { energy: 'low', focus: 'atmosphere' }, main: { energy: 'high', focus: 'bass' }, outro: { energy: 'medium', focus: 'lead' } };
+const part = (role, extra = {}) => {
+  const n = { drums: 36, percussion: 42, bass: 33, chords: 57, lead: 72, atmosphere: 60 }[role];
+  return { role, sections: ['verse', 'hook'], verse: [[0, n, 4, 100]], hook: [[0, n, 4, 120], [32, n, 32, 90]], ...extra };
+};
+const request = (step, written = [], extra = {}) => ({ plan, step, written, ...extra });
+const all = beatSteps.flat().map(role => part(role));
+
+assert.deepEqual([...beatSteps.flat()].sort(), [...partRoles].sort(), 'every part once');
+assert.deepEqual(partRoles, originalFocus);
+const strict = s => {
+  if (s.type === 'object') { assert.equal(s.additionalProperties, false); assert.deepEqual(s.required, Object.keys(s.properties)); Object.values(s.properties).forEach(strict); }
+  if (s.type === 'array') strict(s.items);
+};
+strict(beatSchema);
+
+// The phrases have four bars, so every section of every plan must hold a whole number of them.
+for (const genre of blueprintSchema.properties.genre.enum) for (const bars of blueprintSchema.properties.bars.enum) {
+  const list = planSections({ genre, bars });
+  assert.ok(list.every((z, i) => z.bars % 4 === 0 && z.start === (i ? list[i - 1].start + list[i - 1].bars : 0)), genre + bars);
+  assert.equal(list.at(-1).start + list.at(-1).bars, bars);
+}
+
+validateBeatRequest(request(0));
+validateBeatRequest(request(2, all.slice(0, 4)));
+validateBeatRequest(request(0, all.slice(2)));
+for (const bad of [null, {}, request(3), request(-1), request('0'), request(0, all.slice(0, 1)), request(1, [all[0], all[0]]),
+  request(1, [part('drums', { verse: [] })]), request(1, [part('drums', { verse: [[0, 35, 1, 90]] })]), request(1, [part('drums', { sections: [] })]),
+  request(1, [part('drums', { sections: ['drop'] })]), request(1, [{ ...part('drums'), name: 'x' }]), request(0, [], { project: 1 }),
+  request(0, [], { plan: { ...plan, tempo: 20 } }), request(0, [], { plan: { ...plan, note: 'x' } }), request(2, [part('bass', { hook: [[60, 33, 8, 90]] })])])
+  assert.throws(() => validateBeatRequest(bad), JSON.stringify(bad)?.slice(0, 120));
+
+const second = request(1, all.slice(0, 2)), good = { parts: [part('bass'), part('chords')] };
+assert.equal(validateBeat(good, second), good);
+for (const bad of [null, { parts: [] }, { parts: good.parts.slice(0, 1) }, { parts: [...good.parts].reverse() }, { ...good, x: 1 }, { parts: all.slice(0, 2) }])
+  assert.throws(() => validateBeat(bad, second));
+
+// Small slips of a model are repaired, a missing part is not invented.
+const repaired = repairBeat({ parts: [all[4], part('chords', { sections: ['hook', 'drop', 'intro', 'intro'], verse: [] }),
+  part('bass', { sections: 'all', hook: [['0', 81, 200, 300], [64, 33, 1, 90], 'x'] })] }, second);
+validateBeat(repaired, second);
+assert.deepEqual(repaired.parts.map(p => [p.role, p.sections]), [['bass', [...beatKinds]], ['chords', ['intro', 'hook']]]);
+assert.deepEqual([repaired.parts[0].hook, repaired.parts[1].verse], [[[0, 57, 64, 127]], part('chords').hook]);
+assert.throws(() => validateBeat(repairBeat({ parts: [part('bass')] }, second), second));
+assert.throws(() => validateBeat(repairBeat({ parts: [part('bass', { verse: [], hook: [] }), part('chords')] }, second), second));
+
+// The model hears the earlier parts, and the longest request fits in a minute of the free Groq plan.
+const first = beatContext(second);
+assert.deepEqual([first.write.map(w => w.role), first.written.map(w => w.role), first.scale], [['bass', 'chords'], ['drums'], 'A B C D E F G']);
+assert.deepEqual(first.song.map(z => z.kind + z.bars), ['intro4', 'verse8', 'hook8', 'bridge4', 'hook4', 'outro4']);
+const full = role => { const [low, step] = { drums: [36, 0], percussion: [42, 0] }[role] ?? [48, 1];
+  const notes = Array.from({ length: 96 }, (_, i) => step ? [i % 64, low + Math.floor(i / 64) * 7, 1, 127] : [i % 64, i < 64 ? 42 : role === 'drums' ? 36 : 46, 1, 127]);
+  return part(role, { sections: [...beatKinds], verse: notes, hook: notes }); };
+const heavy = beatContext(request(2, beatSteps.slice(0, 2).flat().map(full))), size = JSON.stringify(heavy).length;
+assert.ok(size < 4200 && beatInstructions.length < 5000, size + ' ' + beatInstructions.length);
+assert.ok(heavy.written.every(w => w.verse.length >= 20 && w.hook.length >= 20 && w.cut > 0));
+
+// The finished song. The seventh track is for a voice and stays as it is.
+const song = () => ({ tracks: Array.from({ length: 7 }, (_, i) => ({ notes: [{ n: i, s: 0, d: 1, v: 1 }] })) });
+const x = song();
+applyBeat(x, plan, all);
+const at = role => x.tracks[partRoles.indexOf(role)].notes;
+assert.deepEqual(at('drums').map(n => n.s / 16), [4, 8, 12, 14, 16, 18, 24, 26], 'the verse twice, the hooks with their own phrase, silence elsewhere');
+assert.deepEqual(at('atmosphere').slice(0, 1).map(n => n.s), [0], 'the instrument in focus plays in the intro in any case');
+assert.deepEqual(at('bass').map(n => n.s / 16).includes(20), true, 'the main focus plays in the bridge too');
+assert.ok(at('lead').some(n => n.s === 28 * 16));
+assert.ok(at('bass')[0].v > at('chords')[0].v && at('drums').every(n => n.v > 0 && n.v <= 1));
+assert.deepEqual(x.tracks[6], song().tracks[6]);
+const cut = song();
+applyBeat(cut, plan, [part('lead', { verse: [[0, 72, 16, 100], [8, 72, 2, 100]] })]);
+assert.deepEqual(cut.tracks[3].notes.slice(0, 2).map(n => [n.s, n.d]), [[64, 8], [72, 2]], 'a repeated pitch ends the note before it');
+assert.deepEqual(cut.tracks[0], song().tracks[0], 'a part that the model did not write keeps its notes');
+assert.throws(() => applyBeat(song(), plan, [part('lead', { hook: [] })]));
+console.log('PASS whole beat: strict requests and answers, repairs, context within the limit, sections, focus and repeats');

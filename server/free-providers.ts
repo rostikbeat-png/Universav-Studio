@@ -20,7 +20,7 @@ export type FreeEngineEntry = {
   readonly id: string; readonly label: string; readonly group?: string;
   readonly adapter: string; readonly pricing: string;
   readonly limit: number; readonly maxLimit: number;
-  readonly url?: string; readonly body?: Readonly<Record<string,unknown>>; readonly tokenField?: string;
+  readonly url?: string; readonly body?: Readonly<Record<string,unknown>>; readonly tokenField?: string; readonly pause?: number;
   readonly models: readonly {
     readonly id: string; readonly label: string; readonly level: string; readonly tasks: readonly string[];
     readonly name: string; readonly about: Readonly<Record<'uk'|'en',string>>;
@@ -87,7 +87,7 @@ function checkCatalogue(catalogue: readonly FreeEngineEntry[]) {
     const valid=/^[a-z][a-z0-9]{1,23}$/.test(e.id)&&e.id!=='openai'&&unique(e.id)&&!!e.label&&
       Object.hasOwn(pricingOf,e.adapter)&&pricingOf[e.adapter]===e.pricing&&(e.adapter==='ollama')===(e.id==='ollama')&&
       Number.isInteger(e.limit)&&Number.isInteger(e.maxLimit)&&e.limit>=1&&e.limit<=e.maxLimit&&e.maxLimit<=1000&&
-      (e.adapter!=='openai-compatible'||httpsUrl(e.url))&&e.models.length>0&&
+      (e.pause===undefined||Number.isInteger(e.pause)&&e.pause>=1&&e.pause<=120)&&(e.adapter!=='openai-compatible'||httpsUrl(e.url))&&e.models.length>0&&
       e.models.every(m=>unique(m.id)&&!!m.label&&!!m.name&&!!m.about.uk&&!!m.about.en&&modelLevels.includes(m.level)&&m.tasks.length>0&&m.tasks.every(t=>Object.hasOwn(aiTasks,t))&&
         (e.adapter==='ollama'||m.id.startsWith(e.id+'/')&&/^[\w.-]+(?:\/[\w.-]+)*(?::free)?$/.test(m.id)));
     if(!valid)throw Error('Invalid free engine entry: '+e.id);
