@@ -36,7 +36,7 @@ Rules for every step: a plan or options first, nothing changes before the owner 
 - [x] **A.6 Arrangement and sound by words.** Move, duplicate, remove, resize and rename sections, drop a part out for some bars, change instrument or drum kit, name of the project, fades.
 - [x] **A.7 Sounds and audio.** Find sounds by description with cards to listen to; measure loudness, spectrum, tempo and key; stems, audio to MIDI and another instrument from the same panel.
 - [x] **A.8 Report.** After every request: what was done and what was not, from the project itself and not from the words of the model.
-- [ ] **A.9 Conversation.** Several requests in a row with context, bars or a clip chosen as the target, the next step offered as a button. Written in a separate folder, not finished: task 3 in `docs/HANDOFF.md`.
+- [x] **A.9 Conversation.** Several requests in a row with context, bars or a clip chosen as the target, the next step offered as a button. Sharing history across services requires a separate opt-in for each request.
 - [ ] **A.10 More models.** Gemini and OpenRouter need only keys of the site. GPT is paid. Claude and others are new entries.
 - [x] **A.11 Every user chooses the AI (owner, 28 December 2026).** The site holds the keys. A signed-in user never enters a key and only chooses a model from the list, as in Veena. All models are free for now; each has a level, `free` or `pro`, and the server checks it, not only the interface.
   Check: a second account sees the same free models, has its own limit, and cannot call a model above its level.

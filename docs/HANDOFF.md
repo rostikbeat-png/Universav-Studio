@@ -1,6 +1,6 @@
 # Universal Studio 0.18: technical handoff
 
-State of 29 December 2026. **To continue the work, read section 4 first: the working tree holds unfinished changes that Git does not have.** Step statuses live in [migration-plan.md](../ai-context/migration-plan.md), the structure of the code in [architecture.md](../ai-context/architecture.md). If this file and the code disagree, trust the code.
+State of 29 December 2026. **To continue the work, read section 4 first: it lists local progress and the remaining work.** Step statuses live in [migration-plan.md](../ai-context/migration-plan.md), the structure of the code in [architecture.md](../ai-context/architecture.md). If this file and the code disagree, trust the code.
 
 ## 1. Where the project stands
 
@@ -11,7 +11,7 @@ Browser DAW with an AI CoProducer. The same code gives an offline page (`dist/St
 | Server TypeScript (phase 2) | Done. Compiled to ESM by `tsc` |
 | Pure browser logic in TypeScript (phase 3) | Done. `src/core/`, `src/separate-signal.ts` |
 | React panels (phase 4) | 4.0 to 4.11 done, 4.12 and 4.13 open |
-| AI producer (phase A) | A.1, A.2, A.4 to A.8 and A.11 done. About twenty real Groq requests worked, nobody has judged the music by ear (A.3). The conversation (A.9) is unfinished, see section 4 |
+| AI producer (phase A) | A.1, A.2, A.4 to A.9 and A.11 done. About twenty real Groq requests worked, nobody has judged the music by ear (A.3). A.9 tested locally with fake providers |
 | Vite build (5.1) | Done. See the limits below |
 | Docker | Works in CI and on the computer of the owner. Loopback port, non-root user |
 | Release (5.2, phase 6) | 6.1 to 6.4a done, 6.5 and 5.2 open. No tags, no GitHub Releases |
@@ -156,6 +156,10 @@ Task 1 passed the standalone browser suite including offline sharing and the sec
 
 Task 2 and its four follow-ups are complete locally. The account limit remains 128 MiB.
 
+Task 3 (A.9) is complete locally. Commands, mix and parts share up to four turns. If any proposed turn comes from another service, sending the history requires an extra opt-in for this request. Without it only the current request and its selected place go along with the usual project data. The history is never saved in the project. See [GROQ-SETUP.md](GROQ-SETUP.md).
+
+The next task is 4. Keep running just one heavy command at a time. The notes about branches and the original failures below describe the initial handoff.
+
 ### What is where (initial handoff)
 
 Branch `0.18`, pull request #1. GitHub has `8790494`. `8bb4f51` (step 6.4) exists only on the computer of the owner, and two pieces of unfinished work are not in any commit:
@@ -193,19 +197,9 @@ After that the three smaller problems of step 6.4 under P2 and the one under P3 
 
 **Task 3. Finish the conversation (step A.9).** The requests `actions`, `mix` and `parts` accept an optional `context`: up to four earlier requests with their outcomes, and the chosen place (track, section, bar, clip, loop). New files: `server/talk-protocol.ts` checks it, `src/core/producer-talk.ts` decides what is sent and what the next steps are, `src/producer-talk.js` keeps the memory in the page and never saves it, `web/islands/ProducerTalk.tsx` shows it. Buttons with the next step only fill in the form, they never send.
 
-- Passed on the final code: type check, build, 19 of 20 checks of `tests/talk-browser.mjs`.
-- Passed before the browser part was written: `producer-talk`, `talk-api` and the suites of the AI server.
-- Never run with the browser part: `producer-actions`, `engine-groups`, `edit-history`, `producer-plan`, `project-commands`, `parts-browser`, `browser`, `npm run test:server`.
+Verified on the combined code. The browser test checks English across all three forms, without excluding the applied status. It also checks the opt-in, the actual request and approval payloads and the reset of consent. The two-account API test now checks all three routes before billing or provider dispatch. The unit, server, parts and main browser suites and the verifier passed. Inspected screenshots at 1440 and 390 pixels. No real service was called.
 
-1. In that folder run `git checkout -- dist/Studio.html`, commit the rest and merge `0.18` into its branch, so that the tests see the final combination. Besides `dist/Studio.html` only `package.json` conflicts today: take the lines of `0.18` and add the three new tests. Rebuild `dist/Studio.html`, never merge it.
-2. The failing check is `looks()` in `tests/talk-browser.mjs`. A message like "Застосовано · Ctrl+Z для скасування" is stored translated and stays Ukrainian after a switch to English, `8790494` does the same. Leave this one line out of the check. The English of the mix and parts forms comes after it and has not been checked.
-3. Add a case with two accounts to `tests/talk-api.mjs`, there is none.
-4. Run every suite named above and `npm test`. Look at the new block at 1440 and 390 pixels, nobody has. Check that `docs/GROQ-SETUP.md` says what is sent.
-5. Bring the branch into `0.18` and tick A.9.
-
-Traps: `select()`, `draw()` and `engineView()` in `src/coproducer.js` must not use `producerTalk`, because `tests/engine-groups.mjs` loads the file without it. The limit of 6500 characters for a question with a conversation is an estimate for the free Groq plan and was never measured.
-
-Ask the owner: all models share one conversation, so a wish typed for a local model goes to Groq after a switch of the model. The consent names the service and the number of requests, but not this case. Safer: a new conversation when the user goes from a local model to a service.
+Keep select(), draw() and engineView() in src/coproducer.js independent of producerTalk for tests/engine-groups.mjs. The 6500-character limit remains an estimate.
 
 **Task 4. The rest of step 4.13.** Three pieces, nothing is written yet. Follow `.agents/skills/migrate-ui-to-react/SKILL.md`: the test comes first and passes on the old code, then the same test passes on the new one. Texts go word for word to `tr()` and `src/english.js`. If a Ukrainian text already has another English one there, keep the pair where it is.
 

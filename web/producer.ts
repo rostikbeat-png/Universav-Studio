@@ -71,8 +71,10 @@ interface Change { title: string; before: string; after: string; detail?: string
 // What the last edit changed in the project, which wishes had no effect and what usually comes next.
 export interface Outcome { done: Change[]; notDone: string[]; steps: Pair[] }
 
-// The conversation with a model. `sent` is the JSON that goes along, empty without a conversation.
+// The conversation with a model. `sent` holds the offered context for stale-form checks.
 export interface TalkView {
+  model: string;
+  share: { label: string; preview: string; empty: string } | null;
   sent: string;
   text: string;
   places: { id: string; label: string; locked: boolean }[];

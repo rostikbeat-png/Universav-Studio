@@ -39,28 +39,39 @@ const producerTalk = (() => {
     return list;
   }
   // Everything the form shows and the request sends. Null in `context`: the request goes without a conversation.
-  function view(task) {
+  function view(task,model,data) {
     sync();
     const list=places(task), chosen=list.find(x=>x.id===aim&&!x.locked)??list[0];
-    const context=talkContext(p,memos,chosen?.target??null,task), sent=context?.previous??[], known=memos.slice(memos.length-sent.length);
+    const offer=talkContext(p,memos,chosen?.target??null,task), sent=offer?.previous??[], known=memos.slice(memos.length-sent.length);
+    // Keep the source in memory only. A different service gets no history by default,
+    // including on later requests while the proposed history still mixes services.
+    const service=coProducer.talkService(model), separate=known.some(m=>m.service!==service);
+    const withoutHistory=offer?.target?{target:offer.target}:null;
+    const context=separate&&!data?.has("shareHistory")?withoutHistory:offer;
     const outcomes={open:t("не застосовано","not applied"),applied:t("застосовано","applied"),undone:t("скасовано","undone"),
       rejected:t("відхилено","rejected"),impossible:t("не вдалося виконати","could not be done")};
     return {
-      context, sent:context?JSON.stringify(context):"", text:context?JSON.stringify(context,null,2):"",
+      model,service,context,sent:offer?JSON.stringify(offer):"",text:context?JSON.stringify(context,null,2):"",
+      share:separate?{
+        label:t("Дозволяю цього разу передати в "+coProducer.providerName(model)+" попередні запити та результати ("+sent.length+"), зокрема з іншого сервісу або локальної моделі.",
+          "For this request, send the previous requests and results ("+sent.length+") to "+coProducer.providerName(model)+", including those from another service or a local model."),
+        preview:JSON.stringify(offer,null,2),empty:t("Історія не надсилається.","No history will be sent."),
+      }:null,
       places:list.map(({id,label,locked})=>({id,label:label+(locked?" · "+t("замкнено","locked"):""),locked:!!locked})), place:chosen?.id??"",
       turns:sent.map(({asked},i)=>({asked,outcome:outcomes[known[i].state]})),
       note:memos.length&&!sent.length?t("Попередні запити не вміщаються разом із цією піснею, тому модель їх не побачить.","The earlier requests do not fit together with this song, so the model will not see them."):"",
-      consent:(sent.length?t(" Також надсилаються ваші попередні запити в цій розмові ("+sent.length+") і що після них змінилося."," Your earlier requests in this conversation ("+sent.length+") and what changed after them are sent too."):"")+
+      consent:(sent.length&&!separate?t(" Також надсилаються ваші попередні запити в цій розмові ("+sent.length+") і що після них змінилося."," Your earlier requests in this conversation ("+sent.length+") and what changed after them are sent too."):"")+
         (chosen?.target?t(" Також надсилається вибране місце ("+chosen.place+")."," The chosen place ("+chosen.place+") is sent too."):""),
     };
   }
   // The form had another conversation in it when the user agreed.
-  const shown=(data,talk)=>(data.get("talk")??"")===talk.sent;
+  const shown=(data,talk)=>(data.get("talk")??"")===talk.sent&&
+    (!talk.sent||data.get("talkModel")===talk.model)&&!!talk.share===data.has("talkSeparate");
 
   // A model answered. Until the user decides, its plan counts as not applied.
-  function remember(asked,changes,state="open") {
+  function remember(talk,asked,changes,state="open") {
     sync();
-    const memo={asked,state,changes};
+    const memo={asked,state,changes,service:talk.service};
     memos=[...memos,memo].slice(-talkLimits.turns);
     return memo;
   }

@@ -52,6 +52,7 @@ const coProducer = (() => {
   function providerName(id) {
     return paid(id)?"OpenAI / GPT":groupOf(id)?.label||t("локальний сумісний сервіс","local compatible service");
   }
+  const talkService=id=>groupOf(id)?.id??(paid(id)?"openai":info().provider);
   function consentFor(id,task) {
     return aiTasks[task].consent[paid(id)?"paid":groupOf(id)?.external?"external":"local"];
   }
@@ -195,7 +196,7 @@ const coProducer = (() => {
   function producerForm() {
     const quota = hosted && localDesk.profile().quota;
     const available = local() || modelAvailable(model,original ? "blueprint" : "mix");
-    const talk = original || local() ? null : producerTalk.view("mix");
+    const talk = original || local() ? null : producerTalk.view("mix",model);
     const hint = original ? (local()?
       tr("Локальний генератор за правилами. Розпізнає жанр, BPM, тональність, довжину та прості описи енергії. Це не GPT."):
       tr("Модель створює тільки структурований план; звук та ноти формує локальний DAW. Можна назвати стиль чи виконавця. Без посилань.")):
@@ -504,7 +505,7 @@ const coProducer = (() => {
     if ((!prompt && (!original || !Object.values(constraints).some(Boolean))) || prompt.length>400){
       feedback=tr("Введіть коротке завдання");isError=true;redraw();return;
     }
-    const talk = original || local() ? null : producerTalk.view("mix");
+    const talk = original || local() ? null : producerTalk.view("mix",model,data);
     if (talk && !producerTalk.shown(data,talk)) {
       feedback=talkChanged();isError=true;redraw();return;
     }
@@ -523,6 +524,7 @@ const coProducer = (() => {
       const row = localDesk.active();
       if (!row) throw Error(tr("Спочатку збережіть проєкт"));
       const {id,version} = row;
+      if(talk && model!==talk.model)throw Error(talkChanged());
       if(!modelAvailable(model,original?"blueprint":"mix"))throw Error(t("Рушій недоступний. Оберіть інший вручну.","Engine unavailable. Choose a different engine manually."));
       const y = {model,id,version,rev:revision,state,original};
       verify(y);
@@ -532,7 +534,7 @@ const coProducer = (() => {
       verify(y);
       if (result.model !== model) throw Error(tr("Модель не збігається"));
       preview = {...y,token:result.token,plan:original?verifyConstraints(validateBlueprint(result.plan),params.selected):validateMix(result.plan,p)};
-      if (talk) Object.assign(preview,{talk,memo:producerTalk.remember(prompt,talkChanges(p,preview.plan.edits.map(({index,action,value})=>
+      if (talk) Object.assign(preview,{talk,memo:producerTalk.remember(talk,prompt,talkChanges(p,preview.plan.edits.map(({index,action,value})=>
         ({op:"mix",track:index,field:action,value}))))});
     } catch (e) { feedback = tr(e.message);isError=true; }
     finally {
@@ -748,7 +750,7 @@ const coProducer = (() => {
   function toolsView() {
     const ai=info();
     const remote=studioRemote(),available=!remote||modelAvailable(studioEngine,"actions",ai),quota=hosted&&localDesk.profile().quota,spec=studioSpecs();
-    const direct=spec.direct,talk=remote?producerTalk.view("actions"):null;
+    const direct=spec.direct,talk=remote?producerTalk.view("actions",studioEngine):null;
     let label=studioChoice==="analysis"?tr("Аналізувати"):
       studioChoice==="record"?(rec?.state==="recording"?tr("Зупинити запис"):tr("Почати запис")):
       direct?tr("Відкрити"):t("Підготувати план · 0 кр.","Preview plan · 0 cr.");
@@ -879,7 +881,7 @@ const coProducer = (() => {
     const v=studioArgs(data),s=stamp(),remote=studioRemote();
     if(remote&&(!data.has("consent")||!modelAvailable(studioEngine,"actions")))return;
     if(studioChoice==="command"&&(!v.command.trim()||v.command.length>400))return notify(tr("Введіть коротке завдання"));
-    const talk=remote?producerTalk.view("actions"):null;
+    const talk=remote?producerTalk.view("actions",studioEngine,data):null;
     if(talk&&!producerTalk.shown(data,talk)){studioFeedback=talkChanged();redraw();return;}
     clearStudio();pending=true;redraw();
     let pendingAudio;
@@ -900,16 +902,17 @@ const coProducer = (() => {
         const row=localDesk.active(),chosen=studioEngine;
         if(!row)throw Error(tr("Спочатку збережіть проєкт"));
         const {id,version}=row;
+        if(chosen!==talk.model)throw Error(talkChanged());
         if(!modelAvailable(chosen,"actions"))throw Error(t("Рушій недоступний. Оберіть інший вручну.","Engine unavailable. Choose a different engine manually."));
         const {prompt,name}=withoutName(v.command.trim().replace(/\s+/g," "));
         const result=await localDesk.api("actions","POST",{id,version,prompt,model:chosen,...talkFields(chosen,"actions",talk),request:crypto.randomUUID()});
         if(!sameStamp(s)||localDesk.active()?.id!==id||localDesk.active()?.version!==version)throw Error(studioStale());
         if(result.model!==chosen||!Array.isArray(result.plan?.actions)||!Array.isArray(result.plan.skipped)||typeof result.token!=="string")throw Error(t("Неприпустимий план моделі.","Invalid model plan."));
         if(!result.plan.actions.length){
-          producerTalk.remember(prompt,[...new Set(result.plan.skipped)],"impossible");
+          producerTalk.remember(talk,prompt,[...new Set(result.plan.skipped)],"impossible");
           setOutcome(null,skipTexts(result.plan.skipped));return;
         }
-        const plan=producerActions.preview(modelActions(result.plan,name)),memo=producerTalk.remember(prompt,talkChanges(p,result.plan.actions));
+        const plan=producerActions.preview(modelActions(result.plan,name)),memo=producerTalk.remember(talk,prompt,talkChanges(p,result.plan.actions));
         studioPreview={kind:"action",stamp:s,plan,remote:{id,version,model:chosen,token:result.token,plan:result.plan,talk,memo}};
       }else studioPreview={kind:"action",stamp:s,plan:producerActions.preview(actionFrom(v))};
     }catch(e){if(pendingAudio)audioTools.cancel(pendingAudio);studioFeedback=tr(e.message);}
@@ -949,7 +952,7 @@ const coProducer = (() => {
   return {
     mixer, local, selector, draw, engineSummary, engineView, engineMessage:freeStatusText,
     select, selectModel, setTask, showStudio, chooseStudio, chooseStudioEngine,
-    showParts, stamp, sameProject, modelAvailable, rememberModel, consentText, talkField, talkFields, talkChanged, focusLabels,
+    showParts, stamp, sameProject, modelAvailable, rememberModel, providerName, talkService, consentText, talkField, talkFields, talkChanged, focusLabels,
     talkPlace, forgetTalk, takeStep,
     setOutcome, outcomeView, clearOutcome:()=>{outcome=null;}, modelName:id=>modelNote(id,info())?.name||id,
     toolsView, editTool, studioRequest, studioApply, rejectTool,

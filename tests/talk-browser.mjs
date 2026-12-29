@@ -192,6 +192,43 @@ async function conversation() {
     await is("[JSON.stringify(calls).includes('секрет'),p.tracks[1].vol]", [false, .5]);
   });
 
+  await check('another service gets previous requests only after separate consent for this request', async () => {
+    for (const [task, path] of [['mix','mix'], ['tools','actions'], ['parts','parts']]) {
+      await open('mix', qwen);
+      await ask('мій локальний запит');
+      await E("$('mixReject').click()");
+      await go(task);
+      if (task === 'tools') await E("set('talkTarget','track')");
+      await is("[$('talkShare')?.checked,consent().checked,terms().includes('попередні')]", [false,false,false]);
+      assert.match(await E("$('talkShare').parentElement.textContent"), /Groq/);
+      await is("$('talkData').textContent.includes('мій локальний запит')", false);
+      if (task === 'tools') {
+        await shot('talk-consent.png', "$('talkShare')");
+        await E("$('talkShare').click();toggleLanguage()");
+        await is("$('talkShare').checked", false);
+        assert.match(await E("$('talkShare').parentElement.textContent"), /For this request.*Groq/);
+        await E("toggleLanguage()");
+      }
+      await ask('нове завдання');
+      const body = await last(path);
+      assert.deepEqual(body.context, task === 'tools' ? {target:{track:2}} : undefined);
+      assert.ok(!JSON.stringify(body).includes('мій локальний запит'));
+      await accept();
+      assert.deepEqual((await last(path + '/approve')).context, body.context);
+      await is("$('talkShare').checked", false);
+      await E("next.actions=gain(1,20);next.mix.edits[0].value=20;next.parts.options[0].notes[0][1]=70;set(text().id,'повторити');$('talkShare').click()");
+      await is("[$('talkData').textContent.includes('мій локальний запит'),consent().checked]", [true,false]);
+      await E("consent().click();send()");
+      await wait("idle()&&($('studio-approve')||$('mixApprove')||$('partOptions'))");
+      const shared = await last(path);
+      assert.deepEqual(shared.context.previous[0], said('мій локальний запит','rejected: track 2 (bass) gain 80->50'));
+      assert.match(shared.consent, /-talk$/);
+      await is("$('talkShare').checked", false, 'one request only');
+      await accept();
+      assert.deepEqual((await last(path + '/approve')).context, shared.context);
+    }
+  });
+
   await check('rules without a model stay out of the conversation', async () => {
     await open();
     await E("coProducer.chooseStudioEngine('local');set('studio-command','2 gain 40');send()");

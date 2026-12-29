@@ -152,7 +152,7 @@ const producerParts = (() => {
     sync();
     const by=engine, remote=!rules(), {request:r,replaced}=shape(), stamp=coProducer.stamp(), prompt=draft.prompt.trim().replace(/\s+/g," ");
     if(remote&&(!data?.has("consent")||!canWrite(by)||!localDesk.profile().quota.remaining))return;
-    const talk=remote?producerTalk.view("parts"):null;
+    const talk=remote?producerTalk.view("parts",by,data):null;
     if(talk&&!producerTalk.shown(data,talk)){say(coProducer.talkChanged(),true);consentKey++;return redraw();}
     drop();say("");last=null;coProducer.clearOutcome();
     try {
@@ -175,7 +175,7 @@ const producerParts = (() => {
         y.plan=result.plan;
       } else y.plan=rulePlan(r);
       validateParts(y.plan,p,r);
-      if(remote)y.memo=producerTalk.remember(y.remote.wish,[talkPart(r)]);
+      if(remote)y.memo=producerTalk.remember(talk,y.remote.wish,[talkPart(r)]);
       options=y;
     } catch(e){say(tr(e.message),true);}
     finally {
@@ -305,7 +305,7 @@ const producerParts = (() => {
   }
   function view() {
     const {request:r,list,replaced}=shape(), remote=!rules(), quota=remote?localDesk.profile().quota:null;
-    const s=nextStep(), available=!remote||canWrite(engine), clip=selectedClip(), talk=remote?producerTalk.view("parts"):null;
+    const s=nextStep(), available=!remote||canWrite(engine), clip=selectedClip(), talk=remote?producerTalk.view("parts",engine):null;
     const rangeText=Number.isInteger(r.from)&&Number.isInteger(r.to)?span(r):"";
     return {
       pending:!!pending, status:pending==="ask"?t("Готую три варіанти…","Preparing three options…"):pending?t("Застосовую…","Applying…"):feedback,
