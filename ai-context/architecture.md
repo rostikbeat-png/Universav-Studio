@@ -58,7 +58,7 @@ The code runs in sloppy mode, because the `"use strict"` lines are not at the st
 
 ## Project format
 
-Version field `v: 2`. Times are in sixteenth notes: `s` start, `d` length, `n` MIDI pitch, `v` velocity 0 to 1. One bar is 16. A project has at least 6 tracks with fixed roles. Built-in sounds have ids like `v284`. User sounds start with `u` and are stored in `assets` as base64. The exact rules are in `validate()` in `server/projects.ts`.
+Version field `v: 2`. Times are in sixteenth notes: `s` start, `d` length, `n` MIDI pitch, `v` velocity 0 to 1. One bar is 16. A project has at least 6 tracks with fixed roles. Built-in sounds have ids like `v284`. User sounds start with `u` and are described in `assets`. A project file (JSON) has their audio there as base64, a project on the server has `parts` instead, see "Storage". The exact rules are in `validate()` in `server/projects.ts`.
 
 The server entry point is `server/main.ts`. Run `npm start` to compile and start `.server-build/server/main.js`. Docker runs the compiled `server/main.js`.
 
@@ -70,6 +70,13 @@ The server entry point is `server/main.ts`. Run `npm start` to compile and start
 | Server | SQLite, path in `STUDIO_DB_PATH`, otherwise `studio-local.sqlite` in the repository root. In Docker: volume `studio-data`, file `/data/studio-local.sqlite` |
 
 SQLite runs in WAL mode. New data can sit in the `-wal` file next to the database. A copy of the `.sqlite` file alone can be empty: stop the server and copy all files that start with the database name.
+
+Audio on the server is not in the project JSON. The browser cuts a sound into parts of at most 3 MiB, sends them to `POST /api/audio` and then saves the project, whose asset lists the parts by SHA-256. `server/audio.ts` keeps them in two tables:
+
+- `audio`: the parts of an account. Equal parts are stored once. Each row keeps its full `bytes` for display. The owner sees `accountBytes` with duplicate parts counted once across active projects. The trash has a separate 128 MiB limit, with the same rule.
+- `audio_use`: which project or trash row uses a part. A part goes when nobody uses it any more. Parts that no project took are removed after an hour, or earlier when the waiting parts of an account exceed 128 MiB.
+
+If a save names parts that the server does not have (undo, a copy of a shared project), it answers 410 with `missing`, and `drain()` in `src/account.js` sends these sounds again. A project saved before step 6.4 keeps base64 in its JSON. It opens as before and moves to parts with its next save from the page.
 
 Offline data belongs to the page address. If the file moves or the address changes, the browser shows an empty project list. Do not change the database name or keys.
 

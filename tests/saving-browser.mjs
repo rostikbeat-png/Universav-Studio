@@ -36,8 +36,8 @@ const send = (method, params = {}, sessionId) => new Promise((ok, no) => {
   pending.set(id, m => { clearTimeout(timer); m.error ? no(Error(m.error.message)) : ok(m.result); });
   chrome.stdio[3].write(JSON.stringify({ id, method, params, sessionId }) + '\0');
 });
-async function tab(url, ready) {
-  const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+async function tab(url, ready, browserContextId) {
+  const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
   const call = (method, params) => send(method, params, sessionId);
   async function E(expression) {
@@ -54,7 +54,8 @@ async function tab(url, ready) {
   }
   const close = () => send('Target.closeTarget', { targetId });
   await call('Runtime.enable');
-  await call('Network.enable');
+  // Without the limit Chrome reports every body in full, and megabytes of audio keep this process busy for seconds.
+  await call('Network.enable', { maxPostDataSize: 1024 });
   await call('Page.navigate', { url });
   await wait(ready);
   return { E, wait, call, close };
@@ -304,9 +305,258 @@ async function permanentError(a) {
   console.log('PASS a permanent error stops the retries and keeps the change');
 }
 
+// Hold a real server reply while the editor still shows version 1. In the
+// audio case also hold the upload until open() has received version 2.
+async function editsDuringOpen() {
+  const a = await tab(origin, signedIn);
+  const b = await tab(origin, signedIn);
+  const results = [];
+  try {
+    await b.E("window.editorIdle=()=>false");
+    for (const audio of [false, true]) {
+      await a.E('localDesk.newProject()');
+      const id = await a.E('localDesk.active().id');
+      await b.E(`localDesk.open('${id}')`);
+      await a.E("commit('tempo',()=>{p.bpm=123},true);localDesk.flush()");
+      await b.E('localDesk.reloadRows()');
+      const before = (await list(a)).map(r => r.id);
+      await b.E(`(async()=>{
+        const url='/api/projects/${id}', original=fetch;
+        let hold=true;
+        const reply=new Promise(done=>window.releaseReply=done);
+        const upload=new Promise(done=>window.releaseUpload=done);
+        window.replyHeld=window.uploadHeld=false;
+        window.fetch=async (u,o)=>{
+          if(u===url && o?.method==='GET' && hold){
+            hold=false;
+            const response=await original(u,o);
+            window.replyHeld=true;
+            await reply;
+            return response;
+          }
+          if(o?.body instanceof Uint8Array){window.uploadHeld=true;await upload}
+          return original(u,o);
+        };
+        window.restoreFetch=()=>{window.fetch=original};
+        window.opening=localDesk.open('${id}');
+      })()`);
+      await b.wait('window.replyHeld');
+      if (audio) {
+        await b.E(`(async()=>{
+          const buffer=new AudioBuffer({length:4410,numberOfChannels:1,sampleRate:44100});
+          buffer.getChannelData(0)[7]=.5;
+          const asset=await addAsset('during-open.wav',new Uint8Array(audioWav(buffer,16)));
+          commit('sound',()=>{p.tracks[6].notes.push({s:0,d:1,n:60,v:1,src:asset.id})},true);
+          window.uploading=localDesk.flush();
+        })()`);
+        await b.wait('window.uploadHeld');
+        await b.E('releaseReply();setTimeout(releaseUpload,0);Promise.all([uploading,opening])');
+      } else {
+        await b.E(`commit('note',()=>{${note}},true);releaseReply();opening`);
+      }
+      await b.E('restoreFetch();localDesk.flush()');
+      const added = (await list(a)).filter(r => !before.includes(r.id));
+      const original = (await stored(a,id)).project;
+      const copy = added.length === 1 && (await stored(a,added[0].id)).project;
+      results.push([original.bpm, original.tracks[3].notes.length, original.assets.length,
+        added.length, copy && copy.bpm, copy && copy.tracks[3].notes.length,
+        copy && copy.assets.length, await b.E('p.bpm')]);
+      if (audio && copy?.assets?.length) {
+        const file = await a.E(`localDesk.exportFile('${added[0].id}').then(JSON.parse)`);
+        assert.equal(file.tracks[6].notes[0].src, file.assets[0].id);
+        assert.ok(file.assets[0].audio.length > 1000);
+      }
+    }
+    assert.deepEqual(results, [[123,0,0,1,120,1,0,123],[123,0,0,1,120,0,1,123]],
+      'opening version 2 preserves the original and the edit of version 1 in separate projects');
+    console.log('PASS edits during open: pending note and sound upload survive in conflict copies');
+  } finally {
+    await b.close();
+    await a.close();
+  }
+}
+
+// The first undo needs one upload. A second undo before the first reply
+// introduces another part that has also disappeared from the server.
+async function successiveUndos() {
+  const t = await tab(origin, signedIn);
+  try {
+    await t.E(`(async()=>{
+      await localDesk.newProject();
+      for (let i=0; i<2; ++i) {
+        const w=new AudioBuffer({length:4410,numberOfChannels:1,sampleRate:44100});
+        w.getChannelData(0)[i]=.75;
+        const asset=await addAsset('undo-'+i+'.wav',new Uint8Array(audioWav(w,16)));
+        commit('add',()=>p.tracks[6].notes.push({s:i*4,n:60,d:4,v:1,src:asset.id}),true);
+      }
+      await localDesk.flush();
+      for (let i=0; i<2; ++i) {
+        commit('remove',()=>p.tracks[6].notes.pop(),true);
+        await localDesk.flush();
+      }
+      const original=fetch;
+      window.missingCount=0;
+      window.resends=0;
+      window.fetch=async (u,o)=>{
+        if(o?.body instanceof Uint8Array) resends++;
+        const response=await original(u,o);
+        if(response.status===410 && ++missingCount===1){
+          // A second undo supersedes the first snapshot before its 410 arrives.
+          recall();
+          await new Promise(done=>setTimeout(done,800));
+        }
+        return response;
+      };
+      recall();
+      await localDesk.flush().catch(()=>{});
+    })()`);
+    assert.equal(await t.E('missingCount'), 2);
+    await t.wait(saved, 12000);
+    assert.deepEqual(await t.E('[missingCount,resends]'), [2,2]);
+    const project = (await stored(t,await t.E('localDesk.active().id'))).project;
+    assert.equal(project.assets.length, 2);
+    assert.deepEqual(project.tracks[6].notes.map(n=>n.src).sort(),project.assets.map(a=>a.id).sort());
+    console.log('PASS two undos during upload: both missing sounds are saved without another edit');
+  } finally { await t.close(); }
+}
+
+// The first revision points to a sound that disappears just before the GET.
+// Fetch fresh metadata and audio, without briefly reporting revoked access.
+async function removedDuringRefresh() {
+  const a = await tab(origin, signedIn);
+  await a.E('localDesk.newProject()');
+  const id = await a.E('localDesk.active().id');
+  const b = await tab(origin, signedIn);
+  try {
+    await b.E(`localDesk.open('${id}')`);
+    await b.E(`window.editorIdle=()=>false;
+      window.held=false;
+      const resume=new Promise(done=>window.finishGet=done), real=fetch;
+      window.fetch=async (u,o)=>{
+        if(u.startsWith('/api/projects/${id}/audio/')&&!held){held=true;await resume}
+        return real(u,o);
+      }`);
+    await a.E(`(async()=>{
+      const w=new AudioBuffer({length:4410,numberOfChannels:1,sampleRate:44100});
+      w.getChannelData(0)[11]=.5;
+      const asset=await addAsset('gone.wav',new Uint8Array(audioWav(w,16)));
+      commit('audio',()=>p.tracks[6].notes.push({s:0,n:60,d:4,v:1,src:asset.id}),true);
+      await localDesk.flush();
+    })()`);
+    await b.E('window.editorIdle=()=>true;window.refreshing=localDesk.checkRevision();void 0');
+    await b.wait('window.held');
+    await a.E("commit('replace',()=>{p.bpm=107;p.tracks[6].notes=[]},true);localDesk.flush()");
+    await b.E('finishGet();refreshing');
+    assert.deepEqual(await b.E('[localDesk.active().version,p.bpm,p.tracks[6].notes.length,' + saved + ']'),
+      [3,107,0,true], 'one idle refresh recovers when the sound was removed in the other tab');
+    console.log('PASS idle refresh recovers when audio disappears between requests');
+  } finally { await b.close(); await a.close(); }
+}
+
+// Audio is stored beside the project in parts, see server/audio.ts.
+async function audioBesideProject() {
+  const a = await tab(origin, signedIn);
+  await a.E(`window.sent=[];window.gone=0;window.realFetch=fetch;window.fetch=(u,o)=>{
+    if(o?.body instanceof Uint8Array){sent.push(u);if(gone-->0)return Promise.reject(TypeError('Failed to fetch'))}
+    return realFetch(u,o)}`);
+  // 44 s of stereo WAV: 7.4 MiB, so three parts. The connection breaks at one of them.
+  await a.E(`(async()=>{await localDesk.newProject();
+    const b=new AudioBuffer({length:44*44100,numberOfChannels:2,sampleRate:44100});
+    for(let c=0;c<2;c++){const d=b.getChannelData(c);for(let i=0;i<d.length;i++)d[i]=Math.sin(i*(c+1)/50)*.4}
+    window.wav=new Uint8Array(audioWav(b,16));window.sound=await addAsset('take.wav',wav);
+    const f=window.fetch;window.fetch=(u,o)=>{if(o?.body instanceof Uint8Array&&sent.length===1)gone=1;return f(u,o)};
+    commit('audio',()=>{const t=track(6,'Take','audio');t.notes=[{s:0,d:32,n:60,v:1,src:sound.id,sync:false,shift:0}];p.tracks.push(t)},true);
+    await localDesk.flush().catch(()=>{});})()`);
+  assert.equal(await a.E('saveState'), 'Не збережено · повторюю спробу');
+  await a.wait(saved);
+  assert.equal(await a.E('sent.length'), 4, 'only the part that did not arrive is sent again');
+  const id = await a.E('localDesk.active().id'), n = await a.E('p.tracks.length-1');
+  const parts = async t => (await stored(t, id)).project.assets.map(x => [x.parts?.length, 'audio' in x]);
+  assert.deepEqual(await parts(a), [[3, false]]);
+  assert.ok((await list(a)).find(r => r.id === id).bytes > 7 * 1048576);
+  await a.E("commit('x',()=>{p.bpm=97},true);localDesk.flush()");
+  assert.equal(await a.E('sent.length'), 4, 'an edit without new audio sends no audio');
+  console.log('PASS server audio: sent in parts, continues after a lost connection, not sent again on edits');
+
+  const b = await tab(origin, signedIn);
+  await b.E(`localDesk.open('${id}')`);
+  const same = t => t.E(`(async()=>{const a=bank[p.tracks[${n}].notes[0].src],u=bytes(a.audio);
+    const h=new Uint8Array(await crypto.subtle.digest('SHA-256',u));return [u.length,'parts' in a,(await decode(a.id)).duration,h.join()]})()`);
+  const wav = await a.E("(async()=>[wav.length,false,44,new Uint8Array(await crypto.subtle.digest('SHA-256',wav)).join()])()");
+  assert.deepEqual(await same(b), wav);
+  const file = await b.E(`(async()=>{const x=JSON.parse(await localDesk.exportFile('${id}'));const y=await fromJSON(x);
+    return [x.assets.length,x.assets[0].parts===undefined,bytes(bank[y.tracks[${n}].notes[0].src].audio).length]})()`);
+  assert.deepEqual(file, [1, true, wav[0]]);
+  console.log('PASS server audio: another tab gets the same bytes, the JSON file contains the audio');
+
+  // The server forgets audio that left the project. Undo has to bring it back.
+  // Only the sound that is missing there is sent, not the other one.
+  await b.E(`(async()=>{const w=new AudioBuffer({length:4410,numberOfChannels:1,sampleRate:44100});
+    window.click=await addAsset('click.wav',new Uint8Array(audioWav(w,16)));
+    commit('click',()=>{const t=track(7,'Click','audio');t.notes=[{s:0,d:4,n:60,v:1,src:click.id,sync:false,shift:0}];p.tracks.push(t)},true);
+    await localDesk.flush()})()`);
+  assert.deepEqual(await parts(b), [[3, false], [1, false]]);
+  await b.E("commit('cut',()=>{p.tracks.at(-1).notes=[]},true);localDesk.flush()");
+  assert.deepEqual(await parts(b), [[3, false]]);
+  await b.E(`window.sent=[];window.realFetch=fetch;window.fetch=(u,o)=>{if(o?.body instanceof Uint8Array)sent.push(o.body.length);return realFetch(u,o)};
+    recall();localDesk.flush()`);
+  await b.wait(saved);
+  assert.deepEqual(await parts(b), [[3, false], [1, false]]);
+  assert.ok(await b.E('sent.length===1&&sent[0]===bytes(click.audio).length'));
+  console.log('PASS server audio: undo after a save sends the audio again');
+
+  // A project from before: audio inside the JSON. It opens, stays as it is, and moves on an edit.
+  const old = await b.E(`(async()=>{const x=blankProject(8);x.name='Old audio';const t=track(6,'Take','audio');
+    t.notes=[{s:0,d:4,n:60,v:1,src:'uoldtake1',sync:false,shift:0}];x.tracks.push(t);
+    const w=new AudioBuffer({length:4410,numberOfChannels:1,sampleRate:44100});
+    x.assets=[{id:'uoldtake1',cat:'Власні',name:'old.wav',n:60,bpm:0,audio:b64(new Uint8Array(audioWav(w,16)))}];
+    window.oldAudio=x.assets[0].audio;
+    return (await localDesk.api('projects','POST',{project:x})).id})()`);
+  await b.E(`localDesk.reloadRows().then(()=>localDesk.open('${old}'))`);
+  assert.ok(await b.E('bank.uoldtake1.audio===oldAudio'));
+  let row = await stored(b, old);
+  assert.deepEqual([row.version, row.project.assets[0].audio.length > 0], [1, true]);
+  await b.E("commit('x',()=>{p.bpm=93},true);localDesk.flush()");
+  row = await stored(b, old);
+  assert.deepEqual([row.project.bpm, row.project.assets[0].parts.length, 'audio' in row.project.assets[0]], [93, 1, false]);
+  assert.ok(await b.E('bank.uoldtake1.audio===oldAudio'));
+  console.log('PASS old server project: opens unchanged, its audio moves out of the JSON on the next edit');
+
+  // Another account edits the shared project at the same time as its owner. The copy after the
+  // conflict belongs to that account, so the audio has to move there too.
+  const { browserContextId } = await send('Target.createBrowserContext');
+  const c = await tab(origin, "$('access')", browserContextId);
+  await c.E(`fetch('/api/register',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({name:'Editor',email:'editor@studio.invalid',password:'two-tabs-password'})}).then(()=>{setTimeout(()=>location.reload())})`);
+  await c.wait(signedIn);
+  await b.E(`localDesk.api('library/invite','POST',{id:'${old}',email:'editor@studio.invalid'})`);
+  await c.E(`localDesk.reloadRows().then(()=>localDesk.open('${old}'))`);
+  const heard = t => t.E("(async()=>bytes(bank.uoldtake1.audio).length+' '+(await decode('uoldtake1')).duration)()");
+  assert.equal(await heard(c), '17684 0.1');
+  await b.E("commit('x',()=>{p.bpm=94},true);localDesk.flush()");
+  await c.E("commit('y',()=>{p.bpm=141},true);localDesk.flush()");
+  await c.wait(saved + " && $('saveNotice')");
+  const mine = await c.E('localDesk.active().id');
+  assert.notEqual(mine, old);
+  const own = (await stored(c, mine)).project;
+  assert.deepEqual([own.bpm, own.assets.map(x => [x.id, x.parts.length])], [141, [['uoldtake1', 1]]]);
+  assert.deepEqual((await stored(b, old)).project.bpm, 94);
+  // The owner removes the shared project for good. The copy still has its sound.
+  await b.E(`window.confirm=()=>true;localDesk.reloadRows().then(()=>localDesk.edit('${old}',true)).then(()=>localDesk.api('library/purge','POST',{id:'${old}'}))`);
+  const d = await tab(origin, signedIn, browserContextId);
+  await d.E(`localDesk.open('${mine}')`);
+  assert.equal(await heard(d), '17684 0.1');
+  await Promise.all([a.close(), b.close(), c.close(), d.close()]);
+  console.log('PASS shared project: the copy after a conflict keeps its audio in the account of the editor');
+}
+
 try {
   const [, a] = await Promise.all([twoOfflineTabs().then(staleList).then(oldRowsAndStorage), server()]);
   await permanentError(a);
+  await audioBesideProject();
+  await editsDuringOpen();
+  await removedDuringRefresh();
+  await successiveUndos();
   assert.deepEqual(errors, []);
 } finally {
   const closed = once(chrome, 'exit');

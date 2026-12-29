@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { bridge } from '../bridge';
+import { LanguageButton } from '../LanguageButton';
+import { SoundArt } from '../SoundArt';
 
 const { actions, tr } = bridge;
 
@@ -12,6 +14,17 @@ function initialError(outcome: string) {
 }
 
 export function SignIn() {
+  return <div className="gate"><section>
+    <div className="row spread">
+      <div className="signature">UNIVERSAL / STUDIO <span>0.18 LOCAL</span></div>
+      <LanguageButton />
+    </div>
+    <div className="gateArt"><SoundArt /></div>
+    <SignInForm />
+  </section></div>;
+}
+
+function SignInForm() {
   const { register, publicSite, outcome } = actions.authView();
   const [error, setError] = useState(() => initialError(outcome));
   const [google, setGoogle] = useState<'checking' | 'enabled' | 'disabled' | 'error'>('checking');

@@ -1,10 +1,13 @@
 "use strict";
 const localDesk = (() => {
   if (!hosted) return;
-  let user, rows = [], timer, writing, analyzing = false, resetTimer, switching = false, rowsEpoch=0, listTicket=0, listState="ready";
+  let user, rows = [], timer, writing, analyzing = false, report, resetTimer, switching = false, rowsEpoch=0, listTicket=0, listState="ready";
   const pending = new Map(), links = new Map();
   // Requests without an answer, ids for projects being created, copies made after a conflict.
-  const unanswered = new Map(), createKeys = new Map(), copies = new Map();
+  const unanswered = new Map(), createKeys = new Map(), copies = new Map(), resent = new Set();
+  // Audio travels beside the project in parts of 3 MiB, which are 4 MiB of base64.
+  // Here: sound of the bank -> names of its parts on the server.
+  const partText = 4 * 1048576, storedAudio = new WeakMap();
   const retryDelays = [2000,5000,15000,30000,60000];
   let retryTimer, retries = 0;
   const channel = new BroadcastChannel("studio05-session");
@@ -47,8 +50,86 @@ const localDesk = (() => {
       signal: AbortSignal.timeout(path==="vst"?105000:qwenModels.includes(data?.model)&&['mix','blueprint','actions','mastering','parts'].includes(path)?135000:45000),
     }).catch(lost);
     const value = await r.json().catch(lost);
-    if (!r.ok) throw Object.assign(Error(coProducer.engineMessage(value.error)), {status:r.status});
+    if (!r.ok) throw Object.assign(Error(coProducer.engineMessage(value.error)), {status:r.status,missing:value.missing});
     return value;
+  }
+  function partsOf(asset) {
+    const stored = storedAudio.get(asset);
+    return stored?.whole ? stored.parts : null;
+  }
+  async function binary(path, body) {
+    const lost = cause => { throw Object.assign(cause,{unanswered:true}); };
+    const r = await fetch("/api/" + path, {
+      ...(body && {method:"POST",body}),
+      headers: {...(body && {"Content-Type":"application/octet-stream"}), "X-Studio-User":user.id},
+      signal: AbortSignal.timeout(body ? 45000 : 120000),
+    }).catch(lost);
+    if (!r.ok) {
+      const value = await r.json().catch(lost);
+      throw Object.assign(Error(tr(value.error)), {status:r.status});
+    }
+    return body ? (await r.json().catch(lost)).hash : new Uint8Array(await r.arrayBuffer().catch(lost));
+  }
+  // Up to four requests at a time for hundreds of short sounds, but not more than one full part
+  // on its way to the server: it waits 30 seconds for a request, also on a slow connection.
+  async function inTurns(jobs, run) {
+    const running = new Set();
+    let load = 0, failure;
+    for (const job of jobs) {
+      while (running.size > 3 || running.size && load + job.size > partText) await Promise.race(running);
+      if (failure) break;
+      load += job.size;
+      const task = run(job).catch(e => { failure ??= e; }).finally(() => { load -= job.size; running.delete(task); });
+      running.add(task);
+    }
+    await Promise.all(running);
+    if (failure) throw failure;
+  }
+  async function uploadAudio(assets) {
+    const jobs = [];
+    for (const asset of assets) {
+      // After a lost connection only the parts that did not arrive are sent.
+      const stored = storedAudio.get(asset) ?? {parts:[]};
+      storedAudio.set(asset,stored);
+      for (let i = 0, at = 0; at < asset.audio.length; i++, at += partText)
+        if (!stored.parts[i]) jobs.push({asset,stored,i,at,size:Math.min(partText,asset.audio.length-at)});
+    }
+    await inTurns(jobs, async ({asset,stored,i,at,size}) => {
+      stored.parts[i] = await binary("audio",bytes(asset.audio.slice(at,at+size)));
+    });
+    for (const asset of assets) storedAudio.get(asset).whole = true;
+  }
+  // Fills in the audio of an opened project. Sounds that this tab already has are not loaded again.
+  async function loadAudio(id, assets) {
+    const jobs = [], ready = assets.map(({parts,...asset}) => {
+      const old = bank[asset.id], chunks = [];
+      if (parts && old && String(partsOf(old)) === String(parts)) asset.audio = old.audio;
+      else parts?.forEach((part,i) => jobs.push({chunks,part,i,size:0}));
+      return {asset,parts,chunks};
+    });
+    if (jobs.length) notify(tr("Завантажую аудіо проєкту…"));
+    await inTurns(jobs, async ({chunks,part,i}) => {
+      chunks[i] = b64(await binary("projects/"+id+"/audio/"+part));
+    });
+    // Only a project whose audio arrived completely may replace what this tab has.
+    for (const {asset,parts,chunks} of ready) {
+      if (parts) {
+        asset.audio ??= chunks.join("");
+        storedAudio.set(asset,{parts,whole:true});
+      }
+      bank[asset.id] = asset;
+    }
+  }
+  // Will this project still fit the account with some more bytes of audio? The server decides,
+  // this check only saves a long upload. Equal audio counts once, as on the server.
+  function fits(x, extra = 0) {
+    const id = links.get(x.id)?.id, row = rows.find(r => r.id === id);
+    // A conflict copy shares existing parts with the original. The server
+    // checks the exact set of hashes, including any newly uploaded audio.
+    const others = row?.shared || copies.has(x.id) ? 0 : Math.max(0, storage().used - (row?.bytes ?? 0));
+    const sounds = new Set(projectData(x).assets.map(a => a?.audio ?? ""));
+    const audio = [...sounds].reduce((n,s) => n + s.length * 3 / 4,0);
+    return others + JSON.stringify(x).length + audio + extra <= user.capacity - 65536;
   }
   async function soundBytes(id, signal) {
     const who=user?.id;
@@ -72,11 +153,7 @@ const localDesk = (() => {
     const publicSite = location.protocol === "https:";
     authView = { register: register && !publicSite, publicSite, outcome };
     outcome = "";
-    $("app").innerHTML = `<div class="gate"><section>
-      <div class="row spread"><div class="signature">UNIVERSAL / STUDIO <span>0.18 LOCAL</span></div>${languageButton()}</div>
-      <div class="gateArt">${soundArt()}</div>
-      <studio-sign-in style="display:contents"></studio-sign-in>
-    </section></div>`;
+    $("app").innerHTML = '<studio-sign-in style="display:contents"></studio-sign-in>';
   }
   async function signIn(values) {
     await api(authView.register ? "register" : "login", "POST", values);
@@ -116,14 +193,33 @@ const localDesk = (() => {
       const old = links.get(key);
       let body;
       try {
+        // The project may get new sounds while the previous ones are being sent.
+        for (let fresh; (fresh = projectData(x).assets.filter(a => a && !partsOf(a))).length;) {
+          if (!fits(x)) {
+            // Projects may have been removed in another tab.
+            rows = await api("projects");
+            rowsEpoch++;
+            if (!fits(x)) throw Error(tr("Аудіо не вміщується у сховище. Експортуйте JSON"));
+          }
+          await uploadAudio(fresh);
+        }
         const project = projectData(x);
-        if (project.assets.reduce((n,a)=>n+(a?.audio.length||0),0) >= 32*1048576)
-          throw Error(tr("Аудіо перевищує ліміт 32 МіБ. Експортуйте JSON"));
+        project.assets = project.assets.map(a => a && {...a,audio:undefined,parts:partsOf(a)});
         if (!old && !createKeys.has(key)) createKeys.set(key,newKey());
         body = JSON.stringify(old ? {project,version:old.version} : {project,key:createKeys.get(key)});
         let row;
         try { row = await api(old ? "projects/"+old.id : "projects", old?"PUT":"POST", body); }
         catch (e) {
+          // The server does not keep some of this audio any more (undo, a copy of a shared project).
+          // Invalidate every missing part. A newer undo can add more missing
+          // parts during this save. Retry once immediately, then use backoff.
+          if (e.status === 410 && Array.isArray(e.missing) && e.missing.length) {
+            for (const a of project.assets) if (a?.parts.some(part => e.missing.includes(part))) storedAudio.delete(bank[a.id]);
+            if (resent.has(key)) throw e;
+            resent.add(key);
+            if (!pending.has(key)) pending.set(key,x);
+            continue;
+          }
           if (!old || e.status !== 409) throw e;
           await resolveConflict(key,x,old);
           continue;
@@ -132,6 +228,7 @@ const localDesk = (() => {
         if (!old && unanswered.has(key) && !pending.has(key)) pending.set(key,x);
         unanswered.delete(key);
         createKeys.delete(key);
+        resent.delete(key);
         links.set(key,row);
         rowsEpoch++;
         rows = [row,...rows.filter(r => r.id !== row.id)];
@@ -144,9 +241,11 @@ const localDesk = (() => {
         }
         if (tab === "projects") hub();
       } catch (e) {
+        resent.delete(key);
         if (!pending.has(key)) pending.set(key,x);
-        const temporary = e.unanswered || e.status === 408 || e.status === 429 || e.status >= 500;
-        if (temporary && body) {
+        const missingAudio = e.status === 410 && Array.isArray(e.missing) && e.missing.length > 0;
+        const temporary = missingAudio || e.unanswered || e.status === 408 || e.status === 429 || e.status >= 500;
+        if (temporary && !missingAudio && body) {
           const sent = unanswered.get(key) ?? new Set();
           unanswered.set(key,sent.add(old ? contentHash(serverForm(JSON.parse(body).project,old.id)) : ""));
         }
@@ -155,6 +254,7 @@ const localDesk = (() => {
         if (!temporary) throw e;
         clearTimeout(retryTimer);
         retryTimer = setTimeout(retry, retryDelays[Math.min(retries++,retryDelays.length-1)]);
+        if (missingAudio) throw e;
         throw Object.assign(Error(tr("Немає зв’язку із сервером. Не закривайте вкладку: збереження повториться автоматично.")),{status:e.status,cause:e});
       }
     }
@@ -170,7 +270,7 @@ const localDesk = (() => {
   }
   // The server stores the project under its own id and with a trimmed name.
   const serverForm = (project,id) => JSON.stringify({...project,id,name:project.name.trim()});
-  // 53-bit content hash, so that unanswered requests do not keep 32 MiB strings in memory.
+  // 53-bit content hash, so that unanswered requests do not keep whole projects in memory.
   function contentHash(text) {
     let a = 0xdeadbeef, b = 0x41c6ce57;
     for (let i = 0; i < text.length; i++) {
@@ -248,11 +348,21 @@ const localDesk = (() => {
     }catch(e){if(ticket===listTicket)listState="error";throw e;}
     finally{if(ticket===listTicket&&tab==="projects")hub();}
   }
-  async function load(id) {
+  async function load(id, again = true, valid = () => true) {
     const {project:x,version} = await api("projects/"+id);
-    for (const asset of x.assets) bank[asset.id] = asset;
+    if (!valid()) return;
+    try { await loadAudio(id,x.assets); }
+    catch (e) {
+      // Another editor may have replaced the audio between the two requests.
+      if (e.status === 404 && again && valid()) return load(id,false,valid);
+      throw e;
+    }
     delete x.assets;
     return {x,version};
+  }
+  // The project as one file with its audio inside.
+  async function exportFile(id) {
+    return projectFile((await load(id)).x);
   }
   async function preview(id) {
     const x = active()?.id === id ? documentStore.project : (await load(id)).x;
@@ -262,10 +372,17 @@ const localDesk = (() => {
     if(switching||rec?.state==="recording")return;
     switching=true;
     try{
-      await flush();
-      if (documentStore.active && active()?.id === id && active().version === rows.find(r=>r.id===id)?.version)
-        return navTo("studio");
-      const {x,version} = await load(id);
+      // Keep the old document and its version paired until every edit made
+      // during the request is saved (possibly to a conflict copy).
+      let loaded, revision;
+      do {
+        await flush();
+        if (documentStore.active && active()?.id === id && active().version === rows.find(r=>r.id===id)?.version)
+          return navTo("studio");
+        revision = documentStore.revision;
+        loaded = await load(id);
+      } while (pending.size || writing || documentStore.revision !== revision);
+      const {x,version} = loaded;
       links.set(x.id,{id,version});
       saveState = "Збережено · локально";
       message = "";
@@ -348,7 +465,7 @@ const localDesk = (() => {
   }
   function storage() {
     const own = rows.filter(r => !r.shared);
-    const used = own.reduce((sum, r) => sum + r.bytes, 0);
+    const used = own[0]?.accountBytes ?? own.reduce((sum, r) => sum + r.bytes, 0);
     return { used, capacity: user.capacity, usedMB: mb(used), capacityMB: mb(user.capacity), count: own.length };
   }
   async function analyze() {
@@ -359,12 +476,10 @@ const localDesk = (() => {
       await flush();
       if (!active()) return notify(tr("Спочатку збережіть проєкт"));
       const {id,version} = active();
-      const {summary:s,quota} = await api("analysis","POST",{id,version});
+      const {summary,quota} = await api("analysis","POST",{id,version});
       user.quota = quota;
-      modal(tr("Аранжування · −1 кредит"), `<div class="v">
-        <h3>${s.active} ${tr("з")} ${s.total} ${tr("доріжок активні")}</h3>
-        <p>${tr("Порожні такти:")} ${s.empty} ${tr("з")} ${s.bars}${tr(". Майстер:")} ${s.master}${tr("%. Фейдери вище 100%:")} ${s.high}.</p>
-        <small>${tr("Розраховано за подіями, M/S та фейдерами збереженої версії. Аудіосигнал і піки не вимірюються.")}</small></div>`);
+      report = summary;
+      modal(tr("Аранжування · −1 кредит"), '<studio-arrangement-report style="display:contents"></studio-arrangement-report>');
     } finally {
       analyzing = false;
       document.querySelectorAll(".audit").forEach(el=>el.disabled=!user.quota.remaining);
@@ -380,15 +495,14 @@ const localDesk = (() => {
     try{
       const meta=await api('library/revision','POST',{id:a.id});
       if(!idle()||meta.version===a.version)return;
-      const data=await api('projects/'+a.id);
-      if(!idle())return;
-      for(const asset of data.project.assets)bank[asset.id]=asset;
-      delete data.project.assets;
+      // A newer save may remove an audio part between metadata and download.
+      const data=await load(a.id,true,idle);
+      if(!data || !idle())return;
       links.delete(old.id);
-      links.set(data.project.id,{id:a.id,version:data.version});
+      links.set(data.x.id,{id:a.id,version:data.version});
       const original=rows.find(row=>row.id===a.id);
       if(original)original.version=data.version;
-      adoptVersion(data.project);
+      adoptVersion(data.x);
       status('Збережено · локально');
     }catch(e){if(idle()&&[401,404].includes(e.status))status(txt('Немає доступу · експортуй JSON','Access lost · export JSON'));}
     finally{checking=false;}
@@ -405,7 +519,7 @@ const localDesk = (() => {
     {$("projectSearch").value=search;filter(search);}
   }
   const filter=filterHome;
-  return {auth,authView:()=>authView,signIn,start,hub,credits,storage,accountView,schedule,flush,refresh,open,newProject,preview,edit,logout,analyze,rescue,filter,
-    active, api, soundBytes, rows:()=>rows, reloadRows, checkRevision, saveOriginal, profile:()=>user};
+  return {auth,authView:()=>authView,signIn,start,hub,credits,storage,accountView,schedule,flush,refresh,open,newProject,preview,edit,logout,analyze,report:()=>report,rescue,filter,
+    active, api, soundBytes, fits, exportFile, rows:()=>rows, reloadRows, checkRevision, saveOriginal, profile:()=>user};
 })();
 (hosted ? localDesk.start() : init()).catch(fail);

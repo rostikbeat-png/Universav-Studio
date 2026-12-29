@@ -39,4 +39,14 @@ export interface DialogActions {
   tagSound(id: string, tags: string, root: string, speed: string): void;
   textBrief(): string;
   copyBrief(area: HTMLTextAreaElement): void;
+  // `members` is null when only a copy can be shared: offline, not saved yet, or a project of somebody else.
+  shareDialog(): { hosted: boolean; members: { email: string }[] | null };
+  shareWith(action: 'invite' | 'revoke', email: string): void;
+  // No names: the server runs without VST3.
+  vstDialog(): { names: string[]; kinds: Record<string, string> };
+  // Errors are shown in the dialog, the promise never rejects.
+  renderVst(plugin: number, kind: string): Promise<void>;
+  arrangementReport(): { active: number; total: number; empty: number; bars: number; master: number; high: number };
+  saveNotice(): { original: string; copy: string; removed?: boolean };
+  closeSaveNotice(): void;
 }

@@ -1,6 +1,6 @@
 # Migration plan
 
-Updated for version 0.18 (28 December 2026).
+Updated for version 0.18 (29 December 2026). Unfinished work and the order of the next tasks: section 4 of `docs/HANDOFF.md`.
 
 Do the steps in order. One step = one branch = one review. Mark a step with `[x]` only when its check passes. If a step says **ask**, the project owner decides.
 
@@ -36,7 +36,7 @@ Rules for every step: a plan or options first, nothing changes before the owner 
 - [x] **A.6 Arrangement and sound by words.** Move, duplicate, remove, resize and rename sections, drop a part out for some bars, change instrument or drum kit, name of the project, fades.
 - [x] **A.7 Sounds and audio.** Find sounds by description with cards to listen to; measure loudness, spectrum, tempo and key; stems, audio to MIDI and another instrument from the same panel.
 - [x] **A.8 Report.** After every request: what was done and what was not, from the project itself and not from the words of the model.
-- [ ] **A.9 Conversation.** Several requests in a row with context, bars or a clip chosen as the target, the next step offered as a button.
+- [ ] **A.9 Conversation.** Several requests in a row with context, bars or a clip chosen as the target, the next step offered as a button. Written in a separate folder, not finished: task 3 in `docs/HANDOFF.md`.
 - [ ] **A.10 More models.** Gemini and OpenRouter need only keys of the site. GPT is paid. Claude and others are new entries.
 - [x] **A.11 Every user chooses the AI (owner, 28 December 2026).** The site holds the keys. A signed-in user never enters a key and only chooses a model from the list, as in Veena. All models are free for now; each has a level, `free` or `pro`, and the server checks it, not only the interface.
   Check: a second account sees the same free models, has its own limit, and cannot call a model above its level.
@@ -136,11 +136,11 @@ Small and independent pieces first.
   - [x] Track options, new track, song structure
   - [x] Fragment, loop range, project notes
   - [x] Session history, trash, sound details, text brief
-  - [ ] Sharing, VST3
+  - [x] Sharing, VST3
   - [ ] Limiter comparison, mastering, audio layers
   - [ ] Keks handoff
   - [ ] Local producer panel in `drawProducer()` and the panel head in `coproducer.js`
-  - [ ] Save conflict notice, sign-in frame, paid arrangement dialog
+  - [x] Save conflict notice, sign-in frame, paid arrangement dialog
   Check: the test runs on the page before and after the change with the same result, see `tests/dialogs-browser.mjs`.
 
 ## Phase 5. Clean-up
@@ -165,6 +165,8 @@ Order from the audit of 28 December 2026. 6.1 and 6.2 protect user work, so they
   Check: `npm run test:speed` (part of `test:browser`): one edit takes under 50 ms with 24 tracks and 11,500 notes. The first CI run (28 December 2026) passed with 36.2, 4.7 and 38.4 ms. Eight local runs gave the same medians within 3 ms, twice slower hardware misses the limit (numbers in `docs/HANDOFF.md`). Do not raise the limit. The other panels still go through `render()`, see 4.12.
 - [x] **6.3a Import without `rack`**: a missing `rack` takes the defaults of the studio, as a file without `master` always did: the hard limiter for the master, no effects for a track. A damaged list is refused with the name of the track.
   Check: `tests/session.mjs` covers missing, `null` and damaged `rack` for the master and for a track. Old files give the same project as before.
-- [ ] **6.4 Audio storage on the server** outside the project JSON.
-  Check: a project with 10 minutes of WAV saves. The migration is tested on a copy of a database.
+- [x] **6.4 Audio storage on the server** outside the project JSON. Parts of 3 MiB in the tables `audio` and `audio_use`, only new sounds are sent. Old projects move with their next save, nothing is converted at the start.
+  Check: `tests/audio-storage.mjs` (10 minutes of WAV, rights, trash, sharing, a database from before this step) and `npm run test:saving` (lost connection, undo, conflict, old project in Chrome). The databases of the tests are synthetic. The owner has not updated the real studio yet: copy its database first.
+- [x] **6.4a No lost edits during loading**: `open()` saves changes made while loading, then checks again before installing the reply. A conflict keeps each edit in a separate project.
+  Check: a test with two tabs in `npm run test:saving` that fails on the code before the change.
 - [ ] **6.5 Release**: 5.2, tags, and a manual check of sound, Google sign-in and one AI provider on a clean computer.

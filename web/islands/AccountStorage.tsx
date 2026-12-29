@@ -34,7 +34,7 @@ export function AccountStorage() {
         <small>{tr("СХОВИЩЕ НА ЦЬОМУ ПК")}</small>
         <h2>{storage.usedMB} / {storage.capacityMB} {tr("МіБ")}</h2>
         <progress value={storage.used} max={storage.capacity} />
-        <small>{storage.count} {tr("/ 64 проєкти · до 32 МіБ із вкладеним аудіо на запит")}</small>
+        <small>{storage.count} {tr("/ 64 проєкти · разом з аудіо")}</small>
       </section>
       <Credits />
     </div>

@@ -14,6 +14,7 @@ import {checkCreation} from './creation-workflow.mjs';
 import {checkCoProducerTools,checkCoProducerGPT} from './coproducer-ui.mjs';
 import {checkTimeline} from './timeline-browser.mjs';
 import {checkDialogs,checkHostedTrash} from './dialogs-browser.mjs';
+import {checkAccountDialogs,checkOfflineDialogs,checkSignInFrame} from './account-dialogs.mjs';
 import {checkEditorPanes} from './editor-panes.mjs';
 import {checkHandoff} from './handoff-browser.mjs';
 import {checkMastering} from './mastering-browser.mjs';
@@ -133,6 +134,7 @@ try {
   await wait(`document.querySelector('#mode')`);
   await wait(`$('googleHint').textContent.includes('OAuth')`);
   assert.ok(await E(`$('google').disabled && $('google').offsetWidth>0 && !$('apple') && !$('appleHint')`));
+  console.log('sign-in boxes',JSON.stringify(await checkSignInFrame(E)));
   await checkAuth(E,send,wait,size);
   const password = randomBytes(20).toString('hex');
   const login = `$('access').elements.email.value='a@studio.invalid';
@@ -147,6 +149,7 @@ try {
   await E(`$('newLocal').click();localDesk.flush()`);
   await checkEditor(E,send,wait);
   await checkHostedDesk(E,wait);
+  await checkAccountDialogs(E,wait);
   await checkOnlineHosted(E,wait,size);
   await checkCreation(E,wait);
   await checkCoProducerTools(E,wait);
@@ -439,6 +442,7 @@ try {
   await checkEditorPanes(E,wait);
   await checkTimeline(E,send,wait,size);
   await checkDialogs(E,send,wait);
+  await checkOfflineDialogs(E);
   assert.deepEqual(errors,[]);
   console.log('PASS offline startup, MIDI round trip, piano roll drag, panel expansion, rules, six responsive layouts');
 } finally {

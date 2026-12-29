@@ -31,7 +31,7 @@ async function processLayers(id){
     });
   }
   if(buf.duration>180)throw Error(txt('Вибери кліп до 180 с','Choose a clip up to 180 s'));
-  if(!zip&&hosted&&projectFile(p).length+buf.length*4*4*4/3>31*1048576)
+  if(!zip&&hosted&&!localDesk.fits(p,buf.length*4*4))
     throw Error(txt('Перевищено розмір проєкту. Обери WAV · ZIP або офлайн-версію.','Project size limit. Choose WAV · ZIP or offline mode.'));
   el.hidden=false;
   const samples=await separateSignal(buf.getChannelData(0),buf.getChannelData(buf.numberOfChannels>1?1:0),buf.sampleRate,async value=>{

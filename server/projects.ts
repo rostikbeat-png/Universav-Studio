@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ProjectFile } from '../src/core/project.d.ts';
 import {validMasterProcessing} from '../src/mix-plan.mjs';
+import {measureParts, partName, useParts} from './audio.ts';
 
 type Owner = number | string;
 type Fields = Record<string, unknown>;
@@ -20,7 +21,7 @@ const effects = ['eq8','highpass','lowpass','eq','comp','drive','crush','chorus'
 const volume = (t: unknown): t is Fields & {vol: number} => record(t) && within(t.vol, 0, 1.35) && list(t.rack, 128) &&
   t.rack.every(f => record(f) && typeof f.id === 'string' && effects.includes(f.id) && within(f.v,-12,12) && typeof f.on === 'boolean' && (f.smooth===undefined||typeof f.smooth==='boolean') && (f.gains===undefined||list(f.gains,8)&&f.gains.length===8&&f.gains.every(g=>within(g,-12,12))));
 
-function validate(x: Fields): Pick<ProjectFile, 'name' | 'bpm'> & { bars: number; tracks: number } {
+function validate(x: Fields): Pick<ProjectFile, 'name' | 'bpm'> & { bars: number; tracks: number; parts: Set<string> } {
   check(x.v === 2 && (x.memo===undefined || typeof x.memo==='string' && x.memo.length<=16000) && typeof x.name === 'string' && text(x.name, 160) && within(x.bpm, 35, 300) &&
     Number.isInteger(x.key) && within(x.key, 0, 11) && typeof x.mode === 'string' && ['major','minor'].includes(x.mode) &&
     list(x.sections, 512) && list(x.tracks, 80) && x.tracks.length >= 6 &&
@@ -36,14 +37,24 @@ function validate(x: Fields): Pick<ProjectFile, 'name' | 'bpm'> & { bars: number
     bars += s.bars;
   }
   check(within(bars, 1, 512));
-  const assets = new Set<ProjectFile['assets'][number]['id']>();
+  // Audio is either embedded as base64 (all projects before step 6.4) or named by its stored parts.
+  const assets = new Set<ProjectFile['assets'][number]['id']>(), parts = new Set<string>();
   for (const a of x.assets) {
     check(record(a) && typeof a.id === 'string' && /^u[a-z0-9]{5,40}$/.test(a.id) && !assets.has(a.id) &&
       within(a.bpm,0,300) && within(a.n,0,127) && typeof a.cat === 'string' &&
-      text(a.name, 1024) && typeof a.audio === 'string' && a.audio.length % 4 === 0 &&
+      text(a.name, 1024));
+    if (a.parts === undefined) check(typeof a.audio === 'string' && a.audio.length % 4 === 0 &&
       /^[A-Za-z0-9+/]+=*$/.test(a.audio) && !a.audio.endsWith('==='));
+    else {
+      check(a.audio === undefined && list(a.parts, 64) && a.parts.length);
+      for (const part of a.parts) {
+        check(typeof part === 'string' && partName.test(part));
+        parts.add(part);
+      }
+    }
     assets.add(a.id);
   }
+  check(parts.size <= 2048);
   for (const t of x.tracks) {
     check(volume(t) && typeof t.name === 'string' && t.name.length <= 512 &&
       list(t.notes, 100000) && list(t.takes, 10000) && record(t.map) && record(t.auto) &&
@@ -61,7 +72,7 @@ function validate(x: Fields): Pick<ProjectFile, 'name' | 'bpm'> & { bars: number
         within(n.d, 0, 8192) && n.d > 0 && ['fadeIn','fadeOut'].every(k=>n[k]===undefined||within(n[k],0,30)) && (n.muted===undefined||typeof n.muted==='boolean') && within(n.v, 0, 1) &&
         (n.src == null ? t.inst !== 'audio' : ref(n.src)));
   }
-  return {bars, name:x.name, bpm:x.bpm, tracks:x.tracks.length};
+  return {bars, name:x.name, bpm:x.bpm, tracks:x.tracks.length, parts};
 }
 
 export const capacity = 128 * 1024 * 1024;
@@ -74,8 +85,29 @@ function storedProject(data: unknown): Fields {
   return project;
 }
 
+// Each project shows its full size. Charge its metadata in full but count a
+// stored part only once among live projects, and once separately in the bin.
+// Exclude the old version and price the proposed replacement before writing.
+export function storageUsage(db: DatabaseSync, owner: Owner, bin = false,
+  exclude = '', incoming?: {bytes: number; parts: ReadonlySet<string>}) {
+  const table = bin ? 'bin' : 'projects';
+  const totals = db.prepare(`SELECT count(*) n,coalesce(sum(bytes),0) used
+    FROM ${table} WHERE owner=? AND id<>?`).get(owner,exclude);
+  check(totals && typeof totals.n === 'number' && typeof totals.used === 'number', 500);
+  let used = totals.used + (incoming?.bytes ?? 0);
+  const parts = db.prepare(`SELECT u.hash,a.bytes,count(*) refs FROM audio_use u
+    JOIN ${table} p ON p.id=u.project AND p.owner=u.owner
+    JOIN audio a ON a.owner=u.owner AND a.hash=u.hash
+    WHERE u.owner=? AND u.project<>? GROUP BY u.hash`);
+  for (const {hash,bytes,refs} of parts.iterate(owner,exclude)) {
+    check(typeof hash === 'string' && typeof bytes === 'number' && typeof refs === 'number', 500);
+    used -= bytes * (refs - 1 + (incoming?.parts.has(hash) ? 1 : 0));
+  }
+  return {count:totals.n, used};
+}
+
 export function projectRoute(db: DatabaseSync, owner: Owner, id: string | null | undefined,
-  method: string, body: unknown, now: number) {
+  method: string, body: unknown, now: number, source: Owner = owner) {
   const query = (sql: string) => db.prepare(sql);
   if (!id && method === 'GET')
     return query(`SELECT ${columns} FROM projects WHERE owner=? ORDER BY updated DESC`).all(owner);
@@ -95,31 +127,32 @@ export function projectRoute(db: DatabaseSync, owner: Owner, id: string | null |
   check(record(body));
   const x = method === 'PATCH' ? { ...storedProject(row?.data), name: body.name } : body.project;
   check(record(x));
-  const {bars,name,bpm,tracks} = validate(x);
+  const {bars,name,bpm,tracks,parts} = validate(x);
   let created: string | undefined;
   if (!id && typeof body.key === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(body.key)) {
     // The client repeats a create request with the same key when the answer was lost.
     const existing = query(`SELECT ${columns} FROM projects WHERE owner=? AND id=?`).get(owner, body.key);
-    if (existing) return existing;
+    if (existing) return {...existing,accountBytes:storageUsage(db,owner).used};
     if (!query('SELECT 1 FROM projects WHERE id=? UNION ALL SELECT 1 FROM bin WHERE id=?').get(body.key, body.key))
       created = body.key;
   }
   const projectId = id || created || randomUUID(), savedName = name.trim();
   x.id = projectId;
   x.name = savedName;
-  const data = JSON.stringify(x), bytes = Buffer.byteLength(data);
-  const totals = query('SELECT count(*) n,coalesce(sum(bytes),0) used FROM projects WHERE owner=?').get(owner);
-  const previousBytes = row?.bytes || 0;
-  check(totals && typeof totals.n === 'number' && typeof totals.used === 'number' &&
-    typeof previousBytes === 'number', 500);
-  check((id || totals.n < 64) && bytes <= maxBody - 64 &&
-    totals.used + bytes - previousBytes <= capacity, 413, 'Ліміт сховища. Експортуйте JSON');
+  const data = JSON.stringify(x), size = Buffer.byteLength(data), bytes = size + measureParts(db,owner,source,projectId,parts);
+  const usage = storageUsage(db, owner, false, projectId, {bytes, parts});
+  check(usage.count < 64 && size <= maxBody - 64 && usage.used <= capacity,
+    413, 'Ліміт сховища. Експортуйте JSON');
   const values = [savedName, bpm, bars, tracks, now, bytes, data, owner, projectId];
   if (id) query(`UPDATE projects SET name=?,bpm=?,bars=?,tracks=?,updated=?,bytes=?,data=?,
     version=version+1 WHERE owner=? AND id=?`).run(...values);
   else query(`INSERT INTO projects(name,bpm,bars,tracks,updated,bytes,data,owner,id)
     VALUES(?,?,?,?,?,?,?,?,?)`).run(...values);
-  return query(`SELECT ${columns} FROM projects WHERE owner=? AND id=?`).get(owner, projectId);
+  useParts(db,owner,source,projectId,parts,now);
+  const saved = query(`SELECT ${columns} FROM projects WHERE owner=? AND id=?`).get(owner, projectId);
+  // A collaborator must not see the owner's storage usage.
+  if (saved && owner === source) saved.accountBytes = usage.used;
+  return saved;
 }
 
 export function report(db: DatabaseSync, owner: Owner, id: string, version: unknown) {

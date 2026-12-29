@@ -1,4 +1,5 @@
-import {check, projectRoute, capacity} from './projects.ts';
+import {check, projectRoute, capacity, storageUsage} from './projects.ts';
+import {releaseParts} from './audio.ts';
 
 import type {DatabaseSync} from 'node:sqlite';
 import type {Project} from '../src/core/project.d.ts';
@@ -25,12 +26,14 @@ function geometry(x: Project,len: number){
   });
   return {key:x.key,mode:x.mode,lanes};
 }
+function expire(db: DatabaseSync,now: number){
+  if(db.prepare('DELETE FROM bin WHERE removed<=?').run(now-lifetime).changes)releaseParts(db);
+}
 export function archive(db: DatabaseSync,owner: number,id: string,now: number){
-  db.prepare('DELETE FROM bin WHERE removed<=?').run(now-lifetime);
-  const bytes=db.prepare('SELECT coalesce(sum(bytes),0) total FROM bin WHERE owner=?').get(owner)!.total as number;
-  const r=db.prepare('SELECT bytes FROM projects WHERE owner=? AND id=?').get(owner,id) as {bytes: number};
-  check(bytes+r.bytes<=capacity,413,'Кошик заповнений. Відновіть проєкти або звільніть місце.');
+  expire(db,now);
   db.prepare('INSERT INTO bin SELECT id,owner,name,?,bytes,data FROM projects WHERE owner=? AND id=?').run(now,owner,id);
+  // archive and deletion share the transaction in handle().
+  check(storageUsage(db,owner,true).used<=capacity,413,'Кошик заповнений. Відновіть проєкти або звільніть місце.');
 }
 export function accessible(db: DatabaseSync,user: number,id: string){
   const row=db.prepare('SELECT owner,version FROM projects WHERE id=? AND (owner=? OR EXISTS (SELECT 1 FROM editors WHERE project=? AND member=?))').get(id,user,id,user) as Access | undefined;
@@ -40,6 +43,7 @@ export function accessible(db: DatabaseSync,user: number,id: string){
 export function dashboard(db: DatabaseSync,user: number,now: number){
   const rows=db.prepare(`SELECT id,name,bpm,bars,tracks,updated,version,bytes,owner FROM projects WHERE owner=? OR id IN
     (SELECT project FROM editors WHERE member=?) ORDER BY updated DESC LIMIT 128`).all(user,user) as DashboardRow[];
+  const accountBytes = storageUsage(db,user).used;
   return rows.map(({owner,...r})=>{
     let preview: ReturnType<typeof geometry>;
     const cached=db.prepare('SELECT info FROM previews WHERE project=? AND version=?').get(r.id,r.version);
@@ -48,11 +52,11 @@ export function dashboard(db: DatabaseSync,user: number,now: number){
       preview=geometry(JSON.parse(db.prepare('SELECT data FROM projects WHERE id=?').get(r.id)!.data as string),r.bars);
       db.prepare('INSERT OR REPLACE INTO previews VALUES(?,?,?)').run(r.id,r.version,JSON.stringify(preview));
     }
-    return {...r,preview,shared:owner!==user};
+    return {...r,preview,shared:owner!==user,...(owner===user ? {accountBytes} : {})};
   });
 }
 export function libraryAction(db: DatabaseSync,user: number,op: string,b: unknown,now: number){
-  db.prepare('DELETE FROM bin WHERE removed<=?').run(now-lifetime);
+  expire(db,now);
   if(op==='bin')return db.prepare('SELECT id,name,removed,bytes FROM bin WHERE owner=? ORDER BY removed DESC').all(user);
   check(typeof b==='object' && b!==null && 'id' in b && typeof b.id==='string');
   if(op==='restore'||op==='purge'){
@@ -60,6 +64,7 @@ export function libraryAction(db: DatabaseSync,user: number,op: string,b: unknow
     check(item,404);
     const result=op==='restore'?projectRoute(db,user,null,'POST',{project:JSON.parse(item.data as string)},now):{};
     db.prepare('DELETE FROM bin WHERE owner=? AND id=?').run(user,b.id);
+    releaseParts(db);
     return result;
   }
   const {owner,version}=accessible(db,user,b.id);
@@ -68,7 +73,8 @@ export function libraryAction(db: DatabaseSync,user: number,op: string,b: unknow
     check('version' in b && version===b.version,409);
     const x=JSON.parse(db.prepare('SELECT data FROM projects WHERE id=?').get(b.id)!.data as string);
     x.name=x.name.slice(0,135)+' · '+('english' in b && b.english?'Copy':'Копія');
-    return projectRoute(db,user,null,'POST',{project:x},now);
+    // The copy of a shared project takes its audio from the account of the owner.
+    return projectRoute(db,user,null,'POST',{project:x},now,owner);
   }
   check(owner===user,403);
   if(op==='invite'||op==='revoke'){

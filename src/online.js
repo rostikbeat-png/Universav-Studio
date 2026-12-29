@@ -149,8 +149,8 @@ async function importOnlineSound(index, keysMode) {
     if(!existing) {
       const data=await localDesk.soundBytes(e.id), b=await context().decodeAudioData(data.slice().buffer);
       if(!valid())throw Error(tr("Проєкт або доріжка змінилися. Повторіть додавання."));
-      if(new TextEncoder().encode(projectFile(project)).length+4*Math.ceil(data.length/3)>31.5*1048576)
-        throw Error(tr("Аудіо перевищує ліміт 32 МіБ. Експортуйте JSON"));
+      if(!localDesk.fits(project,data.length))
+        throw Error(tr("Аудіо не вміщується у сховище. Експортуйте JSON"));
       added=existing=await addAsset(e.name,data,{buffer:b,n:root,tags:e.category,online:onlineMeta(e),valid});
     }
     if(!existing||!valid())throw Error(tr("Проєкт або доріжка змінилися. Повторіть додавання."));
