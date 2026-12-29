@@ -14,7 +14,7 @@ Browser DAW with an AI CoProducer. The same code gives an offline page (`dist/St
 | AI producer (phase A) | A.1, A.2, A.4 to A.8 and A.11 done. About twenty real Groq requests worked, nobody has judged the music by ear (A.3). The conversation (A.9) is unfinished, see section 4 |
 | Vite build (5.1) | Done. See the limits below |
 | Docker | Works in CI and on the computer of the owner. Loopback port, non-root user |
-| Release (5.2, phase 6) | 6.1 to 6.4 done, 6.4a, 6.5 and 5.2 open. No tags, no GitHub Releases |
+| Release (5.2, phase 6) | 6.1 to 6.4a done, 6.5 and 5.2 open. No tags, no GitHub Releases |
 
 React is a display layer today. State belongs to the typed stores (`document-store`, `edit-history`, `editor-selection`, `editor-navigation`) and to legacy globals.
 
@@ -123,7 +123,7 @@ Closed in step 6.1: overwriting between two tabs, server saves without a retry, 
 - An edit during recording restarts playback, so the rest of that take is late by the gap.
 - **Words inside words.** The rules of the producer match a style inside another word: "зміни мелодію у попередньому такті" contains "поп", "average" contains "rage", so an edit request makes a new song. `parseKey` reads only Latin note names, "до мінор" gives no key.
 - After a failed save of sound details the new tags stay visible until a reload.
-- When the version before step 6.4 empties the trash of a converted database, the audio of these projects stays on the disk until the next purge, restore or expiry. `audioSchema()` could call `releaseParts(db)`.
+- Fixed locally. Startup removes stale audio references left by an older server after it emptied the trash. Active projects, recoverable projects and recent uploads are covered by a restart test.
 - Unused `impulse`, `ir` and `limiter` in `src/audio.js`.
 - Old `tests/sound-chrome-*` folders can stay on disk after interrupted runs. Git ignores them.
 
@@ -153,6 +153,8 @@ The tests use a simulated microphone that reports its true delay. Drivers often 
 ### Progress on 29 December 2026
 
 Task 1 passed the standalone browser suite including offline sharing and the second-tab notice in both languages, type checking, saving tests and the 49-check verifier. The timeout did not recur. No change to unload confirmation was needed.
+
+Task 2 and its four follow-ups are complete locally. The account limit remains 128 MiB.
 
 ### What is where (initial handoff)
 

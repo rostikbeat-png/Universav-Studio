@@ -1,3 +1,4 @@
+import {librarySchema} from '../server/library.ts';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {projectRoute} from '../server/projects.ts';
@@ -5,6 +6,7 @@ import {audioSchema} from '../server/audio.ts';
 import {project} from './project.mjs';
 const db=new DatabaseSync(':memory:');
 db.exec(`CREATE TABLE users(id INTEGER PRIMARY KEY);CREATE TABLE projects(id TEXT PRIMARY KEY,owner TEXT,name TEXT,bpm REAL,bars INTEGER,tracks INTEGER,updated INTEGER,version INTEGER DEFAULT 1,bytes INTEGER,data TEXT)`);
+librarySchema(db);
 audioSchema(db,1);
 const x=structuredClone(project);x.tracks[0].soundProfile='trap-drums';x.tracks[1].soundProfile='trap-808';x.tracks[2].soundProfile='upright-multisample';
 let row=projectRoute(db,'fixture',null,'POST',{project:x},1);

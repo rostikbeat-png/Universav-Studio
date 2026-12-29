@@ -23,7 +23,16 @@ export function audioSchema(db: DatabaseSync, now: number) {
     CREATE TABLE IF NOT EXISTS audio_use(owner INTEGER NOT NULL,hash TEXT NOT NULL,project TEXT NOT NULL,
       PRIMARY KEY(project,hash),FOREIGN KEY(owner,hash) REFERENCES audio(owner,hash));
     CREATE INDEX IF NOT EXISTS by_audio_use ON audio_use(owner,hash);`);
-  sweep(db,now);
+  // A server from before separate audio storage may have emptied the trash.
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    releaseParts(db);
+    sweep(db,now);
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
 }
 function drop(db: DatabaseSync, parts: Part[]) {
   const remove = db.prepare(`DELETE FROM audio WHERE owner=? AND hash=? AND ${unused}`);

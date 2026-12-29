@@ -218,6 +218,27 @@ try {
     assert.ok((await send(`projects/${taken.id}/audio/${h}`, 'GET', E)).data.equals(data), 'the copy of the editor is independent');
   console.log('PASS shared project: editor hears and adds audio, own copy survives, no access after revoke');
 
+  // A pre-6.4 server purged a project without knowing about audio_use.
+  const orphan = await upload(D, randomBytes(301)), keep = await upload(D, one);
+  const purged = await call('projects', 'POST', D, { project: song(asset([orphan, keep])) });
+  const archived = await call('projects', 'POST', D, { project: song(asset([keep])) });
+  for (const row of [purged, archived]) await call('projects/' + row.id, 'DELETE', D, row);
+  const pending = await upload(D, randomBytes(302));
+  await stop();
+  {
+    const db = new DatabaseSync(file);
+    db.prepare('DELETE FROM bin WHERE id=?').run(purged.id);
+    db.close();
+  }
+  await begin();
+  assert.equal(sql('SELECT hash FROM audio_use WHERE project=?', purged.id).length, 0);
+  assert.ok(!hashes().includes(orphan));
+  assert.ok(hashes().includes(pending), 'an upload still waiting for its project survives');
+  const restoredSound = await call('library/restore', 'POST', D, { id: archived.id });
+  assert.ok((await send(`projects/${restoredSound.id}/audio/${keep}`, 'GET', D)).data.equals(one));
+  assert.ok((await send(`projects/${taken.id}/audio/${h2}`, 'GET', E)).data.equals(two));
+  console.log('PASS restart removes only abandoned audio after a purge by an older server');
+
   // A database from before this step: no audio tables, audio inside the JSON.
   const F = await user('f');
   const old = { ...song({ id: 'uold01', cat: 'Власні', name: 'old.wav', n: 60, bpm: 0, audio: one.toString('base64') }) };
