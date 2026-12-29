@@ -79,7 +79,10 @@ export function createEditHistory() {
       source.length = at;
       target.push({ label: entry.label, x: before });
       // The result becomes the live document, so it must not share anything with a snapshot.
-      return structuredClone(entry.x);
+      // A track that is the same in both states moves over from the old live document, only the others are copied.
+      const tracks = entry.x.tracks.map((track, i) =>
+        track === before.tracks[i] ? current.tracks[i] : structuredClone(track));
+      return { ...structuredClone({ ...entry.x, tracks: [] }), tracks };
     },
 
     // The saved project and its history. Unchanged tracks are shared inside the result, never with the editor.

@@ -54,4 +54,20 @@ opened.tracks[0].notes[0].n = 77;
 opened.tracks.push({});
 assert.equal(edits.past[0].x.tracks[0].notes[0].n, 1, 'editing a restored project leaves the history alone');
 assert.deepEqual(edits.restore(opened, 0, true), song);
+
+// Undo copies only the tracks that differ. The others move over from the old live document.
+edits.reset();
+const live = { name:'live', log:[], tracks:[1, 2].map(n => ({ id:n, notes:[{ n }] })) };
+const first = structuredClone(live), untouched = live.tracks[0];
+edits.record('edit', edits.snapshot(live));
+live.tracks[1].notes[0].n = 9;
+const last = structuredClone(live);
+const undone = edits.restore(live);
+assert.deepEqual(undone, first);
+assert.equal(undone.tracks[0], untouched);
+for (const { x } of [...edits.past, ...edits.future])
+  for (const track of x.tracks) assert.ok(!undone.tracks.includes(track), 'the live document shares no track with a snapshot');
+undone.tracks[0].notes[0].n = 50;
+undone.tracks[1].notes[0].n = 60;
+assert.deepEqual(edits.restore(undone, undefined, true), last, 'edits after an undo do not reach the snapshots');
 console.log('PASS edit history bounds, snapshot isolation, indexed rewind, redo, branch and project switch');

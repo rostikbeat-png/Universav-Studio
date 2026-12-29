@@ -80,14 +80,23 @@ Closed in step 6.3: slow edits in large projects. Time of one edit until the nex
 | | fader | 899 ms | 16 ms |
 | | undo | 1,850 ms | 98 ms |
 
-With 60 tracks an edit is still over 50 ms.
+That was step 6.3. On 29 December 2026 the panels began to stay in the page (4.12), a clip preview is drawn again only when its notes change, and undo copies only the tracks that differ. Medians of `npm run test:speed` after that:
 
-`npm run test:speed` checks the 24-track project. It measures script and layout without painting, so its numbers are lower than in the table. Medians of 11 edits, limit 50 ms:
+| Project | Note | Fader | Undo |
+| --- | --- | --- | --- |
+| 24 tracks, 11,500 notes | 15 ms | 3 ms | 14 ms |
+| 60 tracks, 59,000 notes | 28 ms | 13 ms, measured once by hand | 27 ms |
+| 24 tracks, `CPU_SLOWDOWN=2` | 51 ms, FAIL | 11 ms | 45 ms |
+| 60 tracks, `CPU_SLOWDOWN=2` | 97 ms, FAIL | not measured | 92 ms, FAIL |
+
+After an edit with 60 tracks the offline save still keeps the page busy for about 70 ms: IndexedDB reads and writes the whole project. That happens after the redraw and is not in these numbers. The project worker (0.6, **ask**) would be the place to change it.
+
+`npm run test:speed` checks both projects. It measures script and layout without painting, so its numbers are lower than in the table. Medians of 11 edits, limit 50 ms:
 
 | Run | Note | Fader | Undo |
 | --- | --- | --- | --- |
-| Now, 8 separate runs | 24.8 to 25.6 ms | 3.3 to 3.7 ms | 27.7 to 30.6 ms |
-| Now, `CPU_SLOWDOWN=2`, 2 runs | 72 and 73 ms, FAIL | 11 ms | 83 ms, FAIL |
+| Step 6.3, 8 separate runs | 24.8 to 25.6 ms | 3.3 to 3.7 ms | 27.7 to 30.6 ms |
+| Step 6.3, `CPU_SLOWDOWN=2`, 2 runs | 72 and 73 ms, FAIL | 11 ms | 83 ms, FAIL |
 | Code before step 6.3 | 233 ms, FAIL | 102 ms, FAIL | 301 ms, FAIL |
 
 The result is stable on a quiet computer and the test notices the old code. The first CI run gave 36.2, 4.7 and 38.4 ms. A CI runner that is much slower will miss the limit. Then compare with this table and make the code faster. Do not raise the limit.

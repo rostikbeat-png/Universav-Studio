@@ -1,5 +1,5 @@
-import type { CSSProperties, MouseEvent } from 'react';
-import { useEffect, useState } from 'react';
+import type { CSSProperties, MouseEvent, ReactElement } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { bridge } from '../bridge';
 import { StudioIcon } from '../StudioIcon';
 import type { Lane, TimelineView } from '../timeline';
@@ -26,9 +26,32 @@ function noteShape(width: number, height: number) {
 
 const MOST_LAYERS = 8;
 
-export function MidiPreview({ notes, start, end, drum }: {
-  notes: Lane['track']['notes']; start: number; end: number; drum: boolean;
-}) {
+interface Preview { notes: Lane['track']['notes']; start: number; end: number; drum: boolean }
+
+// The numbers a preview was drawn from. Notes change in place, so their objects cannot tell what is new.
+function numbersOf({ notes, start, end, drum }: Preview) {
+  const numbers = new Float64Array(3 + notes.length * 4);
+  numbers.set([start, end, +drum]);
+  notes.forEach(({ s, n, d, v }, i) => numbers.set([s, n, d, v], 3 + i * 4));
+  return numbers;
+}
+function sameNumbers(old: Float64Array, { notes, start, end, drum }: Preview) {
+  if (old.length !== 3 + notes.length * 4 || old[0] !== start || old[1] !== end || old[2] !== +drum) return false;
+  let at = 3;
+  for (const note of notes)
+    if (old[at++] !== note.s || old[at++] !== note.n || old[at++] !== note.d || old[at++] !== note.v) return false;
+  return true;
+}
+
+// An edit changes one track. Drawing the clips of all the others again was the slowest part in a large project.
+export function MidiPreview(preview: Preview) {
+  const last = useRef<{ numbers: Float64Array; svg: ReactElement }>(null);
+  if (!last.current || !sameNumbers(last.current.numbers, preview))
+    last.current = { numbers: numbersOf(preview), svg: drawPreview(preview) };
+  return last.current.svg;
+}
+
+function drawPreview({ notes, start, end, drum }: Preview) {
   let lo = 127, hi = 0;
   for (const note of notes) { lo = Math.min(lo, note.n); hi = Math.max(hi, note.n); }
   // One path for many notes of similar force. An element for every note made each edit of a large project slow.

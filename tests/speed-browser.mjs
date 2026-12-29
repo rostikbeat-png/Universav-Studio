@@ -27,14 +27,15 @@ const measure = kind => E(`(async()=>{
 
 await withStudio(async () => {
   await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 950, deviceScaleFactor: 1, mobile: false });
-  await E(`(async()=>{
+  const open = (tracks, notes) => E(`(async()=>{
     const x=blankProject(64);
-    while(x.tracks.length<24)x.tracks.push(track(x.tracks.length%5,'T'+x.tracks.length,x.tracks.length%5?'synth':'drum'));
+    while(x.tracks.length<${tracks})x.tracks.push(track(x.tracks.length%5,'T'+x.tracks.length,x.tracks.length%5?'synth':'drum'));
     x.tracks.forEach((t,i)=>{if(t.inst==='audio')t.inst='synth';
-      t.notes=Array.from({length:Math.ceil(11500/24)},(_,k)=>({n:36+(k*7+i)%48,s:k*1024/480,d:1,v:.7}))});
+      t.notes=Array.from({length:Math.ceil(${notes}/${tracks})},(_,k)=>({n:36+(k*7+i)%48,s:k*1024/Math.ceil(${notes}/${tracks}),d:1,v:.7}))});
     switchTo(x,[],true);tab='studio';editorSelection.track=3;pane='notes';render();
     await new Promise(r=>setTimeout(r,1500));
   })()`);
+  await open(24, 11500);
   if (slowdown > 1) await send('Emulation.setCPUThrottlingRate', { rate: slowdown });
 
   await check('the test project is as large as the goal says', async () => {
@@ -43,12 +44,13 @@ await withStudio(async () => {
     return tracks + ' tracks, ' + notes + ' notes';
   });
 
+  const fast = (kind, title) => check(title + ' is under ' + LIMIT + ' ms', async () => {
+    const times = await measure(kind), text = `median ${times[5].toFixed(1)} ms, from ${times[0].toFixed(1)} to ${times[10].toFixed(1)} ms`;
+    assert.ok(times[5] < LIMIT, text);
+    return text;
+  });
   for (const [kind, title] of [['note', 'one note edit'], ['slider', 'one fader step'], ['undo', 'one undo'], ['track', 'choosing a track'], ['zoom', 'one zoom step']])
-    await check(title + ' is under ' + LIMIT + ' ms', async () => {
-      const times = await measure(kind), text = `median ${times[5].toFixed(1)} ms, from ${times[0].toFixed(1)} to ${times[10].toFixed(1)} ms`;
-      assert.ok(times[5] < LIMIT, text);
-      return text;
-    });
+    await fast(kind, title);
 
   await check('undo entries and the saved row share the tracks that did not change', async () => {
     const shared = await E(`(()=>{
@@ -157,4 +159,8 @@ await withStudio(async () => {
       return out})()`);
     assert.deepEqual(r, ['123', true, 100, 123, '123', true, 1, 100, '100']);
   });
+
+  await open(60, 59000);
+  await fast('note', 'one note edit with 60 tracks and 59,000 notes');
+  await fast('undo', 'one undo with 60 tracks and 59,000 notes');
 });
