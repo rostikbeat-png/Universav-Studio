@@ -43,6 +43,8 @@ Rules for every step: a plan or options first, nothing changes before the owner 
   Check: `tests/beat.mjs`, `tests/beat-api.mjs`, `tests/beat-browser.mjs`. By ear: the owner.
 - [x] **A.9c Facts about the artist from the internet (owner, 29 December 2026).** The plan names an article of the English Wikipedia, the user sees the name and can change or clear it. `POST /api/reference` reads the article once, picks at most 700 characters about the sound and the three requests carry them as untrusted `facts`. No credit. Without an answer the beat goes on. The search of Groq was not used: it does not work together with structured outputs.
   Check: `tests/reference.mjs`, `tests/beat-api.mjs`, `tests/beat-browser.mjs`. Not done: articles in other languages.
+- [x] **A.9d A bar that leads on (29 December 2026).** Every part of the answer has a `fill`: one bar for the end of every section and of every eight bars, or silence. No more requests than before.
+  Check: `tests/beat.mjs`, `tests/beat-api.mjs`, `tests/beat-browser.mjs`. Next idea: a phrase of its own for the bridge, when the answers of the model leave room under 4096 tokens.
 - [ ] **A.10 More models.** Gemini and OpenRouter need only keys of the site. GPT is paid. Claude and others are new entries.
 - [x] **A.11 Every user chooses the AI (owner, 28 December 2026).** The site holds the keys. A signed-in user never enters a key and only chooses a model from the list, as in Veena. All models are free for now; each has a level, `free` or `pro`, and the server checks it, not only the interface.
   Check: a second account sees the same free models, has its own limit, and cannot call a model above its level.

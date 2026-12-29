@@ -4,7 +4,7 @@
 import { originalGenres, blueprintSchema } from '../src/mix-plan.mjs';
 import { partContext, partFeels, partLoop } from '../src/core/part-options.ts';
 import type { PartNote, PartOption, PartRequest } from '../src/core/part-options.ts';
-import { beatKinds, beatLoop, beatPitches, beatSteps } from '../src/core/beat.ts';
+import { beatFill, beatKinds, beatLoop, beatPitches, beatSteps } from '../src/core/beat.ts';
 import type { BeatRequest } from '../src/core/beat.ts';
 import { beatSounds, beatTone } from '../src/core/beat-sounds.ts';
 import type { BeatTone } from '../src/core/beat-sounds.ts';
@@ -98,6 +98,18 @@ function repairTone(tone: unknown, role: keyof typeof beatSounds, genre: string)
     bright: amount('bright'), drive: amount('drive'), echo: amount('echo'), space: amount('space'), swing: amount('swing')};
 }
 
+// The bar before a new section. Silence there is a choice, but a forgotten bar and drums that stop are slips: then the verse goes on.
+function repairFill(written: unknown, verse: PartNote[], role: keyof typeof beatSounds): PartNote[] {
+  const from = beatLoop - beatFill, given = Array.isArray(written) ? repairNotes(written, beatLoop, beatPitches(role)) : [];
+  if (Array.isArray(written) && !written.length && role !== 'drums') return [];
+  // Some models count this bar as the fourth one.
+  const own = given.length && given[0][0] >= from ? given.map(([start, ...rest]) => [start - from, ...rest]) : given;
+  const going = verse.filter(([start, , length]) => start + length > from).map(([start, pitch, length, velocity]) =>
+    [Math.max(0, start - from), pitch, start + length - Math.max(start, from), velocity]);
+  const bar = repairNotes(own, beatFill, beatPitches(role));
+  return (bar.length ? bar : repairNotes(going, beatFill, beatPitches(role))).slice(0, 32);
+}
+
 export function repairBeat(plan: unknown, request: BeatRequest): unknown {
   if (!record(plan) || !Array.isArray(plan.parts)) return plan;
   // The right order, and a part that nobody asked for goes.
@@ -106,9 +118,11 @@ export function repairBeat(plan: unknown, request: BeatRequest): unknown {
     if (!part) return [];
     const sections = beatKinds.filter(kind => Array.isArray(part.sections) && part.sections.includes(kind));
     const phrase = (notes: unknown) => Array.isArray(notes) ? repairNotes(notes, beatLoop, beatPitches(role)) : [];
-    const verse = phrase(part.verse), hook = phrase(part.hook);
+    const first = phrase(part.verse), second = phrase(part.hook);
     // An instrument with one phrase plays it everywhere.
-    return [{...part, tone: repairTone(part.tone, role, request.plan.genre), sections: sections.length ? sections : [...beatKinds], verse: verse.length ? verse : hook, hook: hook.length ? hook : verse}];
+    const verse = first.length ? first : second, hook = second.length ? second : first;
+    return [{...part, tone: repairTone(part.tone, role, request.plan.genre), sections: sections.length ? sections : [...beatKinds], verse, hook,
+      fill: repairFill(part.fill, verse, role)}];
   });
   return {...plan, parts};
 }

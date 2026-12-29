@@ -17,8 +17,9 @@ export type BeatPlan = {
 };
 export type BeatKind = typeof beatKinds[number];
 // `sections` says where the part plays. The hook plays its own phrase, the other sections play the verse.
+// `fill` is one bar that leads to the next section, an empty one is a bar of silence.
 // `tone` is the sound of the part, see beat-sounds.ts.
-export type BeatPart = { role: BeatRole; tone: import('./beat-sounds.ts').BeatTone; sections: BeatKind[]; verse: BeatNote[]; hook: BeatNote[] };
+export type BeatPart = { role: BeatRole; tone: import('./beat-sounds.ts').BeatTone; sections: BeatKind[]; verse: BeatNote[]; hook: BeatNote[]; fill: BeatNote[] };
 // `written` are parts of the other steps, so a step can also be written once more when the beat is ready.
 // `facts` is what the studio found about the artist or the genre, or an empty text.
 export type BeatRequest = { plan: BeatPlan; step: number; written: BeatPart[]; facts: string };
@@ -28,23 +29,25 @@ export const beatKinds = ['intro', 'verse', 'hook', 'bridge', 'outro'] as const;
 const beatKindOf: Record<BeatSection['id'], BeatKind> = { i: 'intro', v: 'verse', h: 'hook', d: 'hook', b: 'bridge', f: 'outro' };
 // A phrase of four bars. Every section of a plan is a whole number of phrases.
 export const beatLoop = 64;
+export const beatFill = 16;
 // Characters of JSON for the notes of the earlier parts, see partBudget. The facts take a part of them: prose needs
 // about half as many tokens as numbers.
 const beatBudget = { all: 2200, phrase: 600 };
 
 export const beatFacts = 700;
 
-const beatNotesSchema = { type: 'array', minItems: 1, maxItems: 96, items: {
+const beatNoteList = (minItems: number, maxItems: number) => ({ type: 'array', minItems, maxItems, items: {
   type: 'array', minItems: 4, maxItems: 4, items: { type: 'integer', minimum: 0, maximum: 127 },
-} };
+} });
+const beatNotesSchema = beatNoteList(1, 96), beatFillNotes = 32;
 export const beatSchema = {
   type: 'object', additionalProperties: false, required: ['parts'], properties: {
     parts: { type: 'array', minItems: 2, maxItems: 2, items: {
-      type: 'object', additionalProperties: false, required: ['role', 'tone', 'sections', 'verse', 'hook'], properties: {
+      type: 'object', additionalProperties: false, required: ['role', 'tone', 'sections', 'verse', 'hook', 'fill'], properties: {
         role: { type: 'string', enum: partRoles },
         tone: beatToneSchema,
         sections: { type: 'array', minItems: 1, maxItems: beatKinds.length, items: { type: 'string', enum: beatKinds } },
-        verse: beatNotesSchema, hook: beatNotesSchema,
+        verse: beatNotesSchema, hook: beatNotesSchema, fill: beatNoteList(0, beatFillNotes),
       },
     } },
   },
@@ -78,12 +81,14 @@ export function planVelocity(plan: BeatPlan, id: BeatSection['id'], role: BeatRo
 
 function validateBeatPart(part: unknown): BeatPart {
   const wrong = 'Некоректні партії біта';
-  partCheck(partFields(part, 'hook|role|sections|tone|verse') && partRoles.includes(part.role as BeatRole), wrong);
+  partCheck(partFields(part, 'fill|hook|role|sections|tone|verse') && partRoles.includes(part.role as BeatRole), wrong);
   const { role, sections, tone } = part as BeatPart;
   validateBeatTone(tone, role);
   partCheck(Array.isArray(sections) && sections.length >= 1 && new Set(sections).size === sections.length &&
     sections.every(kind => beatKinds.includes(kind)), wrong);
   for (const notes of [part.verse, part.hook]) validatePartNotes(notes, beatLoop, beatPitches(role), wrong);
+  partCheck(Array.isArray(part.fill) && part.fill.length <= beatFillNotes, wrong);
+  if (part.fill.length) validatePartNotes(part.fill, beatFill, beatPitches(role), wrong);
   return part as BeatPart;
 }
 
@@ -134,17 +139,26 @@ export function beatContext({ plan, step, written, facts }: BeatRequest) {
 // Puts the parts in place of the notes that the built-in generator wrote for the same plan. The first six tracks
 // of a new project have the order of partRoles. A part that the model did not write keeps the notes of the generator.
 export function applyBeat(project: Pick<BeatSong, 'tracks'>, plan: BeatPlan, parts: readonly BeatPart[]) {
-  for (const { role, sections, verse, hook } of parts.map(validateBeatPart)) {
-    project.tracks[partRoles.indexOf(role)].notes = planSections(plan).flatMap(({ id, start, bars }) => {
-      const kind = beatKindOf[id], notes = kind === 'hook' ? hook : verse;
+  const song = planSections(plan);
+  for (const { role, sections, verse, hook, fill } of parts.map(validateBeatPart)) {
+    project.tracks[partRoles.indexOf(role)].notes = song.flatMap(({ id, start, bars }, at) => {
+      const kind = beatKindOf[id], phrase = kind === 'hook' ? hook : verse;
       // The plan was approved, so the instrument it puts in front plays there in any case.
       if (!sections.includes(kind) && planPlace(plan, id).focus !== role) return [];
-      return notes.flatMap(([at, pitch, length, velocity]) => {
-        // Another note of the same pitch stops this one, see applyPartOption().
-        const next = Math.min(...notes.filter(n => n[1] === pitch && n[0] > at).map(n => n[0]), at + length);
-        const v = planVelocity(plan, id, role, velocity / 127);
-        return Array.from({ length: bars * 16 / beatLoop }, (_, i) => ({ s: start * 16 + i * beatLoop + at, n: pitch, d: next - at, v }));
-      });
+      // The last bar of every eight and of the section leads to what comes next. The song ends without one.
+      const turn = beatLoop - beatFill, turned: BeatNote[] = [
+        ...phrase.filter(n => n[0] < turn).map(([s, n, d, v]): BeatNote => [s, n, Math.min(d, turn - s), v]),
+        ...fill.map(([s, n, d, v]): BeatNote => [s + turn, n, d, v]),
+      ];
+      const loops = bars * 16 / beatLoop, last = at === song.length - 1;
+      return Array.from({ length: loops }, (_, i) => {
+        const end = i === loops - 1, notes = !(last && end) && (end || i % 2 === 1) ? turned : phrase;
+        return notes.map(([s, n, length, velocity]) => {
+          // Another note of the same pitch stops this one, see applyPartOption().
+          const next = Math.min(...notes.filter(other => other[1] === n && other[0] > s).map(other => other[0]), s + length);
+          return { s: start * 16 + i * beatLoop + s, n, d: next - s, v: planVelocity(plan, id, role, velocity / 127) };
+        });
+      }).flat();
     }).sort((a, b) => a.s - b.s || a.n - b.n);
   }
 }
