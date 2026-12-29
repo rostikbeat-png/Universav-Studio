@@ -1,20 +1,25 @@
 function layerMenu(){
   if(!guard())return;
-  modal(txt('Аудіошари','Audio layers'),`<p>${txt('Розділення на атаки, бас, центр і залишок. Алгоритм аналізує частоти та стерео. У центрі можуть залишитися інструменти. До 180 с.','Separate transients, bass, centre and residual using spectrum and stereo. Instruments can remain in the centre. Up to 180 s.')}</p>
-   <div class="row"><button id="splitLayers" class="primary">${txt('На доріжки','To tracks')}</button><button id="saveLayers">WAV · ZIP</button></div>
-   <p>${txt('Для окремого вокалу можна додати два тихих дублі зі зміщенням у часі й висоті.','For isolated vocals add two quiet doubles with small pitch and time offsets.')}</p>
-   <button id="doubleVox">${txt('Стереодубль','Stereo double')}</button><progress hidden id="splitPct" max="1"></progress>`);
-  for(const id of ['splitLayers','saveLayers','doubleVox'])$(id).onclick=()=>processLayers(id).catch(e=>{
-    if($('splitPct'))for(const b of $('modal').querySelectorAll('button[id]'))b.disabled=false;fail(e);
-  });
+  modal(tr('Аудіошари'),'<studio-audio-layers style="display:contents"></studio-audio-layers>');
 }
-async function processLayers(id){
-  const source=p,t=current(),note=t.notes[editorSelection.clip],stamp=rev,el=$('splitPct');
-  const valid=()=>p===source && rev===stamp && el.isConnected && $('modal').open && !t.lock;
-  if(!valid()||!note?.src)return;
-  const doubles=id==='doubleVox',zip=id==='saveLayers';
+async function processLayers(mode,progress){
+  const dialog=$('modal').querySelector('studio-audio-layers');
+  const source=documentStore.project,stamp=documentStore.revision,index=editorSelection.track,clip=editorSelection.clip;
+  const t=source?.tracks[index],note=t?.notes[clip];
+  const valid=()=>dialog?.isConnected && $('modal').open && documentStore.active &&
+    documentStore.project===source && documentStore.revision===stamp &&
+    source.tracks[index]===t && !t.lock && t.notes[clip]===note;
+  if(!note?.src||!valid())return;
+  try {
+    await renderAudioLayers(mode,t,note,progress,valid);
+  } catch(error) {
+    // A canceled render must not put an error in a newer dialog.
+    if(valid() || (dialog.isConnected && !$('modal').open))throw error;
+  }
+}
+async function renderAudioLayers(mode,t,note,progress,valid){
+  const doubles=mode==='double',zip=mode==='zip';
   if(!zip&&p.tracks.length+(doubles?2:4)>80)throw Error(tr('Досягнуто 80 доріжок'));
-  for(const b of $('modal').querySelectorAll('button[id]'))b.disabled=true;
   const buf=await clipBuf(note,p);
   if(!valid())return;
   if(doubles){
@@ -30,13 +35,12 @@ async function processLayers(id){
       }
     });
   }
-  if(buf.duration>180)throw Error(txt('Вибери кліп до 180 с','Choose a clip up to 180 s'));
+  if(buf.duration>180)throw Error(tr("Вибери кліп до 180 с"));
   if(!zip&&hosted&&!localDesk.fits(p,buf.length*4*4))
-    throw Error(txt('Перевищено розмір проєкту. Обери WAV · ZIP або офлайн-версію.','Project size limit. Choose WAV · ZIP or offline mode.'));
-  el.hidden=false;
+    throw Error(tr("Перевищено розмір проєкту. Обери WAV · ZIP або офлайн-версію."));
   const samples=await separateSignal(buf.getChannelData(0),buf.getChannelData(buf.numberOfChannels>1?1:0),buf.sampleRate,async value=>{
-    if(!valid())throw Error(txt('Обробку скасовано','Processing cancelled'));
-    el.value=value;await new Promise(resolve=>setTimeout(resolve,1));
+    if(!valid())throw Error(tr("Обробку скасовано"));
+    progress(value);await new Promise(resolve=>setTimeout(resolve,1));
   });
   const result=[],files={};
   for(let i=0;i<4;i++){
@@ -58,7 +62,7 @@ async function processLayers(id){
   if(!valid())return;
   $('modal').close();
   if(zip)return download('Layers.zip',fflate.zipSync(files,{level:0}),'application/zip');
-  commit(txt('Розділити запис','Separate recording'),()=>{
+  commit(tr("Розділити запис"),()=>{
     note.muted=true;
     editorSelection.track=p.tracks.length;editorSelection.clip=0;
     p.tracks.push(...result);

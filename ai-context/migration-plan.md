@@ -139,7 +139,7 @@ Small and independent pieces first.
   - [x] Sharing, VST3
   - [x] Limiter comparison
   - [x] Mastering
-  - [ ] Audio layers
+  - [x] Audio layers. `tests/audio-layers-browser.mjs` covers the three actions, undo and cancellation.
   - [ ] Local producer panel in `drawProducer()` and the panel head in `coproducer.js`
   - [x] Save conflict notice, sign-in frame, paid arrangement dialog
   Check: the test runs on the page before and after the change with the same result, see `tests/dialogs-browser.mjs`.

@@ -187,6 +187,7 @@ const studioBridge = (() => {
       },
       selectClip: index => focusTrack(editorSelection.track, Math.floor(current().notes[index].s / 16), index),
       layerMenu: () => layerMenu(),
+      processLayers: (mode, progress) => processLayers(mode, progress).catch(fail),
       previewClip: () => clipBuf(current().notes[editorSelection.clip], p).then(preview).catch(fail),
       clipEdit(key, value) {
         if (key === 's') value = num(value, 0, bars(p)*16-1);

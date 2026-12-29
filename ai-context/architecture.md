@@ -29,7 +29,7 @@ Vite bundles `web/main.tsx` and React into a second inline script. The offline b
 | `core/producer-plan.ts` | Style, tempo, key and length in a request, note edits by rules, key change, added and removed notes. New songs, descriptions and approval remain in producer.js. |
 | `core/project-commands.ts` | Text commands and the tempo, key, clip, section, fade, name and note edits that they make. Instruments, drums, mixer and effects, the preview and its approval remain in producer-actions.js. |
 | `core/project-report.ts` | "Done" after an edit: what differs between the project before and after it. |
-| `separate-signal.ts` | Four-layer stereo separation on PCM arrays. The dialog, cancellation and WAV export remain in separate.js. |
+| `separate-signal.ts` | Four-layer stereo separation on PCM arrays. The dialog is in `web/islands/AudioLayers.tsx`. Cancellation, WAV export and project edits stay in `src/separate.js`. |
 | `music.js` | Project model, composing rules, `$`, `esc`, `copy` |
 | `core/edit-history.ts` | Typed undo and redo stacks. Retains 18 edits in memory and exports the last 12 undo entries in the existing offline format. Snapshots share the tracks that did not change, so they are read-only: clone before editing. |
 | `core/document-store.ts` | Owns active document, revision and session status. Normal edits preserve document identity for playback. Opening, restoring and applying an approved replacement publish a new reference. The dashboard placeholder is inactive. |

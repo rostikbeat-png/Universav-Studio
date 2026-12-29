@@ -1,4 +1,12 @@
 const english = {
+  "Розділення на атаки, бас, центр і залишок. Алгоритм аналізує частоти та стерео. У центрі можуть залишитися інструменти. До 180 с.": "Separate transients, bass, centre and residual using spectrum and stereo. Instruments can remain in the centre. Up to 180 s.",
+  "На доріжки": "To tracks",
+  "Для окремого вокалу можна додати два тихих дублі зі зміщенням у часі й висоті.": "For isolated vocals add two quiet doubles with small pitch and time offsets.",
+  "Стереодубль": "Stereo double",
+  "Вибери кліп до 180 с": "Choose a clip up to 180 s",
+  "Перевищено розмір проєкту. Обери WAV · ZIP або офлайн-версію.": "Project size limit. Choose WAV · ZIP or offline mode.",
+  "Обробку скасовано": "Processing cancelled",
+  "Розділити запис": "Separate recording",
   "Немає чутного сигналу для мастерингу.": "No audible signal to master.",
   "Проєкт змінився. Повтори аналіз.": "Project changed. Run analysis again.",
   "Пік, dBFS": "Sample peak, dBFS",

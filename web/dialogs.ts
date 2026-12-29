@@ -19,7 +19,11 @@ export interface MasterReport {
 type MasterTarget = MasterPlan['target'];
 type MasterEngine = 'rules' | 'qwen';
 
+export type LayerMode = 'tracks' | 'zip' | 'double';
+
 export interface DialogActions {
+  processLayers(mode: LayerMode, progress: (value: number) => void): Promise<void>;
+
   masteringControls(): {
     chosen: MasterTarget; engine: MasterEngine; busy: boolean; targets: Record<MasterTarget, number>;
     available: boolean; enabled?: boolean; cancelLabel: string;

@@ -158,7 +158,7 @@ Task 2 and its four follow-ups are complete locally. The account limit remains 1
 
 Task 3 (A.9) is complete locally. Commands, mix and parts share up to four turns. If any proposed turn comes from another service, sending the history requires an extra opt-in for this request. Without it only the current request and its selected place go along with the usual project data. The history is never saved in the project. See [GROQ-SETUP.md](GROQ-SETUP.md).
 
-Task 4 has started. Limiter comparison and mastering are now React dialogs. Audio layers are next. Manual JSON exchange for assistant plans has been removed. Ordinary project files, AI model selection and saving stay unchanged. Keep running just one heavy command at a time. The notes about branches and the original failures below describe the initial handoff.
+Task 4 has started. Limiter comparison and mastering are now React dialogs. Audio layers are complete. The remaining 4.13 item is the producer panel and its header. Manual JSON exchange for assistant plans has been removed. Ordinary project files, AI model selection and saving stay unchanged. Keep running just one heavy command at a time. The notes about branches and the original failures below describe the initial handoff.
 
 ### What is where (initial handoff)
 
@@ -204,7 +204,7 @@ Keep select(), draw() and engineView() in src/coproducer.js independent of produ
 **Task 4. The rest of step 4.13.** Follow the checklist in the migration plan. Follow `.agents/skills/migrate-ui-to-react/SKILL.md`: the test comes first and passes on the old code, then the same test passes on the new one. Texts go word for word to `tr()` and `src/english.js`. If a Ukrainian text already has another English one there, keep the pair where it is.
 
 - Limiter comparison is complete in `web/islands/LimiterCompare.tsx`. Mastering is complete in `web/islands/Mastering.tsx`. The component sends five numeric parameters for refinement and application. Rendering, metrics, playback and project checks stay in `src/mastering.js`. Reopening the dialog ignores the previous queued close. Tests: `tests/limiter-browser.mjs`, `tests/mastering-browser.mjs`.
-- Audio layers in `src/separate.js` must stop when the dialog closes, the project changes or the track is locked. Follow the example of `renderVst()` in `src/session.js`.
+- `web/islands/AudioLayers.tsx` controls the three actions and progress. `src/separate.js` checks the open dialog, document, revision, track and clip before publishing a result. `tests/audio-layers-browser.mjs` checks the stereo double, four tracks, ZIP export, undo and cancellation.
 - The right column, after task 3: `drawProducer()` in `src/desktop.js`. First the head, a string that goes to `coProducer.draw()`, `drawStudio()` and `producerParts.draw()` and leaves `<div id="talk">` open. Then the local panel. Then remove `soundArt()`, `web/SoundArt.tsx` replaces it.
 
 **Task 5. The model writes a whole beat.** "Create track" takes only a plan from the model and the built-in generator writes the notes, so two artists of one genre sound close. The owner wants a beat "in the style of" an artist. The rules of phase A apply: options first, nothing changes before the choice, one undo, consent. The free Groq plan may allow about 8000 tokens a minute, so the parts have to come one after another.
