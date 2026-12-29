@@ -75,6 +75,7 @@ const english = {
   "Кредити: ": "Credits: ",
   "Нехай напише модель: ": "Let the model write: ",
   "Написати ще раз: ": "Write again: ",
+  "Звуки: ": "Sounds: ",
   "Нехай напише модель": "Let the model write",
   "Написати ще раз": "Write again",
   "Послухати біт": "Listen to the beat",

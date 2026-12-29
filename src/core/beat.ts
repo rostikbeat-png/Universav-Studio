@@ -1,5 +1,6 @@
 import { keys, scale } from './music-theory.ts';
 import { isPartDrum, partCheck, partDrums, partFields, partRoles, partThin, partWindows, validatePartNotes } from './part-options.ts';
+import { beatSoundList, beatToneSchema, validateBeatTone } from './beat-sounds.ts';
 import { validateBlueprint } from '../mix-plan.mjs';
 
 // A whole beat by a model: after the plan it writes six parts, two at a time, each pair with the notes
@@ -16,7 +17,8 @@ export type BeatPlan = {
 };
 export type BeatKind = typeof beatKinds[number];
 // `sections` says where the part plays. The hook plays its own phrase, the other sections play the verse.
-export type BeatPart = { role: BeatRole; sections: BeatKind[]; verse: BeatNote[]; hook: BeatNote[] };
+// `tone` is the sound of the part, see beat-sounds.ts.
+export type BeatPart = { role: BeatRole; tone: import('./beat-sounds.ts').BeatTone; sections: BeatKind[]; verse: BeatNote[]; hook: BeatNote[] };
 // `written` are parts of the other steps, so a step can also be written once more when the beat is ready.
 export type BeatRequest = { plan: BeatPlan; step: number; written: BeatPart[] };
 
@@ -26,7 +28,7 @@ const beatKindOf: Record<BeatSection['id'], BeatKind> = { i: 'intro', v: 'verse'
 // A phrase of four bars. Every section of a plan is a whole number of phrases.
 export const beatLoop = 64;
 // Characters of JSON for the notes of the earlier parts, see partBudget.
-const beatBudget = { all: 2800, phrase: 700 };
+const beatBudget = { all: 2200, phrase: 600 };
 
 const beatNotesSchema = { type: 'array', minItems: 1, maxItems: 96, items: {
   type: 'array', minItems: 4, maxItems: 4, items: { type: 'integer', minimum: 0, maximum: 127 },
@@ -34,8 +36,9 @@ const beatNotesSchema = { type: 'array', minItems: 1, maxItems: 96, items: {
 export const beatSchema = {
   type: 'object', additionalProperties: false, required: ['parts'], properties: {
     parts: { type: 'array', minItems: 2, maxItems: 2, items: {
-      type: 'object', additionalProperties: false, required: ['role', 'sections', 'verse', 'hook'], properties: {
+      type: 'object', additionalProperties: false, required: ['role', 'tone', 'sections', 'verse', 'hook'], properties: {
         role: { type: 'string', enum: partRoles },
+        tone: beatToneSchema,
         sections: { type: 'array', minItems: 1, maxItems: beatKinds.length, items: { type: 'string', enum: beatKinds } },
         verse: beatNotesSchema, hook: beatNotesSchema,
       },
@@ -71,8 +74,9 @@ export function planVelocity(plan: BeatPlan, id: BeatSection['id'], role: BeatRo
 
 function validateBeatPart(part: unknown): BeatPart {
   const wrong = 'Некоректні партії біта';
-  partCheck(partFields(part, 'hook|role|sections|verse') && partRoles.includes(part.role as BeatRole), wrong);
-  const { role, sections } = part as BeatPart;
+  partCheck(partFields(part, 'hook|role|sections|tone|verse') && partRoles.includes(part.role as BeatRole), wrong);
+  const { role, sections, tone } = part as BeatPart;
+  validateBeatTone(tone, role);
   partCheck(Array.isArray(sections) && sections.length >= 1 && new Set(sections).size === sections.length &&
     sections.every(kind => beatKinds.includes(kind)), wrong);
   for (const notes of [part.verse, part.hook]) validatePartNotes(notes, beatLoop, beatPitches(role), wrong);
@@ -111,10 +115,12 @@ export function beatContext({ plan, step, written }: BeatRequest) {
       const { drums, range } = beatPitches(role);
       return { role, ...(range ? { lowestPitch: range[0], highestPitch: range[1] } : { drumPitches: drums }) };
     }),
-    written: parts.map(({ role, sections, verse, hook }) => {
+    // Only the sounds of this step. The melodic instruments share one list.
+    sounds: step === 2 ? { 'lead and atmosphere': beatSoundList('lead') } : Object.fromEntries(beatSteps[step].map(role => [role, beatSoundList(role)])),
+    written: parts.map(({ role, tone, sections, verse, hook }) => {
       const drum = isPartDrum(role), kept = { verse: partThin(verse, drum, room), hook: partThin(hook, drum, room) };
       const cut = verse.length + hook.length - kept.verse.length - kept.hook.length;
-      return { role, sections, ...kept, ...(cut ? { cut } : {}) };
+      return { role, sound: tone.sound, sections, ...kept, ...(cut ? { cut } : {}) };
     }),
   };
 }

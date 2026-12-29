@@ -6,6 +6,8 @@ import { partContext, partFeels, partLoop } from '../src/core/part-options.ts';
 import type { PartNote, PartOption, PartRequest } from '../src/core/part-options.ts';
 import { beatKinds, beatLoop, beatPitches, beatSteps } from '../src/core/beat.ts';
 import type { BeatRequest } from '../src/core/beat.ts';
+import { beatSounds, beatTone } from '../src/core/beat-sounds.ts';
+import type { BeatTone } from '../src/core/beat-sounds.ts';
 import type { Project } from '../src/core/project.d.ts';
 
 type Fields = Record<string, unknown>;
@@ -84,6 +86,18 @@ export function repairParts(plan: unknown, project: Project, request: PartReques
   return {...plan, options};
 }
 
+// A sound that the studio does not have becomes the usual one of the genre, the numbers go into their limits.
+function repairTone(tone: unknown, role: keyof typeof beatSounds, genre: string): BeatTone {
+  const usual = beatTone(role, genre), given = record(tone) ? tone : {};
+  const name = typeof given.sound === 'string' ? given.sound.trim().toLowerCase() : '';
+  const amount = (key: Exclude<keyof BeatTone, 'sound'>) => {
+    const n = numeric(given[key]);
+    return n === undefined ? usual[key] : clamp(Math.round(n), 0, 100);
+  };
+  return {sound: Object.hasOwn(beatSounds[role], name) ? name : usual.sound,
+    bright: amount('bright'), drive: amount('drive'), echo: amount('echo'), space: amount('space'), swing: amount('swing')};
+}
+
 export function repairBeat(plan: unknown, request: BeatRequest): unknown {
   if (!record(plan) || !Array.isArray(plan.parts)) return plan;
   // The right order, and a part that nobody asked for goes.
@@ -94,7 +108,7 @@ export function repairBeat(plan: unknown, request: BeatRequest): unknown {
     const phrase = (notes: unknown) => Array.isArray(notes) ? repairNotes(notes, beatLoop, beatPitches(role)) : [];
     const verse = phrase(part.verse), hook = phrase(part.hook);
     // An instrument with one phrase plays it everywhere.
-    return [{...part, sections: sections.length ? sections : [...beatKinds], verse: verse.length ? verse : hook, hook: hook.length ? hook : verse}];
+    return [{...part, tone: repairTone(part.tone, role, request.plan.genre), sections: sections.length ? sections : [...beatKinds], verse: verse.length ? verse : hook, hook: hook.length ? hook : verse}];
   });
   return {...plan, parts};
 }

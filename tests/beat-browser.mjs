@@ -28,7 +28,8 @@ const server = `
   window.quota={daily:8,remaining:8,reset:Date.now()+36e5,cost:1};
   window.plan={genre:'dark trap',tempo:142,key:'A',mode:'minor',bars:32,intro:{energy:'low',focus:'atmosphere'},main:{energy:'high',focus:'bass'},outro:{energy:'medium',focus:'lead'}};
   window.notes={drums:36,percussion:42,bass:33,chords:57,lead:72,atmosphere:60};window.lift=0;
-  window.parts=step=>[['drums','percussion'],['bass','chords'],['lead','atmosphere']][step].map(role=>({role,sections:['verse','hook'],
+  window.tones={drums:{sound:'boombap',swing:50},bass:{sound:'reese',drive:50},lead:{sound:'flute'}};
+  window.parts=step=>[['drums','percussion'],['bass','chords'],['lead','atmosphere']][step].map(role=>({role,tone:{...beatTone(role,'drill'),...tones[role]},sections:['verse','hook'],
     verse:[[lift,notes[role],4,100]],hook:[[lift,notes[role],4,120],[32,notes[role],8,90]]}));
   window.info=(id,provider,tasks)=>({id,provider,label:id,tasks,free:true,external:true,consent:'external-free-v1'});
   window.ai={provider:'free',reason:'',engines:[],models:['${model}','${router}','${plain}'],modelInfo:[
@@ -88,7 +89,7 @@ try {
       await is("[$('beatConsent').required,$('beatConsent').checked,$('beatStart').textContent,$('mixApprove').textContent]",
         [true, false, 'Модель напише ноти · 3 кр.', 'Створити новий проєкт за правилами студії · 0 кр.']);
       assert.match(await E("$('beatConsent').parentElement.textContent"),
-        /3 зовнішні запити безкоштовного рівня API OpenRouter.*3 кредити.*Написати ще раз.*опис треку, план .* і ноти, які модель уже написала.*Дані ваших проєктів не передаються\. Платні моделі не підставляються/);
+        /3 зовнішні запити безкоштовного рівня API OpenRouter.*3 кредити.*Написати ще раз.*опис треку, план .* ноти та вибрані звуки, які модель уже написала.*Дані ваших проєктів не передаються\. Платні моделі не підставляються/);
       await shot('beat-plan.png');
       await E("$('beatStart').click();studioBridge.actions.startBeat(new FormData())");
       await is('[calls.length,producerBeat.busy()]', [1, false], 'nothing without the consent');
@@ -105,6 +106,8 @@ try {
           ['beat,consent,model,prompt', router, 'external-free-beat-v1', 'біт у стилі Travis Scott 64 bars', step, roles, true]));
       await is("new Set(calls.slice(1).map(c=>c[1].request)).size", 3);
       await is("[kinds(),quota.remaining]", [['done', 'done', 'done'], 4]);
+      await is("[...document.querySelectorAll('.beatSounds')].map(e=>e.textContent)",
+        ['Звуки: Набір бум-беп · Кабаса і тамбурин', 'Звуки: Різ-бас · Піаніно', 'Звуки: Флейта · М’який пад']);
       await shot('beat-ready.png');
       await same();
       await E("$('beatListen').click();[...document.querySelectorAll('.beatListen button')].at(-1).click()");
@@ -113,6 +116,8 @@ try {
       await wait("document.querySelector('.postCreate')");
       await is("[saved.length-before[2],saved.at(-1).bpm,saved.at(-1).tracks[0].notes.map(n=>[n.s,n.n]).slice(0,2),p.bpm,p.name!=='My song',calls.length]", [1, 142, [[64, 36], [128, 36]], 142, true, 4]);
       assert.match(await E("saved.at(-1).log.at(-1)"), /Ноти написала модель OpenRouter Free$/);
+      await is("[saved.at(-1).swing,saved.at(-1).kit,saved.at(-1).tracks.slice(0,4).map(t=>[t.inst,t.wave,t.inst==='sample'?bank[t.sample].cat:null,t.rack.map(f=>f.id+f.v).join()])[1],bank[p.tracks[3].sample].cat,p.tracks[3].inst,p.master.rack.map(f=>f.id+!!f.smooth)]",
+        [.24, 2, ['synth', 'sawtooth', null, 'drive0.3'], 'Флейта', 'sample', ['limittrue']]);
       await is('problems', []);
     });
 

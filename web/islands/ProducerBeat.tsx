@@ -41,7 +41,7 @@ export function ProducerBeat({ beat }: { beat: BeatView }) {
     </>}
     {state === 'ready' && <button id="beatSave" className="primary" onClick={actions.saveBeat}>{tr("Зберегти як новий проєкт")}</button>}
     <ol className="beatSteps">{steps.map((s, i) => <li key={i} className={s.kind}>
-      <div><b>{s.label}</b><small>{s.note}</small></div>
+      <div><b>{s.label}</b><small>{s.note}</small>{s.sounds && <small className="beatSounds">{tr("Звуки: ") + s.sounds}</small>}</div>
       {state === 'ready' && <button type="button" className="ghost" disabled={!beat.credits} onClick={() => actions.rewriteBeat(i)}
         aria-label={(s.kind === 'rules' ? tr("Нехай напише модель: ") : tr("Написати ще раз: ")) + s.label + cost(1)}>
         {(s.kind === 'rules' ? tr("Нехай напише модель") : tr("Написати ще раз")) + cost(1)}</button>}

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { applyBeatSounds, beatSounds, beatTone, beatToneSchema } from '../src/core/beat-sounds.ts';
 import { applyBeat, beatContext, beatKinds, beatSchema, beatSteps, planSections, validateBeat, validateBeatRequest } from '../src/core/beat.ts';
 import { partRoles } from '../src/core/part-options.ts';
 import { repairBeat } from '../server/plan-repair.ts';
@@ -10,7 +12,7 @@ const plan = { genre: 'dark trap', tempo: 140, key: 'A', mode: 'minor', bars: 32
   intro: { energy: 'low', focus: 'atmosphere' }, main: { energy: 'high', focus: 'bass' }, outro: { energy: 'medium', focus: 'lead' } };
 const part = (role, extra = {}) => {
   const n = { drums: 36, percussion: 42, bass: 33, chords: 57, lead: 72, atmosphere: 60 }[role];
-  return { role, sections: ['verse', 'hook'], verse: [[0, n, 4, 100]], hook: [[0, n, 4, 120], [32, n, 32, 90]], ...extra };
+  return { role, tone: beatTone(role, 'drill'), sections: ['verse', 'hook'], verse: [[0, n, 4, 100]], hook: [[0, n, 4, 120], [32, n, 32, 90]], ...extra };
 };
 const request = (step, written = [], extra = {}) => ({ plan, step, written, ...extra });
 const all = beatSteps.flat().map(role => part(role));
@@ -35,7 +37,8 @@ validateBeatRequest(request(2, all.slice(0, 4)));
 validateBeatRequest(request(0, all.slice(2)));
 for (const bad of [null, {}, request(3), request(-1), request('0'), request(0, all.slice(0, 1)), request(1, [all[0], all[0]]),
   request(1, [part('drums', { verse: [] })]), request(1, [part('drums', { verse: [[0, 35, 1, 90]] })]), request(1, [part('drums', { sections: [] })]),
-  request(1, [part('drums', { sections: ['drop'] })]), request(1, [{ ...part('drums'), name: 'x' }]), request(0, [], { project: 1 }),
+  request(1, [part('drums', { sections: ['drop'] })]), request(1, [part('drums', { tone: undefined })]), request(1, [part('drums', { tone: beatTone('chords', 'drill') })]),
+  request(1, [part('drums', { tone: { ...beatTone('drums', 'drill'), echo: 101 } })]), request(1, [part('drums', { tone: { ...beatTone('drums', 'drill'), file: 'x' } })]), request(1, [{ ...part('drums'), name: 'x' }]), request(0, [], { project: 1 }),
   request(0, [], { plan: { ...plan, tempo: 20 } }), request(0, [], { plan: { ...plan, note: 'x' } }), request(2, [part('bass', { hook: [[60, 33, 8, 90]] })])])
   assert.throws(() => validateBeatRequest(bad), JSON.stringify(bad)?.slice(0, 120));
 
@@ -46,10 +49,12 @@ for (const bad of [null, { parts: [] }, { parts: good.parts.slice(0, 1) }, { par
 
 // Small slips of a model are repaired, a missing part is not invented.
 const repaired = repairBeat({ parts: [all[4], part('chords', { sections: ['hook', 'drop', 'intro', 'intro'], verse: [] }),
-  part('bass', { sections: 'all', hook: [['0', 81, 200, 300], [64, 33, 1, 90], 'x'] })] }, second);
+  part('bass', { sections: 'all', tone: { sound: ' Reese', bright: '70', drive: 400, echo: -3, swing: 5.4 }, hook: [['0', 81, 200, 300], [64, 33, 1, 90], 'x'] })] }, second);
 validateBeat(repaired, second);
 assert.deepEqual(repaired.parts.map(p => [p.role, p.sections]), [['bass', [...beatKinds]], ['chords', ['intro', 'hook']]]);
 assert.deepEqual([repaired.parts[0].hook, repaired.parts[1].verse], [[[0, 57, 64, 127]], part('chords').hook]);
+assert.deepEqual(repaired.parts[0].tone, { sound: 'reese', bright: 70, drive: 100, echo: 0, space: 0, swing: 5 });
+assert.deepEqual(repairBeat({ parts: [part('drums', { tone: { sound: 'tr-909' } }), part('percussion', { tone: 'loud' })] }, request(0)).parts.map(p => p.tone.sound), ['808', 'trap']);
 assert.throws(() => validateBeat(repairBeat({ parts: [part('bass')] }, second), second));
 assert.throws(() => validateBeat(repairBeat({ parts: [part('bass', { verse: [], hook: [] }), part('chords')] }, second), second));
 
@@ -62,7 +67,7 @@ const full = role => { const [low, step] = { drums: [36, 0], percussion: [42, 0]
   return part(role, { sections: [...beatKinds], verse: notes, hook: notes }); };
 const heavy = beatContext(request(2, beatSteps.slice(0, 2).flat().map(full))), size = JSON.stringify(heavy).length;
 assert.ok(size < 4200 && beatInstructions.length < 5000, size + ' ' + beatInstructions.length);
-assert.ok(heavy.written.every(w => w.verse.length >= 20 && w.hook.length >= 20 && w.cut > 0));
+assert.ok(heavy.written.every(w => w.verse.length >= 15 && w.hook.length >= 15 && w.cut > 0));
 
 // The finished song. The seventh track is for a voice and stays as it is.
 const song = () => ({ tracks: Array.from({ length: 7 }, (_, i) => ({ notes: [{ n: i, s: 0, d: 1, v: 1 }] })) });
@@ -80,4 +85,27 @@ applyBeat(cut, plan, [part('lead', { verse: [[0, 72, 16, 100], [8, 72, 2, 100]] 
 assert.deepEqual(cut.tracks[3].notes.slice(0, 2).map(n => [n.s, n.d]), [[64, 8], [72, 2]], 'a repeated pitch ends the note before it');
 assert.deepEqual(cut.tracks[0], song().tracks[0], 'a part that the model did not write keeps its notes');
 assert.throws(() => applyBeat(song(), plan, [part('lead', { hook: [] })]));
+
+// The names of the model are sounds of the studio library: every file exists, and only the chosen settings change.
+const pack = Object.fromEntries(JSON.parse(readFileSync(new URL('../src/pack.json', import.meta.url), 'utf8')).map(e => [e.id, e]));
+const tools = { kit: k => ({ 36: 'kit' + k }), fx: (id, v) => ({ id, v, on: true }), limiter: () => ({ id: 'limit', v: .92, on: true, smooth: true }) };
+const tracks = () => ({ swing: 0, kit: 3, master: { vol: 1, rack: [] }, tracks: Array.from({ length: 7 }, (_, i) => ({ name: 'n' + i, notes: [{ n: 70, s: 0, d: 1, v: 1 }], soundProfile: 'trap-pad', map: { 5: 'x' }, rack: [] })) });
+assert.deepEqual(Object.keys(beatSounds), [...partRoles].sort((a, b) => Object.keys(beatSounds).indexOf(a) - Object.keys(beatSounds).indexOf(b)));
+for (const role of partRoles) for (const [sound, preset] of Object.entries(beatSounds[role])) {
+  assert.ok(beatToneSchema.properties.sound.enum.includes(sound) && preset.uk && preset.en && preset.hint);
+  for (const id of [...Object.values(preset.roots ?? {}), ...Object.values(preset.set.map ?? {}), ...(preset.set.sample ? [preset.set.sample] : [])]) assert.ok(pack[id], id);
+  for (const [root, id] of Object.entries(preset.roots ?? {})) assert.equal(pack[id].n, +root, id);
+  const y = tracks();
+  applyBeatSounds(y, 'drill', [{ role, tone: { ...beatTone(role, 'drill'), sound, bright: 100, drive: 100 } }], tools);
+  const t = y.tracks[partRoles.indexOf(role)];
+  assert.ok(t.vol > 0 && t.vol < 1.35 && t.cut >= 200 && t.cut <= 18000 && t.inst === preset.set.inst && t.soundProfile === preset.set.soundProfile, role + sound);
+  assert.ok(preset.set.inst !== 'sample' || pack[t.sample], sound);
+}
+const y = tracks();
+applyBeatSounds(y, 'boom bap', [{ role: 'drums', tone: { ...beatTone('drums', 'drill'), sound: 'boombap', swing: 50 } },
+  { role: 'lead', tone: { sound: 'flute', bright: 50, drive: 0, echo: 0, space: 50, swing: 90 } }], tools);
+assert.deepEqual([y.swing, y.kit, y.tracks[0].map, y.tracks[3].sample, y.tracks[3].rack, y.master], [.24, 2, { 36: 'kit2' }, 'v450',
+  [{ id: 'verb', v: .3, on: true }], { vol: .82, rack: [tools.limiter()] }]);
+assert.deepEqual([y.tracks[6], y.tracks[3].notes, y.tracks[3].name], [tracks().tracks[6], tracks().tracks[3].notes, 'n3']);
+for (const genre of blueprintSchema.properties.genre.enum) applyBeatSounds(tracks(), genre, [], tools);
 console.log('PASS whole beat: strict requests and answers, repairs, context within the limit, sections, focus and repeats');

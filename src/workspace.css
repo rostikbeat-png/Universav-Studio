@@ -1918,6 +1918,7 @@ aside {
 .beatSteps li.done {border-color:#395251;background:#223538}
 .beatSteps li.writing,.beatSteps li.waiting {border-color:var(--green)}
 .beatSteps b,.beatSteps small {display:block}
+.beatSteps .beatSounds {color:var(--text)}
 .beatListen {flex-wrap:wrap}
 .creationDesk #beatStart,.creationDesk #beatSave,.creationDesk #beatContinue {color:#102221;background:var(--green);border-color:transparent;min-height:40px}
 .creationDesk #beatStart:disabled,.creationDesk #beatContinue:disabled {opacity:.4}

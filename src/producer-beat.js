@@ -12,6 +12,11 @@ const producerBeat = (() => {
   const credits=()=>hosted?localDesk.profile().quota.remaining:0;
   const label=step=>beatSteps[step].map(role=>coProducer.focusLabels()[role]).join(" + ");
   const written=step=>beatSteps[step].every(role=>beat.parts.some(part=>part.role===role));
+  // What the model chose, for example: Drill kit · Triangle and rim.
+  const sounds=step=>beatSteps[step].map(role=>{
+    const sound=beatSounds[role][beat.parts.find(part=>part.role===role).tone.sound];
+    return t(sound.uk,sound.en);
+  }).join(" · ");
   const missing=()=>beatSteps.map((_,step)=>step).filter(step=>!written(step));
 
   // What the form of a finished plan says about this way to write the notes.
@@ -21,10 +26,10 @@ const producerBeat = (() => {
     return {
       credits:count, disabled:left<count,
       note:left<count?t("Для цілого біта потрібно "+count+" кредити, лишилося "+left+".","A whole beat needs "+count+" credits, "+left+" left."):
-        t("Модель пише партії парами: "+beatSteps.map((_,step)=>label(step).toLowerCase()).join("; ")+". Це займе до "+minutes(model)+" хв. Готовий біт ви спершу послухаєте.",
-          "The model writes the parts in pairs: "+beatSteps.map((_,step)=>label(step).toLowerCase()).join("; ")+". This takes up to "+minutes(model)+" min. You listen to the beat before anything is saved."),
-      consent:t("Погоджуюся на "+count+" зовнішні запити безкоштовного рівня API "+name+", один за одним ("+count+" кредити студії). Кожне «Написати ще раз» — ще один такий запит (1 кредит). Дозволяю передати "+name+": опис треку, план (жанр, темп, тональність, секції) і ноти, які модель уже написала для цього біта. Дані ваших проєктів не передаються. Платні моделі не підставляються. Не вводьте особисті дані та посилання.",
-        "I agree to "+count+" external free-tier API requests to "+name+", one after another ("+count+" Studio credits). Every “Write again” is one more such request (1 credit). I allow sending "+name+" the track brief, the plan (genre, tempo, key, sections) and the notes the model already wrote for this beat. No data of your projects is sent. No paid fallback. Do not enter private data or links."),
+        t("Модель сама вибирає звуки й пише партії парами: "+beatSteps.map((_,step)=>label(step).toLowerCase()).join("; ")+". Це займе до "+minutes(model)+" хв. Готовий біт ви спершу послухаєте.",
+          "The model chooses the sounds and writes the parts in pairs: "+beatSteps.map((_,step)=>label(step).toLowerCase()).join("; ")+". This takes up to "+minutes(model)+" min. You listen to the beat before anything is saved."),
+      consent:t("Погоджуюся на "+count+" зовнішні запити безкоштовного рівня API "+name+", один за одним ("+count+" кредити студії). Кожне «Написати ще раз» — ще один такий запит (1 кредит). Дозволяю передати "+name+": опис треку, план (жанр, темп, тональність, секції), ноти та вибрані звуки, які модель уже написала для цього біта. Дані ваших проєктів не передаються. Платні моделі не підставляються. Не вводьте особисті дані та посилання.",
+        "I agree to "+count+" external free-tier API requests to "+name+", one after another ("+count+" Studio credits). Every “Write again” is one more such request (1 credit). I allow sending "+name+" the track brief, the plan (genre, tempo, key, sections), the notes the model already wrote for this beat and the sounds it chose. No data of your projects is sent. No paid fallback. Do not enter private data or links."),
     };
   }
   const minutes=model=>Math.ceil((beatSteps.length*pauseOf(model)/1000+30)/60);
@@ -88,6 +93,7 @@ const producerBeat = (() => {
   function song() {
     const x=copy(beat.base);
     applyBeat(x,beat.plan,beat.parts);
+    applyBeatSounds(x,beat.plan.genre,beat.parts,{kit,fx,limiter});
     if(!beat.filled)for(const step of missing())for(const role of beatSteps[step])x.tracks[partRoles.indexOf(role)].notes=[];
     return x;
   }
@@ -131,7 +137,7 @@ const producerBeat = (() => {
       error, until:state==="waiting"&&!stopping?until:0, stopping:!!stopping,
       steps:beatSteps.map((_,i)=>{
         const now=(state==="waiting"||state==="writing")&&i===step, kind=now?state:written(i)?"done":filled?"rules":"todo";
-        return {label:label(i),kind,note:names[kind]};
+        return {label:label(i),kind,note:names[kind],sounds:written(i)?sounds(i):""};
       }),
       heard:parts.length>0, left:rest.length, credits:left,
     };

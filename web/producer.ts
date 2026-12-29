@@ -238,7 +238,7 @@ export interface BeatView {
   // The time of the next request, 0 when nothing is awaited.
   until: number;
   stopping: boolean;
-  steps: { label: string; kind: 'done' | 'writing' | 'waiting' | 'todo' | 'rules'; note: string }[];
+  steps: { label: string; kind: 'done' | 'writing' | 'waiting' | 'todo' | 'rules'; note: string; sounds: string }[];
   heard: boolean;
   // Requests that the beat still needs, and the credits of today.
   left: number;
