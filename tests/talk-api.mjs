@@ -118,7 +118,13 @@ try {
   await call('mix',other,ask('mix',{},theirs));
   await call('mix',other,ask('mix',{context:{previous:[{asked:'мої слова',result:'rejected'}]}},theirs));
   assert.deepEqual(sent.slice(before).map(b=>[JSON.stringify(b).includes(turn.asked),JSON.stringify(b).includes('мої слова')]),[[true,false],[false,false],[false,true]]);
-  await call('mix',other,ask('mix',{context}),404);
+  const usage=async()=>[sent.length,await left(cookie),await left(other),used()];
+  const baseline=await usage();
+  for(const task of ['mix','parts','actions']){
+    await call(task,other,ask(task,{context}),404);
+    await call(task,cookie,ask(task,{context},theirs),404);
+    assert.deepEqual(await usage(),baseline,'foreign project rejected before provider dispatch or quota use: '+task);
+  }
 
   // Refused before a credit, a request of the shared limit or a word is spent.
   const start=[sent.length,await left(cookie),used()];
