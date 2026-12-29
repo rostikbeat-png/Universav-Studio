@@ -39,5 +39,5 @@ function showMaster(l, r) {
 }
 function mixPanel() {
   studioBridge.notify();
-  $("body").innerHTML = '<studio-mixer style="display:contents"></studio-mixer>';
+  showPane('<studio-mixer style="display:contents"></studio-mixer>');
 }

@@ -20,7 +20,7 @@ React is a display layer today. State belongs to the typed stores (`document-sto
 
 What is left of the legacy architecture:
 
-- `render()` in `src/desktop.js` rebuilds the page through `innerHTML` after most edits. Only the header, the transport and the timeline stay while the panels are the same.
+- `render()` in `src/desktop.js` rebuilds the page through `innerHTML` after most edits. Only the header, the transport, the timeline and the open editor pane stay while the panels are the same.
 - `src/bridge.js` connects React with the global scope.
 - `p` and `rev` are read aliases for the document store. The audio engine compares documents by identity, so do not remove the aliases only for appearance.
 - about 8,400 lines in `src/*.js` share one scope. The plugin in `vite.offline.config.mjs` joins them as text and removes `export` with a regular expression. Vite itself bundles only HTML, CSS and React. The step depends on `stripTypeScriptTypes`, an experimental Node function.

@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { bridge } from '../bridge';
 import type { EffectsView, InstrumentParam } from '../editor';
 import { EditorSlider } from '../EditorSlider';
+import { show } from '../nativeChange';
 
 const { actions, tr } = bridge;
 
@@ -21,6 +22,7 @@ function Instrument({ view }: { view: EffectsView }) {
   return <>
     <div className="row">
       {track.inst !== 'audio' && <select aria-label={tr("Вибір")} defaultValue={track.inst}
+        ref={node => show(node, track.inst)}
         onChange={event => actions.setInstrument('inst', event.currentTarget.value)}>
         {Object.entries(instruments).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
       </select>}
@@ -28,6 +30,7 @@ function Instrument({ view }: { view: EffectsView }) {
         <button key={name} className="ghost" onClick={() => actions.chooseKit(i)}>{name}</button>)}
       {synth && (['wave', 'second'] as const).map(key =>
         <select key={key} aria-label={tr("Вибір")} defaultValue={track[key]}
+          ref={node => show(node, track[key])}
           onChange={event => actions.setInstrument(key, event.currentTarget.value)}>
           {waveforms.map(wave => <option key={wave}>{wave}</option>)}
         </select>)}
@@ -71,7 +74,7 @@ function EffectRack({ view: { rack, names, track } }: { view: EffectsView }) {
       </div>)}</div>
     <div className="row">
       {track && <button onClick={actions.showVst}>VST3</button>}
-      <select id="addFx" ref={selector} defaultValue="eq" aria-label={tr("Вибір")}>
+      <select id="addFx" ref={node => { selector.current = node; show(node, 'eq'); }} defaultValue="eq" aria-label={tr("Вибір")}>
         {Object.entries(names).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
       </select>
       <button onClick={() => actions.addEffect(selector.current!.value)}>{tr("+ Ефект")}</button>

@@ -90,13 +90,8 @@ await withStudio(async () => {
   await check('a timeline and a transport updated in place equal rebuilt ones', async () => {
     const result = await E(`(async()=>{
       const wait=ms=>new Promise(r=>setTimeout(r,ms));
-      // The order of attributes and of style declarations is not a difference. Neither is the option that was chosen
-      // when the list was made: the chosen value is compared in view(). Autosave can end between the two pictures,
-      // so the save status is compared with the real state.
-      const text=e=>[e.nodeName,...[...e.attributes].filter(a=>a.name!=='selected').map(a=>a.name+'='+(a.name==='style'?a.value.split(';').map(x=>x.trim()).sort().join(';'):a.value)).sort(),
-        ...(e.id==='save'?[e.id,e.textContent===tr(saveState)]:[...e.childNodes].map(c=>c.nodeType===1?text(c):c.data))].join('\\n')+'\\n/';
       const bar=()=>document.querySelector('studio-transport');
-      const view=()=>[document.querySelector('studio-timeline'),bar()].map(x=>text(x)+[...x.querySelectorAll('input,select')].map(e=>e.value+e.title).join()+[...x.querySelectorAll('button')].map(e=>e.disabled).join()).join();
+      const view=()=>picture(document.querySelector('studio-timeline'))+picture(bar());
       const drag=(id,v)=>{const e=$(id);e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))};
       const steps={
         note:()=>commit('Note',()=>{p.tracks[3].notes[5].n=90;p.tracks[3].notes.splice(8,3)}),

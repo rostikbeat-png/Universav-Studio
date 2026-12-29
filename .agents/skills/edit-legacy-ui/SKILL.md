@@ -23,7 +23,7 @@ Never edit `dist/Studio.html` by hand. It is generated.
 ## How the app works
 
 - `p` is the open project. `sel` is the selected track, `bar` the current bar, `tab` the page, `pane` the editor pane.
-- `render()` in `src/desktop.js` rebuilds the page from strings with `innerHTML`. Only the header, the transport and the timeline stay and are updated in place while the open panels are the same. Anything you add to the page by hand disappears on the next `render()`.
+- `render()` in `src/desktop.js` rebuilds the page from strings with `innerHTML`. Only the header, the transport, the timeline and the open editor pane stay and are updated in place while the open panels are the same. Anything you add to the page by hand disappears on the next `render()`.
 - `$('name')` is `document.getElementById('name')`. It takes an id, not a CSS selector.
 - `hosted` is true when the page comes from the server and false for the offline file. Test both kinds of behaviour if your code uses it.
 

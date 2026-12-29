@@ -70,6 +70,13 @@ export async function withStudio(run) {
         for(let i=from;i<to;i++)if(Math.abs(a[i])>top*.3)return 1000*(i/r-at);};
       window.peak=(b,from=0,to=b.duration)=>{let v=0;for(let c=0;c<b.numberOfChannels;c++){const a=b.getChannelData(c);
         for(let i=Math.round(from*b.sampleRate);i<Math.min(a.length,Math.round(to*b.sampleRate));i++)v=Math.max(v,Math.abs(a[i]))}return v};
+      // Everything a user can see in a panel, to compare a panel updated in place with a new one.
+      // The order of attributes and of style declarations is not a difference. Neither is the value a field
+      // had when it was made (selected, value, text of a textarea): the value it shows is compared separately. Autosave can end between two pictures,
+      // so the save status is compared with the real state.
+      const markup=e=>[e.nodeName,...[...e.attributes].filter(a=>a.name!=='selected'&&!(a.name==='value'&&e.nodeName==='INPUT')).map(a=>a.name+'='+(a.name==='style'?a.value.split(';').map(x=>x.trim()).sort().join(';'):a.value)).sort(),
+        ...(e.id==='save'?[e.id,e.textContent===tr(saveState)]:e.nodeName==='TEXTAREA'?[]:[...e.childNodes].map(c=>c.nodeType===1?markup(c):c.data))].join('\\n')+'\\n/';
+      window.picture=x=>markup(x)+[...x.querySelectorAll('input,select,textarea')].map(e=>e.value+e.title).join()+[...x.querySelectorAll('button')].map(e=>e.disabled).join();
       window.until=async(test,ms=8000)=>{for(const end=performance.now()+ms;!test();){if(performance.now()>end)throw Error('timeout '+test);await new Promise(r=>setTimeout(r,20))}};
     })()`);
 

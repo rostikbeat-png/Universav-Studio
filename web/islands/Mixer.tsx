@@ -1,18 +1,14 @@
 ﻿import { useRef, type CSSProperties } from 'react';
 import { StudioIcon } from '../StudioIcon';
+import { nativeChange } from '../nativeChange';
 import { bridge, useStudioSelector } from '../bridge';
 import type { Track } from '../../src/core/project.d.ts';
 
 const { actions, tr } = bridge;
 
 // Preview the level on input. Commit once on the native change event.
-function slider(index: number, field: 'vol' | 'pan') {
-  return (input: HTMLInputElement | null) => {
-    if (!input) return;
-    const commit = () => actions.adjust(index, field, input.valueAsNumber);
-    input.addEventListener('change', commit);
-    return () => input.removeEventListener('change', commit);
-  };
+function slider(index: number, field: 'vol' | 'pan', value: number) {
+  return nativeChange(raw => actions.adjust(index, field, +raw), value);
 }
 
 function Channel({ index, track, volume, color }: {
@@ -23,13 +19,15 @@ function Channel({ index, track, volume, color }: {
 }) {
   const name = track?.name || tr("Майстер");
   const level = useRef<HTMLOutputElement>(null);
+  const fader = useRef<HTMLInputElement>(null);
+  const change = slider(index, 'vol', volume);
   const lockTitle = tr("Захист від продюсера і редагування");
   return (
     <div className={track ? "channel" : "channel master"} style={{ '--c': color } as CSSProperties}>
       <b>{name}</b>
       {track ? (
         <input type="range" min="-1" max="1" step=".01" defaultValue={track.pan}
-          ref={slider(index, 'pan')} title={tr("Панорама")} aria-label={tr("Панорама ·") + " " + name}
+          ref={slider(index, 'pan', track.pan)} title={tr("Панорама")} aria-label={tr("Панорама ·") + " " + name}
           onDoubleClick={event => {
             event.currentTarget.value = '0';
             actions.adjust(index, 'pan', 0);
@@ -37,13 +35,17 @@ function Channel({ index, track, volume, color }: {
       ) : <small>{tr("Вихід · L / R")}</small>}
       <div className="fader">
         <input type="range" min="0" max="1.35" step=".01" defaultValue={volume}
-          ref={slider(index, 'vol')} aria-label={tr("Гучність ·") + " " + name}
+          ref={node => { fader.current = node; return change(node); }} aria-label={tr("Гучність ·") + " " + name}
           onInput={event => {
             if (level.current) level.current.textContent = actions.decibels(event.currentTarget.valueAsNumber);
           }} />
         <div className="tinyLevel"><i id={'mixLevel' + index} /></div>
       </div>
-      <output ref={level} className="mono">{actions.decibels(volume)}</output>
+      {/* A drag writes this text directly, so React must not own it. */}
+      <output className="mono" ref={node => {
+        level.current = node;
+        if (node && fader.current !== document.activeElement) node.textContent = actions.decibels(volume);
+      }} />
       <div className="flex laneActions">
         {track ? <>
           <button title={tr("Вимкнути звук")} className={track.mute ? "tiny muted" : "tiny"}

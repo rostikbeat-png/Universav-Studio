@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict';
+import { E, check, send, withStudio } from './sound-page.mjs';
+
+// The open pane of the lower editor stays in the page after an edit. After every step here
+// it must equal a new one, and it must still be the same element.
+const mouse = (type, x, y, buttons = 1) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 });
+const middle = selector => E(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.scrollIntoView({block:'center'});
+  const b=e.getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]})()`);
+async function drag(selector, dx, dy, end = 'mouseReleased') {
+  const [x, y] = await middle(selector);
+  await mouse('mousePressed', x, y);
+  await mouse('mouseMoved', x + dx / 2, y + dy / 2);
+  await mouse('mouseMoved', x + dx, y + dy);
+  if (end) await mouse(end, x + dx, y + dy, 0);
+}
+const click = selector => drag(selector, 0, 0);
+
+async function compare(steps) {
+  const bad = [];
+  for (const [name, step, kept = true] of steps) {
+    await E('window.before=$("body").firstChild;0');
+    await (typeof step === 'string' ? E(step + ';0') : step());
+    const problem = await E(`(async()=>{
+      await new Promise(r=>setTimeout(r,40));
+      const same=before===$('body').firstChild,updated=picture($('editor'));
+      studioFrame='';render();await new Promise(r=>setTimeout(r,40));
+      const rebuilt=picture($('editor')),at=[...rebuilt].findIndex((c,i)=>c!==updated[i]);
+      return (same===${kept}?'':'kept '+same+' ')+(updated===rebuilt?'':updated.slice(Math.max(0,at-60),at+60)+' | '+rebuilt.slice(Math.max(0,at-60),at+60));
+    })()`);
+    if (problem) bad.push(name + ': ' + problem);
+  }
+  assert.equal(bad.length, 0, bad.join(' || ').replaceAll('\n', ' '));
+  return steps.length + ' steps';
+}
+const type = (selector, value) => `{const e=document.querySelector(${JSON.stringify(selector)});e.focus();e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))}`;
+const press = selector => `document.querySelector(${JSON.stringify(selector)}).click()`;
+const notes = () => E('JSON.stringify(current().notes)');
+
+await withStudio(async () => {
+  await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 950, deviceScaleFactor: 1, mobile: false });
+  await E(`(async()=>{
+    const x=song([]);x.sections=[{id:'i',start:0,bars:8,section:'Intro'},{id:'v',start:8,bars:4}];
+    x.tracks[3].inst='synth';x.tracks[3].notes=[[0,60],[8,64],[16,67],[70,62]].map(([s,n])=>({s,n,d:4,v:.7}));
+    x.tracks[0].notes=[0,4,8,12].map(s=>({s,n:36,d:1,v:.8}));
+    x.tracks[3].rack=[fx('eq',2),fx('verb',.3)];x.tracks.push(audio('Take',[clip(pulse,0),clip(loud,16)]));
+    switchTo(x,[],true);tab='studio';pane='notes';focusTrack(3,0);await new Promise(r=>setTimeout(r,300))})()`);
+
+  await check('piano roll', () => compare([
+    ['add', "noteClick(72,4)"],
+    ['click a note', () => click('#field [data-index="1"]')],
+    ['drag', () => drag('#field [data-index="1"]', 60, -36)],
+    ['resize', () => drag('#field [data-index="2"] i', 50, 0)],
+    ['force', () => drag('.vGrid [data-index="0"]', 0, -20)],
+    ['outside', () => drag('#field [data-index="0"]', -900, 0)],
+    ['undo', 'recall();recall()'],
+    ['redo', 'recall(0,true)'],
+    ['typed force', type('.noteTools input[type=number]', '33')],
+    ['too much force', type('.noteTools input[type=number]', '999') + 'render()'],
+    ['length', type('.noteTools label:nth-of-type(3) input', '2.5')],
+    ['swing', type('.noteTools input[type=range]', '.3')],
+    ['swing undo', 'recall()'],
+    ['refused', "current().lock=true;$('body').querySelector('input[type=range]').value=.4;" + type('.noteTools input[type=number]', '10') + "render();current().lock=false"],
+    ['key', "commit('Key',()=>{p.key=5;p.mode='major'})"],
+    ['next bars', 'goBar(5)'],
+    ['zoom', type('.noteTools select', '8')],
+    ['zoom back', type('.noteTools select', '4')],
+    ['delete', "pickOnly(0);editPick()"],
+    ['name', "commit('Name',()=>{current().name='<b>Lead</b>';current().kind=4})"],
+    ['other track', 'focusTrack(4,0)', false],
+    ['language', 'toggleLanguage();toggleLanguage();focusTrack(3,0)', false],
+  ]));
+
+  await check('a drag that is stopped leaves the notes as they were', async () => {
+    const before = await notes(), look = () => E("picture($('field'))"), first = await look();
+    for (const stop of ['render()', "$('field').onpointercancel()"]) {
+      await drag('#field [data-index="1"]', 60, -36, null);
+      assert.notEqual(await look(), first, 'the drag is visible');
+      await E(stop + ';editorSelection.clearNotes();render()');
+      await mouse('mouseMoved', 700, 700);
+      await mouse('mouseReleased', 700, 700, 0);
+      assert.equal(await look(), first, stop);
+      assert.equal(await notes(), before, stop);
+    }
+  });
+
+  await check('the roll keeps its place and a half typed value is saved once', async () => {
+    const r = await E(`(()=>{
+      const roll=$('roll');roll.scrollTop=400;pickOnly(0);render();
+      const at=roll.scrollTop,input=document.querySelector('.noteTools input[type=number]'),past=editHistory.past.length;
+      input.focus();input.select();document.execCommand('insertText',false,'55');
+      render();
+      return [at,$('roll')===roll,roll.scrollTop,Math.round(current().notes[0].v*127),editHistory.past.length-past,document.querySelector('.noteTools input[type=number]').value];
+    })()`);
+    assert.deepEqual(r, [400, true, 400, 55, 1, '55']);
+  });
+
+  await E('focusTrack(0,0)');
+  await check('drum grid', () => compare([
+    ['add', () => click('.drow:nth-child(2) .st3')],
+    ['remove', () => click('.drow:nth-child(1) .st4')],
+    ['undo', 'recall()'],
+    ['new row', "commit('Kit',()=>{current().notes.push({s:2,n:51,d:1,v:.4})})"],
+    ['next bar', 'goBar(1)'],
+    ['step', "goBar(0);cursor=6;transportUI();commit('Force',()=>{current().notes[0].v=.2})"],
+  ]));
+  await check('the playing step moves through the pads after an edit', async () => {
+    const r = await E(`(()=>{const seen=[],now=()=>[...new Set([...document.querySelectorAll('.pad.now')].map(e=>[...e.classList].find(c=>/^st\\d/.test(c))))].join();
+      // As commitNotes does it while the music plays.
+      playing=true;
+      for(const step of [3,3,4]){cursor=step;commit('Force',()=>{current().notes[0].v=.1*step},true);render();seen.push(now())}
+      playing=false;transportUI();render();seen.push(now());return seen})()`);
+    assert.equal(r.join('|'), 'st3|st3|st4|');
+  });
+
+  await E("focusTrack(3,0);pane='fx';render()");
+  await check('effects', () => compare([
+    ['slider', type('#body .card input[type=range]', '-6')],
+    ['undo slider', 'recall()'],
+    ['toggle', press('#body .card button')],
+    ['move', "fxMove(0,1)"],
+    ['add', type('#addFx', 'delay') + "document.querySelector('#addFx+button').click()"],
+    ['remove', 'fxMove(1,0)'],
+    ['preset', 'fxPreset(1)'],
+    ['instrument', "studioBridge.actions.setInstrument('inst','bell')"],
+    ['undo instrument', 'recall()'],
+    ['wave', "studioBridge.actions.setInstrument('wave','square')"],
+    ['undo wave', 'recall()'],
+    ['refused', "current().lock=true;" + type('#body .card input[type=range]', '3') + 'render();current().lock=false'],
+    ['section', 'goBar(9)'],
+    ['master', "studioBridge.actions.fxChannel(true)", false],
+    ['master preset', 'fxPreset(0)'],
+    ['track', "studioBridge.actions.fxChannel(false)", false],
+  ]));
+
+  await E("pane='mix';render()");
+  await check('mixer', () => compare([
+    ['fader', type('#mix .fader input', '.4')],
+    ['undo fader', 'recall()'],
+    ['pan', type('#mix .channel>input', '-.5')],
+    ['timeline fader', "studioBridge.actions.adjustLane(2,'vol',.25)"],
+    ['mute', "flip(1,'mute')"],
+    ['refused', "p.tracks[0].lock=true;" + type('#mix .fader input', '1.2') + 'p.tracks[0].lock=false;render()'],
+    ['master', type('#mix .master .fader input', '.7')],
+    ['remove a track', "commit('Remove',()=>{p.tracks.splice(5,1)})"],
+    ['undo remove', 'recall()'],
+    ['data', "commit('Data',()=>{p.tracks[2].vol=.123;p.tracks[2].name='<i>Bass</i>'})"],
+  ]));
+
+  await E("pane='lyrics';focusTrack(3,0)");
+  await check('lyrics', () => compare([
+    ['typed', type('#words', 'one\ntwo')],
+    ['undo', 'recall()'],
+    ['hook', 'hookIdea()'],
+    ['section', type('#body select', '8')],
+    ['data', "commit('Text',()=>{p.lyrics[8]='<b>three</b>'})"],
+  ]));
+
+  await check('audio pane is always new, tabs still work', () => compare([
+    ['audio', 'focusTrack(p.tracks.length-1,0)', false],
+    ['clip', "clipEdit('fadeIn',.02)", false],
+    ['mix', "studioBridge.actions.openPane('mix');transportUI()", false],
+    ['same tab', "studioBridge.actions.openPane('mix')"],
+    ['notes', 'focusTrack(3,0);studioBridge.actions.openPane("notes")', false],
+  ]));
+});

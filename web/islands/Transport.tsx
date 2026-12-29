@@ -1,18 +1,10 @@
 import { bridge } from '../bridge';
-import { committed } from '../committed';
+import { nativeChange, show } from '../nativeChange';
 import { StudioIcon } from '../StudioIcon';
 import { ProjectIdentity } from './ProjectIdentity';
 import { PlaybackButtons } from './PlaybackButtons';
 
 const { actions, tr } = bridge;
-
-const tempoInput = committed(value => actions.changeTempo(value));
-
-// The transport stays in the page after an edit, but a field keeps its own value. So set it again on every refresh.
-// A field in use is left alone: a rename from another tab must not erase a half typed tempo.
-function show(field: HTMLInputElement | HTMLSelectElement | null, value: string) {
-  if (field && field !== document.activeElement) field.value = value;
-}
 
 export function Transport() {
   const { bpm, tone, tones, producerVisible } = actions.transportView();
@@ -25,7 +17,7 @@ export function Transport() {
         <div className="chron"><time id="position">01.01.01</time><small className="mono" id="elapsed" /></div>
         <label className="tempo">
           <input id="bpm" type="number" min={40} max={240} defaultValue={bpm} aria-label={tr("Темп")}
-            ref={input => { show(input, String(bpm)); return tempoInput(input); }} />
+            ref={nativeChange(actions.changeTempo, bpm)} />
           <small>BPM</small>
         </label>
         <div className="tonal">

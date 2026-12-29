@@ -132,7 +132,7 @@ Small and independent pieces first.
     - [x] Audit of all callers of render(): `ai-context/render-audit.md`
     - [ ] Phased replacement of full render(). The owner approved the order on 29 December 2026, details in `ai-context/render-audit.md`
       - [x] The transport stays in the page after an edit
-      - [ ] The lower editor stays in the page after an edit
+      - [x] The lower editor stays in the page after an edit (`showPane` in `roll.js`; the audio pane is always new)
       - [ ] Selection, zoom and cycle do not touch the sound browser and the producer panel
     - [ ] Bridge/render retirement deferred until Phase 5 because islands remain; owner selected islands through Phase 5
 - [ ] **4.13** Panels and dialogs that are still HTML strings. One line = one step.

@@ -131,10 +131,10 @@ function fxPreset(k) {
   });
 }
 function fxPanel() {
-  $("body").innerHTML = '<studio-effects style="display:contents"></studio-effects>';
+  showPane('<studio-effects style="display:contents"></studio-effects>');
 }
 function lyricsPanel() {
-  $("body").innerHTML = '<studio-lyrics style="display:contents"></studio-lyrics>';
+  showPane('<studio-lyrics style="display:contents"></studio-lyrics>');
 }
 function hookIdea() {
   let r = rand(seed()),
@@ -167,7 +167,8 @@ let slices = [],
   sliceOrder = [],
   sliceId = "";
 function audioPanel() {
-  $("body").innerHTML = '<studio-audio-panel style="display:contents"></studio-audio-panel>';
+  // The waveform and the slices belong to one clip, so this pane is always new.
+  showPane('<studio-audio-panel style="display:contents"></studio-audio-panel>', false);
 }
 function clipEdit(k, v) {
   if (guard())

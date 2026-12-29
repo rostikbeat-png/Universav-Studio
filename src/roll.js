@@ -9,13 +9,27 @@ function resetPick() {
 function selection() {
   return editorSelection.indices(current());
 }
+// The open pane stays in the page and updates only what changed. Another pane, track or project gets a new one.
+let paneKey = "";
+function showPane(html, keep = true) {
+  // As after a rebuild, a drag that was still going on ends.
+  endRoll?.();
+  const key = [documentStore.project.id, language, editorSelection.track, masterEdit, html].join("|"),
+    body = $("body");
+  if (keep && key === paneKey && body.firstChild) for (const part of body.children) part.refresh();
+  else body.innerHTML = html;
+  paneKey = key;
+}
 function editor() {
   let t = current(),
     audio = t.inst === "audio";
   if (audio && pane === "notes") pane = "audio";
   if (!audio && pane === "audio") pane = "notes";
   $("editor").style.setProperty("--c", colors[t.kind]);
-  $("editor").innerHTML =
+  if ($("body")) {
+    $("editor").querySelector("studio-editor-tabs").refresh();
+    $("body").className = pane;
+  } else $("editor").innerHTML =
     '<studio-editor-tabs class="editorTop flex"></studio-editor-tabs><div id="body" class="' + pane + '"></div>';
   ({
     notes: drawRoll,
@@ -44,10 +58,14 @@ function drawRoll() {
   rollA = Math.floor(bar / count) * count * 16;
   rollB = Math.min(bars(p) * 16, rollA + 16 * count);
   noteH = smallScreen() ? 23 : innerHeight < 820 && panelState === "both" ? 15 : 18;
-  $("body").innerHTML = '<studio-note-tools class="rail noteTools"></studio-note-tools>' +
+  showPane('<studio-note-tools class="rail noteTools"></studio-note-tools>' +
     (dr ? '<studio-drum-grid style="display:contents"></studio-drum-grid>'
-        : '<studio-piano-roll style="display:contents"></studio-piano-roll>');
-  if (dr) return;
+        : '<studio-piano-roll style="display:contents"></studio-piano-roll>'));
+  if (dr) {
+    // transportUI marks the playing step again.
+    delete $("drumgrid").dataset.step;
+    return;
+  }
   $("roll").scrollTop = autoScroll();
   transportUI();
 }
@@ -145,8 +163,20 @@ function editPick(mode, ds = 0, dn = 0) {
     },
   );
 }
+// Ends the drag in the roll. The roll stays in the page, so the drawn notes get their own look back.
+let endRoll = null;
+function startRoll(host, e) {
+  const drawn = new Map();
+  host.setPointerCapture(e.pointerId);
+  endRoll = () => {
+    endRoll = host.onpointermove = host.onpointerup = host.onpointercancel = null;
+    for (const [note, css] of drawn) note.style.cssText = css;
+  };
+  return drawn;
+}
 function rollDown(e, vel = false) {
   if (!guard()) return;
+  endRoll?.();
   let host = e.currentTarget,
     el = e.target.closest("[data-index]"),
     r = host.getBoundingClientRect(),
@@ -160,18 +190,17 @@ function rollDown(e, vel = false) {
         rollB - snap,
       ),
       n = +e.target.dataset.pitch;
-    host.setPointerCapture(e.pointerId);
+    startRoll(host, e);
     host.onpointerup = (a) => {
-      host.onpointerup = null;
+      endRoll();
       if (Math.hypot(a.clientX - e.clientX, a.clientY - e.clientY) < 6) {
         pickOnly(t.notes.length);
         noteClick(n, s, -1);
       }
     };
-    host.onpointercancel = () => (host.onpointerup = null);
+    host.onpointercancel = endRoll;
     return;
   }
-  host.onpointerup = null;
   e.preventDefault();
   let i = +el.dataset.index;
   if (e.shiftKey && editorSelection.picked.has(i)) {
@@ -187,7 +216,7 @@ function rollDown(e, vel = false) {
   let resize = e.target.tagName === "I",
     items = selection().map((j) => [j, t.notes[j]]),
     delta = null;
-  host.setPointerCapture(e.pointerId);
+  const drawn = startRoll(host, e);
   host.onpointermove = (a) => {
     if (Math.hypot(a.clientX - e.clientX, a.clientY - e.clientY) < 3 && !delta)
       return;
@@ -205,6 +234,7 @@ function rollDown(e, vel = false) {
             };
       let m = host.querySelector('[data-index="' + j + '"]');
       if (m) {
+        if (!drawn.has(m)) drawn.set(m, m.style.cssText);
         if (vel) m.style.height = v * 88 + "%";
         else if (resize) m.style.width = stride * obj.d + "px";
         else
@@ -214,7 +244,7 @@ function rollDown(e, vel = false) {
     });
   };
   host.onpointerup = () => {
-    host.onpointermove = host.onpointerup = null;
+    endRoll();
     if (delta)
       commitNotes(
         vel ? tr("Сила нот") : resize ? tr("Тривалість") : tr("Переміщення"),
