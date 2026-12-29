@@ -138,7 +138,7 @@ Small and independent pieces first.
   - [x] Session history, trash, sound details, text brief
   - [x] Sharing, VST3
   - [x] Limiter comparison
-  - [ ] Mastering
+  - [x] Mastering
   - [ ] Audio layers
   - [ ] Keks handoff
   - [ ] Local producer panel in `drawProducer()` and the panel head in `coproducer.js`

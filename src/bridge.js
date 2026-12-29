@@ -476,6 +476,11 @@ const studioBridge = (() => {
       runMastering: () => mastering.run().catch(fail),
       cancelMastering() { mastering.cancel(); mastering.paint(); },
       toggleMastering: () => mastering.toggle(),
+      masteringReport: () => mastering.report(),
+      refineMastering: tone => mastering.refine(tone).catch(fail),
+      auditionMastering: after => mastering.audition(after),
+      stopMastering: () => mastering.stop(),
+      applyMastering: tone => mastering.apply(tone),
       effects(index) {
         masterEdit = index < 0;
         if (!masterEdit) {

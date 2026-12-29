@@ -9,6 +9,13 @@ type LimiterView = { status: 'loading' } | { status: 'error'; message: string } 
 };
 
 type MasterPlan = NonNullable<Project['master']['processing']>;
+type MasterMetrics = ReturnType<typeof import('../src/core/audio-buffer.ts').masteringMetrics>;
+export type MasterTone = Pick<MasterPlan, 'low' | 'mid' | 'high' | 'ratio' | 'threshold'>;
+export interface MasterReport {
+  plan: MasterPlan; model: string; before: MasterMetrics; after: MasterMetrics;
+  overloaded: boolean; target: number;
+  limits: Record<keyof MasterTone, { minimum: number; maximum: number }>;
+}
 type MasterTarget = MasterPlan['target'];
 type MasterEngine = 'rules' | 'qwen';
 
@@ -22,6 +29,11 @@ export interface DialogActions {
   runMastering(): void;
   cancelMastering(): void;
   toggleMastering(): void;
+  masteringReport(): MasterReport | null;
+  refineMastering(tone: MasterTone): void;
+  auditionMastering(after: boolean): void;
+  stopMastering(): void;
+  applyMastering(tone: MasterTone): void;
 
   limiterView(): LimiterView;
   listenLimiter(key: 'a' | 'b'): void;
