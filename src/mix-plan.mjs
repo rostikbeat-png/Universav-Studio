@@ -11,6 +11,9 @@ export const externalFreeConsent = "external-free-v1";
 // Notes of the project go to the provider only with a consent of their own.
 export const externalNotesConsent = "external-free-notes-v1";
 export const paidNotesConsent = paidConsent + "-notes";
+// So do the last requests and the chosen place, see src/core/producer-talk.ts. `true` is the consent for a local model.
+/** @param {string|true} consent */
+export const talkConsent = consent => (consent === true ? "local-talk-v1" : consent + "-talk");
 
 // Everything that differs between AI tasks. maxTokens is for services on the internet,
 // localTokens for Ollama. A task that sends more of the project needs its own consent values.

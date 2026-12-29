@@ -8,9 +8,11 @@ import { actionSnapshot, repairActions, validateActions } from './action-protoco
 import { repairBlueprint, repairMix, repairParts } from './plan-repair.ts';
 import { partContext, partEffort, validatePartRequest, validateParts } from './part-protocol.ts';
 import type { PartRequest } from './part-protocol.ts';
-import { aiTasks, freeEngines, modelLevels, mixModels, qwenModels, mixSnapshot, validateMix, validateBlueprint } from '../src/mix-plan.mjs';
+import { talkLimits, talkPlaceExists, validTalk } from './talk-protocol.ts';
+import { aiTasks, freeEngines, modelLevels, mixModels, qwenModels, mixSnapshot, talkConsent, validateMix, validateBlueprint } from '../src/mix-plan.mjs';
 
 import type { DatabaseSync } from 'node:sqlite';
+import { inputOf } from './free-providers.ts';
 import type { FreeRequest, Task, freeProvider } from './free-providers.ts';
 import type { Project } from '../src/core/project.d.ts';
 
@@ -27,6 +29,8 @@ export type AssistantOptions = {
 type Preview = {
   task:PlanTask; hash:string; owner:number; id:string;
   version:number; json:string; until:number; part?:PartRequest;
+  // The conversation that was sent, as JSON. It is approved together with the plan.
+  talk?:string;
 };
 
 const uuid = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v);
@@ -36,11 +40,11 @@ const day = 86400000;
 // One entry per task that returns a plan for a project: small repairs of the answer, its strict check and what the model gets.
 // The routes /api/<task> and /api/<task>/approve are listed in main.ts.
 type PlanTask = Exclude<Task,'mastering'>;
-const planTasks: Record<PlanTask,{repair:(plan:unknown,project:Project,part?:PartRequest)=>unknown; validate:(plan:any,project:Project,part?:PartRequest)=>unknown; context:(project:Project,part?:PartRequest)=>Partial<FreeRequest>}> = {
+const planTasks: Record<PlanTask,{repair:(plan:unknown,project:Project,part?:PartRequest)=>unknown; validate:(plan:any,project:Project,part?:PartRequest)=>unknown; context:(project:Project,part?:PartRequest,talk?:string)=>Partial<FreeRequest>}> = {
   mix:{repair:repairMix,validate:validateMix,context:project=>({metadata:mixSnapshot(project)})},
   blueprint:{repair:repairBlueprint,validate:validateBlueprint,context:()=>({original:true})},
   actions:{repair:repairActions,validate:validateActions,context:project=>({actions:true,metadata:actionSnapshot(project)})},
-  parts:{repair:(plan,project,part)=>repairParts(plan,project,part!),validate:validateParts,context:(project,part)=>({task:'parts',metadata:partContext(project,part!),effort:partEffort(part!)})},
+  parts:{repair:(plan,project,part)=>repairParts(plan,project,part!),validate:validateParts,context:(project,part,talk)=>({task:'parts',metadata:partContext(project,part!,talk?.length),effort:partEffort(part!)})},
 };
 
 // The only place that decides which models an account may use. Subscriptions will be read here.
@@ -238,20 +242,25 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
       return JSON.parse(row.data as string);
     };
     check(uuid(body.id) && typeof body.version==='number' && Number.isSafeInteger(body.version));
+    // The last requests and the chosen place are optional. Without them everything is as before.
+    const talks = Object.hasOwn(body,'context'), talk = talks ? JSON.stringify(body.context) : undefined;
     if (path.endsWith('/approve')) {
-      check(Object.keys(body).length === 4 && uuid(body.token));
+      check(Object.keys(body).length === (talks?5:4) && uuid(body.token));
       const preview = previews.get(body.token);
       check(preview?.hash === hash && preview.owner===user.id && preview.task===task && preview.id === body.id && preview.version === body.version &&
-        JSON.stringify(body.plan) === preview.json,409,stale);
+        JSON.stringify(body.plan) === preview.json && talk === preview.talk,409,stale);
       validate(body.plan,read(),preview.part);
       previews.delete(body.token);
       return {plan:body.plan};
     }
     const choice=free?provider!.known!(body.model):null;
-    check(typeof body.model==='string' && typeof body.prompt==='string' && Object.keys(body).length === (task==='parts'?7:6) && body.consent === (free&&choice?.external?consent.external:paid?consent.paid:consent.local) &&
+    const agreed=free&&choice?.external?consent.external:paid?consent.paid:consent.local;
+    check(typeof body.model==='string' && typeof body.prompt==='string' && Object.keys(body).length === (task==='parts'?7:6)+(talks?1:0) && body.consent === (talks?talkConsent(agreed):agreed) &&
       (free?!!choice:(paid ?? (!local?mixModels:task==='parts'?[qwenModels[1]]:qwenModels)).includes(body.model)) &&
       uuid(body.request) && text(body.prompt,400) && safeBrief(body.prompt),
       400,'Потрібні модель, згода та короткий запит без посилань, адрес і файлів.');
+    const conversation = talks ? body.context : undefined;
+    check(conversation===undefined || validTalk(conversation,task),400,'Попередні запити не вдалося прочитати. Натисніть «Почати спочатку» й надішліть ще раз.');
     permit(user,choice);
     const project = read();
     let part: PartRequest | undefined;
@@ -259,7 +268,10 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
       try { part = validatePartRequest(project,body.part); }
       catch(e) { check(false,400,(e as Error).message); }
     }
-    const sent = context(project,part);
+    check(!conversation?.target || talkPlaceExists(project,conversation.target),400,'Вибраної доріжки або тактів уже немає чи доріжку заблоковано. Виберіть інше місце.');
+    const sent = {...context(project,part,talk),...(conversation?{context:conversation}:{})};
+    check(!conversation?.previous || inputOf({model:body.model,prompt:body.prompt,...sent}).length<=talkLimits.input,
+      400,'Проєкт завеликий, щоб надсилати ще й попередні запити. Натисніть «Почати спочатку» й надішліть ще раз.');
     check(task!=='mix' || mixSnapshot(project).tracks.length,409,'Усі доріжки захищено');
     if(free) {
       check(choice!.tasks.includes(task),400,'Selected free model does not support this task.');
@@ -300,7 +312,7 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
       const token = randomUUID();
       check(transaction(()=>settle(user.id,body.request as string,now,true)),409,stale);
       success = true;
-      previews.set(token,{task,part,hash,owner:user.id,id:body.id,version:body.version,json:JSON.stringify(plan),until:clock()+300000});
+      previews.set(token,{task,part,talk,hash,owner:user.id,id:body.id,version:body.version,json:JSON.stringify(plan),until:clock()+300000});
       return {token,plan,model:body.model};
     } finally {
       clearTimeout(timer);

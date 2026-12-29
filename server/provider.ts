@@ -2,7 +2,7 @@ import { request } from 'node:http';
 import {actionModelSchema} from './action-protocol.ts';
 import {partInstructions,partSchema} from './part-protocol.ts';
 import type {FreeRequest as ProviderRequest,FreeEngineEntry,Protocol} from './free-providers.ts';
-import {freeProvider,responseLimit,taskOf} from './free-providers.ts';
+import {freeProvider,inputOf,responseLimit,systemOf,taskOf} from './free-providers.ts';
 import { aiTasks, freeEngines, mixModels, qwenModels, gptModels, blueprintSchema } from '../src/mix-plan.mjs';
 
 const instructions = `You are a mixer. Return only JSON {"edits":[{"index":1,"action":"gain","value":70}]}.
@@ -96,14 +96,14 @@ export function ollama(env: NodeJS.ProcessEnv) {
     return cached!;
   }
   async function chat(input: ProviderRequest) {
-    const {model,prompt,metadata,signal=AbortSignal.timeout(30000)}=input,task=taskOf(input);
+    const {model,signal=AbortSignal.timeout(30000)}=input,task=taskOf(input);
     const {localTokens,localContext,temperature}=aiTasks[task] as typeof aiTasks.mix & {localContext?: number};
     if (!qwenModels.includes(model) || !(await installed()).includes(model)) throw Error();
     const data=await native(host,port!,'/api/chat',signal,{
       model,stream:false,...(model==='qwen3:1.7b'||task==='mastering'?{think:false}:{}),
       options:{num_predict:localTokens,...(localContext?{num_ctx:localContext}:{}),temperature},format:protocol.schemas[task],
-      messages:[{role:'system',content:protocol.instructions[task]},
-        {role:'user',content:JSON.stringify(task==='blueprint'?{prompt}:{prompt,metadata})}],
+      messages:[{role:'system',content:systemOf(input,protocol.instructions[task]!)},
+        {role:'user',content:inputOf(input)}],
     },responseLimit(task));
     const msg=fields(data.message);
     if (data.model!==model || data.done!==true || data.done_reason!=='stop' ||
@@ -169,15 +169,15 @@ export function openai(env: NodeJS.ProcessEnv, send=fetch) {
   const models=policy.models, key=env.STUDIO_OPENAI_API_KEY;
 
   async function respond(request: ProviderRequest) {
-    const {model,prompt,metadata,signal=AbortSignal.timeout(30000)}=request,task=taskOf(request);
+    const {model,prompt,signal=AbortSignal.timeout(30000)}=request,task=taskOf(request);
     if (!models.includes(model) || typeof prompt!=='string' || !prompt.trim() || prompt.length>400) throw Error();
-    const input = JSON.stringify(task==='blueprint'?{prompt}:{prompt,metadata});
+    const input = inputOf(request);
     if (Buffer.byteLength(input)>aiTasks[task].inputBytes) throw Error();
     const response = await send('https://api.openai.com/v1/responses',{
       method:'POST',redirect:'error',credentials:'omit',cache:'no-store',signal,
       headers:{'Content-Type':'application/json',Authorization:`Bearer ${key}`},
       body:JSON.stringify({
-        model,input,instructions:protocol.instructions[task],
+        model,input,instructions:systemOf(request,protocol.instructions[task]!),
         store:false,stream:false,tools:[],tool_choice:'none',max_output_tokens:aiTasks[task].maxTokens,
         reasoning:{effort:'low'},
         text:{format:{type:'json_schema',name:task==='actions'||task==='parts'?'studio_'+task:task,strict:true,
@@ -211,14 +211,15 @@ export function compatible(env: NodeJS.ProcessEnv) {
   const {STUDIO_AI_PORT:port, STUDIO_AI_SERVICE_KEY:key} = env;
   if (env.STUDIO_AI_PROVIDER !== 'compatible' || typeof port !== 'string' || !/^[1-9]\d{3,4}$/.test(port) ||
       +port > 65535 || +port === 8767 || !key?.trim()) return null;
-  return async ({model,prompt,metadata,signal}: ProviderRequest) => {
+  return async (input: ProviderRequest) => {
+    const {model,signal} = input;
     if (!mixModels.includes(model)) throw Error();
     const response = await fetch(`http://127.0.0.1:${port}/v1/chat/completions`,{
       method:'POST', redirect:'error', signal,
       headers:{'Content-Type':'application/json',Authorization:`Bearer ${key}`},
       body:JSON.stringify({model,max_tokens:900,stream:false,messages:[
-        {role:'system',content:instructions},
-        {role:'user',content:JSON.stringify({prompt,metadata})},
+        {role:'system',content:systemOf(input,instructions)},
+        {role:'user',content:inputOf(input)},
       ]}),
     });
     const data = await bounded(response);

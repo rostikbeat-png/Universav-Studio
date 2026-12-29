@@ -4,6 +4,7 @@ import type { PartsView } from '../producer';
 import { IconButton } from '../StudioIcon';
 import { OutcomeReport } from './OutcomeReport';
 import { PartEngine } from './ProducerSelector';
+import { ProducerTalk } from './ProducerTalk';
 import { MidiPreview } from './TimelineTracks';
 
 const { actions, tr } = bridge;
@@ -60,7 +61,7 @@ function Song({ song, pending }: { song: PartsView['song']; pending: boolean }) 
 }
 
 function RequestForm({ view }: { view: PartsView }) {
-  const { request, pending, remote } = view;
+  const { request, pending, remote, talk } = view;
   const field = (name: Parameters<typeof actions.editPart>[0]) => ({
     id: 'part-' + name, name, disabled: pending,
     onChange: (e: FormEvent<HTMLInputElement | HTMLSelectElement>) => actions.editPart(name, e.currentTarget.value),
@@ -82,11 +83,12 @@ function RequestForm({ view }: { view: PartsView }) {
     <textarea key={view.formKey} id="partPrompt" name="prompt" rows={3} maxLength={400} disabled={pending} defaultValue={view.prompt}
       placeholder={tr("Наприклад: рідкі удари, пауза в кінці фрази")} onInputCapture={e => actions.editPart('prompt', e.currentTarget.value)} />
     <PartEngine />
+    {talk && <ProducerTalk talk={talk} pending={pending} />}
     {remote ? <>
       <div className="row"><b>{tr("Кредити ·")} {remote.remaining} / {remote.daily}</b>
         <IconButton name="activity" label={tr("Оновити")} disabled={pending} onClick={actions.refreshProjects} />
       </div>
-      <label className="mixConsent"><input key={view.consentKey} id="partConsent" name="consent" type="checkbox" required disabled={pending} /> {remote.consent}</label>
+      <label className="mixConsent"><input key={view.consentKey + (talk?.sent ?? '')} id="partConsent" name="consent" type="checkbox" required disabled={pending} /> {remote.consent}</label>
     </> : <small>{tr("Правила беруть темп, тональність і бочку проєкту, але не читають побажання.")}</small>}
     <button className="primary" id="partSend" disabled={view.disabled}>{view.submit}</button>
   </form>;

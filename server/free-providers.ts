@@ -12,6 +12,8 @@
 // Groq/Gemini have both paid and free account/project tiers. A key alone cannot
 // prove which tier is active; operator confirmation is necessary, never inferred.
 import {aiTasks,freeEngines,modelLevels} from '../src/mix-plan.mjs';
+import {talkInstructions} from './talk-protocol.ts';
+import type {TalkContext} from './talk-protocol.ts';
 
 export type Task = keyof typeof aiTasks;
 export type FreeEngineEntry = {
@@ -28,6 +30,8 @@ export type FreeRequest = {
   model: string; prompt: string; metadata?: unknown; task?: Task;
   original?: boolean; actions?: boolean; mastering?: boolean; signal?: AbortSignal;
   effort?: Effort;
+  // The last requests and the chosen place, checked by validTalk().
+  context?: TalkContext;
 };
 // How long a reasoning model thinks, when the engine has this setting.
 type Effort = 'low' | 'medium';
@@ -46,6 +50,14 @@ function fields(value: unknown): Fields {
 
 export const taskOf=({task,original,actions,mastering}: Pick<FreeRequest,'task'|'original'|'actions'|'mastering'>): Task=>
   task??(mastering?'mastering':actions?'actions':original?'blueprint':'mix');
+// Only the explicit user prompt, the conversation and server-constructed redacted metadata. A new track has no past.
+export const inputOf=(request: FreeRequest)=>{
+  const {prompt,metadata,context}=request;
+  return JSON.stringify(taskOf(request)==='blueprint'?{prompt}:{...(context?{context}:{}),prompt,metadata});
+};
+// The rules about the conversation are here and not in the input, which is data only.
+export const systemOf=(request: FreeRequest,instructions: string)=>
+  request.context&&taskOf(request)!=='blueprint'?instructions+'\n\n'+talkInstructions:instructions;
 // JSON escaping and the reasoning text make the envelope larger than the answer inside it.
 export const responseLimit=(task: Task)=>Math.max(32768,aiTasks[task].maxBytes*4);
 
@@ -266,15 +278,14 @@ export function freeProvider(env: NodeJS.ProcessEnv,{send=globalThis.fetch,local
   };
 
   async function run(request: FreeRequest) {
-    const {model,prompt,metadata,original=false,actions=false,signal=AbortSignal.timeout(30000)}=request;
+    const {model,prompt,original=false,actions=false,signal=AbortSignal.timeout(30000)}=request;
     const m=known(model),task=taskOf(request);
     if(!m||typeof prompt!=='string'||!prompt.trim()||prompt.length>400||
         original&&actions||!m.tasks.includes(task)||!(await available(model)))throw Error();
     if(!m.external)return local!({...request,signal});
-    const schema=protocol!.schemas[task],system=protocol!.instructions[task],engine=engineOf(m.provider);
-    if(!schema||!system)throw Error();
-    // Only the explicit user prompt and server-constructed redacted metadata.
-    const input=JSON.stringify(task==='blueprint'?{prompt}:{prompt,metadata});
+    const schema=protocol!.schemas[task],instructions=protocol!.instructions[task],engine=engineOf(m.provider);
+    if(!schema||!instructions)throw Error();
+    const input=inputOf(request),system=systemOf(request,instructions);
     if(Buffer.byteLength(input)>aiTasks[task].inputBytes)throw Error();
     return adapters[engine.adapter]({engine,key:env[settingsOf(engine.id).key]!,model,
       native:model.slice(engine.id.length+1),task,system,input,schema,signal,effort:request.effort});

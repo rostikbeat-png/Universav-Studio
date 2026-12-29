@@ -147,7 +147,8 @@ function partThin(notes: PartNote[], drum: boolean, room: number) {
 const partSections = { i: 'intro', v: 'verse', h: 'chorus', d: 'drop', b: 'bridge', f: 'outro' };
 
 // Leaves the computer, so it has numbers and fixed words only: no names, titles, lyrics, samples or locked tracks.
-export function partContext(project: PartSong, request: PartRequest) {
+// `spent` is the size of the conversation that goes along. The question keeps its size, so fewer notes fit.
+export function partContext(project: PartSong, request: PartRequest, spent = 0) {
   const { role, track, from, to, mode } = request;
   const first = (from - 1) * 16, steps = partLoop(request) * 16;
   const { range, drums } = partPitches(project, request);
@@ -164,7 +165,7 @@ export function partContext(project: PartSong, request: PartRequest) {
     target: track as number | 'new', replacedNotes: [] as PartNote[], replacedCut: 0,
     tracks: [] as Entry[], lockedCount: project.tracks.filter(t => t.lock).length, omittedTracks: 0,
   };
-  let room = partBudget.all - JSON.stringify(context).length;
+  let room = partBudget.all - spent - JSON.stringify(context).length;
   if (track !== 'new' && mode === 'replace') {
     const target = project.tracks[track - 1];
     const notes = partPhrase({ ...target, notes: target.notes.filter(n => partReplaced(n, request)) }, first, steps);

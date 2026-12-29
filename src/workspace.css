@@ -1877,6 +1877,13 @@ aside {
 .studioDesk details {border:1px solid #354354;border-radius:8px;padding:8px}
 .studioDesk pre {white-space:pre-wrap;overflow-wrap:anywhere;font-size:10px;line-height:1.45}
 .studioDesk small {overflow-wrap:anywhere}
+.mixDesk #talkTarget {width:100%;min-width:0;font-size:12px;padding:7px;min-height:36px;border-color:#455165;text-overflow:ellipsis}
+.producerTalk {gap:6px;padding:9px;border:1px solid #354354;border-radius:9px;background:#1b2230}
+.producerTalk ol {margin:0;padding-left:17px;font-size:12px;overflow-wrap:anywhere}
+.producerTalk li span {margin-right:6px}
+.producerTalk pre {white-space:pre-wrap;overflow-wrap:anywhere;font-size:10px;line-height:1.45}
+.producerSteps {gap:6px}
+.producerSteps .row {flex-wrap:wrap}
 .partOption {gap:6px;border-top:1px solid #354958;padding-top:9px}
 .partNotes {height:46px;padding:4px;background:#11131a;border-radius:7px;color:var(--c)}
 .partNotes svg {width:100%;height:100%}

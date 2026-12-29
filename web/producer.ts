@@ -58,6 +58,9 @@ export interface ProducerActions {
   rejectParts(): void;
   nextPart(): void;
   songStep(action: 'start' | 'skip' | 'stop'): void;
+  talkPlace(id: string): void;
+  forgetTalk(): void;
+  takeStep(id: string): void;
   producerModel(model: string): void;
   commandEngine(model: string): void;
 }
@@ -65,8 +68,18 @@ export interface ProducerActions {
 type Pair = [string, string];
 interface Change { title: string; before: string; after: string; detail?: string }
 
-// What the last edit changed in the project and which wishes had no effect.
-export interface Outcome { done: Change[]; notDone: string[] }
+// What the last edit changed in the project, which wishes had no effect and what usually comes next.
+export interface Outcome { done: Change[]; notDone: string[]; steps: Pair[] }
+
+// The conversation with a model. `sent` is the JSON that goes along, empty without a conversation.
+export interface TalkView {
+  sent: string;
+  text: string;
+  places: { id: string; label: string; locked: boolean }[];
+  place: string;
+  turns: { asked: string; outcome: string }[];
+  note: string;
+}
 
 type ToolPlan =
   | { kind: 'changes'; changes: Change[]; notDone: string[] }
@@ -89,6 +102,8 @@ export interface ToolsView {
   hint?: string;
   disabled: boolean;
   remote: { remaining: number; daily: number; consent: string } | null;
+  // Only for a model, the rules know no conversation.
+  talk: TalkView | null;
 }
 
 export interface PartsView {
@@ -110,6 +125,7 @@ export interface PartsView {
   places: { from: number; to: number; label: string; active: boolean }[];
   tracks: Pair[];
   remote: { remaining: number; daily: number; consent: string } | null;
+  talk: TalkView | null;
   disabled: boolean;
   submit: string;
   options: {
@@ -136,6 +152,7 @@ export interface BriefView {
   available: boolean;
   disabled: boolean;
   consent: string;
+  talk: TalkView | null;
   snapshot: string;
   genres: string;
   fields: { id: 'genre' | 'tempo' | 'key' | 'bars'; label: string; options: Pair[]; value: string }[];

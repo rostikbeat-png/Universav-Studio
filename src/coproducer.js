@@ -55,6 +55,10 @@ const coProducer = (() => {
   function consentFor(id,task) {
     return aiTasks[task].consent[paid(id)?"paid":groupOf(id)?.external?"external":"local"];
   }
+  // A conversation has a consent value of its own, and the approval names it once more.
+  const talkField=talk=>talk?.context?{context:talk.context}:{};
+  const talkFields=(id,task,talk)=>({consent:talk?.context?talkConsent(consentFor(id,task)):consentFor(id,task),...talkField(talk)});
+  const talkChanged=()=>t("Місце або останні запити змінилися. Перевірте згоду й надішліть ще раз.","The place or the last requests changed. Check the consent and send it again.");
   // Setup advice is for the owner of the server. The offline page has no other users.
   const forOwner = () => !hosted || localDesk.profile().owner===true;
   function modelNote(id,ai) {
@@ -191,6 +195,7 @@ const coProducer = (() => {
   function producerForm() {
     const quota = hosted && localDesk.profile().quota;
     const available = local() || modelAvailable(model,original ? "blueprint" : "mix");
+    const talk = original || local() ? null : producerTalk.view("mix");
     const hint = original ? (local()?
       tr("Локальний генератор за правилами. Розпізнає жанр, BPM, тональність, довжину та прості описи енергії. Це не GPT."):
       tr("Модель створює тільки структурований план; звук та ноти формує локальний DAW. Можна назвати стиль чи виконавця. Без посилань.")):
@@ -202,7 +207,7 @@ const coProducer = (() => {
     return {
       original, pending, promptText, hint, placeholder, local: local(), available,
       disabled: pending || (!local() && (!quota.remaining || !available)),
-      consent: local() ? "" : consentText(model,original ? "blueprint" : "mix"),
+      consent: local() ? "" : consentText(model,original ? "blueprint" : "mix","",talk), talk,
       snapshot: !original && !local() ? JSON.stringify(mixSnapshot(p),null,2) : "",
       genres: originalGenres.join(", "),
       fields: original ? [
@@ -362,7 +367,7 @@ const coProducer = (() => {
     stop(); preview=null; feedback=t("Опис змінено. Підготуйте новий план.","Brief changed. Prepare a new plan.");
     document.querySelector("studio-producer-plan").refresh();
   }
-  function consentText(id,task,range="") {
+  function consentText(id,task,range="",talk=null) {
     const data=task==="blueprint"?tr("лише цей запит без даних проєкту."):task==="mix"?
       tr("запит, темп, кількість секцій та для кожної доступної доріжки номер, тип, рівень, панораму й кількість подій. Без аудіо та нот."):
       task==="parts"?t("ноти незаблокованих MIDI-доріжок ("+range+"), номери й типи цих доріжок, кількість заблокованих, типи секцій, темп, тональність і ваше побажання. Без назв, імен, текстів пісень та аудіо.","the notes of unlocked MIDI tracks ("+range+"), the numbers and types of these tracks, how many are locked, section types, the tempo, the key and your wish. No names, lyrics or audio."):
@@ -373,7 +378,7 @@ const coProducer = (() => {
       m?.external?t("Окремо погоджуюся на зовнішній запит безкоштовного рівня API "+name+" (1 кредит студії). Дані передаються зовнішньому сервісу; діють його ліміти. Платні моделі не підставляються. ","I separately consent to an external free-tier API request to "+name+" (1 Studio credit). Data goes to the external provider and its limits apply. No paid fallback. "):
       t("Окремо погоджуюся на локальний запит (1 кредит студії). ","I separately consent to a local model request (1 Studio credit). ");
     const caution=task==="actions"||task==="parts"?t(" Не вводьте особисті дані та посилання."," Do not enter private data or links."):"";
-    return prefix+tr("Дозволяю передати")+" "+target+" "+data+caution;
+    return prefix+tr("Дозволяю передати")+" "+target+" "+data+(talk?.consent??"")+caution;
   }
   function draw(head) {
     restoreModel();
@@ -391,7 +396,52 @@ const coProducer = (() => {
   }
   function outcomeView() {
     if(outcome&&(outcome.project!==documentStore.project||outcome.revision!==documentStore.revision))outcome=null;
-    return outcome&&{done:outcome.done,notDone:outcome.notDone};
+    return outcome&&{done:outcome.done,notDone:outcome.notDone,steps:outcome.done.length?stepsView():[]};
+  }
+  // The model of this form or the main one: a step never chooses another service for the user.
+  const mixModel=()=>[producerParts.shown?producerParts.engine:studioMode?studioEngine:model,model].find(id=>modelAvailable(id,"mix"));
+  function stepsView() {
+    const names={drums:t("Додати барабани","Add drums"),bass:t("Додати бас","Add bass"),chords:t("Додати акорди","Add chords"),lead:t("Додати мелодію","Add a melody"),
+      mix:t("Збалансувати мікс","Balance the mix"),measure:t("Виміряти гучність","Measure loudness")};
+    return nextSteps(p,{mixed:!studioMode&&!producerParts.shown,canMix:!!mixModel()})
+      // The form of a part has its own button for the next part.
+      .filter(s=>!producerParts.shown||s.id!=="part"&&!producerParts.guided)
+      .map(s=>s.id==="part"?s.role:s.id).map(id=>[id,names[id]]);
+  }
+  // Opens and fills in the usual form. The user looks at it, agrees and sends.
+  function takeStep(id) {
+    if(pending||producerParts.busy()||!stepsView().some(([step])=>step===id))return;
+    if(id==="measure") {
+      showStudio();chooseStudio(id);
+      $("level-scope").focus();
+    } else if(id==="mix") {
+      select(mixModel(),false);
+      producerTalk.aimAt("all");
+      promptText=t("Збалансуй гучність і панораму доріжок, щоб усе було чутно.","Balance the levels and the panning of the tracks so that everything can be heard.");
+      redraw();
+      $("mixPrompt").focus();
+    } else {
+      showParts(studioRemote()?studioEngine:model);
+      producerParts.offer(id);
+    }
+  }
+  function talkPlace(id) {
+    if(pending)return;
+    producerTalk.aimAt(id);
+    const changed=t("Місце змінено. Підготуйте новий план.","The place changed. Prepare a new plan.");
+    if(studioMode&&(studioPreview||studioReport)){clearStudio();studioFeedback=changed;}
+    if(!studioMode&&preview){stop();preview=null;feedback=changed;}
+    document.querySelector(studioMode?"studio-producer-tools":"studio-producer-plan").refresh();
+  }
+  function forgetTalk() {
+    if(pending||producerParts.busy())return;
+    producerTalk.forget();
+    const text=t("Почато нову розмову. Попередні запити більше не надсилаються.","A new conversation has started. The earlier requests are no longer sent.");
+    if(producerParts.shown)producerParts.tell(text);
+    else if(studioMode)studioFeedback=text;
+    else {feedback=text;isError=false;}
+    redraw();
+    $(producerParts.shown?"partPrompt":studioMode?"studio-command":"mixPrompt")?.focus();
   }
   function skipText(reason) {
     return {
@@ -426,6 +476,7 @@ const coProducer = (() => {
   function rejectPlan() {
     if (pending || !preview) return;
     stop();
+    producerTalk.settle(preview.memo,"rejected");
     preview = null;
     feedback = tr("Відхилено без змін.");
     redraw();
@@ -447,6 +498,10 @@ const coProducer = (() => {
     if ((!prompt && (!original || !Object.values(constraints).some(Boolean))) || prompt.length>400){
       feedback=tr("Введіть коротке завдання");isError=true;redraw();return;
     }
+    const talk = original || local() ? null : producerTalk.view("mix");
+    if (talk && !producerTalk.shown(data,talk)) {
+      feedback=talkChanged();isError=true;redraw();return;
+    }
     const revision = rev, state = JSON.stringify(p);
     preview = outcome = null;
     feedback = created = "";createdId=null;isError=false;requestPhase="plan";
@@ -466,11 +521,13 @@ const coProducer = (() => {
       const y = {model,id,version,rev:revision,state,original};
       verify(y);
       const result = await localDesk.api(original?"blueprint":"mix","POST",{
-        id,version,prompt:original?remoteBrief(prompt,params):prompt,model,consent:consentFor(model,original?"blueprint":"mix"),request:crypto.randomUUID(),
+        id,version,prompt:original?remoteBrief(prompt,params):prompt,model,...talkFields(model,original?"blueprint":"mix",talk),request:crypto.randomUUID(),
       });
       verify(y);
       if (result.model !== model) throw Error(tr("Модель не збігається"));
       preview = {...y,token:result.token,plan:original?verifyConstraints(validateBlueprint(result.plan),params.selected):validateMix(result.plan,p)};
+      if (talk) Object.assign(preview,{talk,memo:producerTalk.remember(prompt,talkChanges(p,preview.plan.edits.map(({index,action,value})=>
+        ({op:"mix",track:index,field:action,value}))))});
     } catch (e) { feedback = tr(e.message);isError=true; }
     finally {
       if (!local()) await localDesk.refresh().catch(()=>{ feedback += tr(" Оновіть баланс."); });
@@ -487,7 +544,7 @@ const coProducer = (() => {
       verify(y);
       const {id,version,token,plan} = y;
       if (!local()) {
-        const result = await localDesk.api(original?"blueprint/approve":"mix/approve","POST",{id,version,token,plan});
+        const result = await localDesk.api(original?"blueprint/approve":"mix/approve","POST",{id,version,token,plan,...talkField(y.talk)});
         verify(y);
         if (JSON.stringify(result.plan)!==JSON.stringify(plan)) throw Error(tr("План змінився"));
       }
@@ -502,9 +559,10 @@ const coProducer = (() => {
         return;
       }
       validateMix(plan,p);
-      const before=JSON.parse(y.state),same=describeMix({edits:plan.edits.filter(({index,action,value})=>
+      const revision=rev,before=JSON.parse(y.state),same=describeMix({edits:plan.edits.filter(({index,action,value})=>
         action==="mute"?!!p.tracks[index-1].mute===value:p.tracks[index-1][action==="gain"?"vol":"pan"]===value/100)});
       commit("CoProducer · "+(local()?tr("локальний мікшер"):model),()=>applyMix(plan,p));
+      if(rev!==revision)producerTalk.settle(y.memo,"applied");
       setOutcome(before,noEffect(same.map(e=>e.track+" · "+e.change)));
       feedback = tr("Застосовано · Ctrl+Z для скасування");
       promptText = "";
@@ -531,11 +589,11 @@ const coProducer = (() => {
     studioEngine="local"; studioChoice="command"; studioValues={};
     redraw();
   }
-  function showParts() {
+  function showParts(by=model) {
     if(pending||producerParts.shown)return;
     clearStudio(); stop();
     studioMode=false; preview=proposal=null; feedback="";
-    producerParts.show(model);
+    producerParts.show(by);
   }
   function stamp() {const project=documentStore.project;return {project,id:project.id,revision:documentStore.revision,state:JSON.stringify(project),track:editorSelection.track,bar,clip:editorSelection.clip,user:hosted?localDesk.profile()?.id:null};}
   function sameProject(s) {
@@ -684,7 +742,7 @@ const coProducer = (() => {
   function toolsView() {
     const ai=info();
     const remote=studioRemote(),available=!remote||modelAvailable(studioEngine,"actions",ai),quota=hosted&&localDesk.profile().quota,spec=studioSpecs();
-    const direct=spec.direct;
+    const direct=spec.direct,talk=remote?producerTalk.view("actions"):null;
     let label=studioChoice==="analysis"?tr("Аналізувати"):
       studioChoice==="record"?(rec?.state==="recording"?tr("Зупинити запис"):tr("Почати запис")):
       direct?tr("Відкрити"):t("Підготувати план · 0 кр.","Preview plan · 0 cr.");
@@ -695,7 +753,7 @@ const coProducer = (() => {
       plan:toolPlan(studioPreview), outcome:outcomeView(), report:studioReport ? studioAnalysis(studioReport.result) : null,
       fields:(spec.fields || []).map(f => ({...f, value:studioValues[f.id] ?? String(f.value ?? "")})),
       hint:spec.hint, disabled:pending || (remote && (!quota.remaining || !available)),
-      remote:remote ? {remaining:quota.remaining, daily:quota.daily, consent:consentText(studioEngine,"actions")} : null,
+      remote:remote ? {remaining:quota.remaining, daily:quota.daily, consent:consentText(studioEngine,"actions","",talk)} : null, talk,
     };
   }
   function editTool(id, value) {
@@ -706,6 +764,7 @@ const coProducer = (() => {
     document.querySelector("studio-producer-tools").refresh();
   }
   function rejectTool() {
+    producerTalk.settle(studioPreview?.remote?.memo,"rejected");
     clearStudio();
     studioFeedback = tr("Відхилено без змін.");
     redraw();
@@ -814,6 +873,8 @@ const coProducer = (() => {
     const v=studioArgs(data),s=stamp(),remote=studioRemote();
     if(remote&&(!data.has("consent")||!modelAvailable(studioEngine,"actions")))return;
     if(studioChoice==="command"&&(!v.command.trim()||v.command.length>400))return notify(tr("Введіть коротке завдання"));
+    const talk=remote?producerTalk.view("actions"):null;
+    if(talk&&!producerTalk.shown(data,talk)){studioFeedback=talkChanged();redraw();return;}
     clearStudio();pending=true;redraw();
     let pendingAudio;
     try {
@@ -835,11 +896,15 @@ const coProducer = (() => {
         const {id,version}=row;
         if(!modelAvailable(chosen,"actions"))throw Error(t("Рушій недоступний. Оберіть інший вручну.","Engine unavailable. Choose a different engine manually."));
         const {prompt,name}=withoutName(v.command.trim().replace(/\s+/g," "));
-        const result=await localDesk.api("actions","POST",{id,version,prompt,model:chosen,consent:consentFor(chosen,"actions"),request:crypto.randomUUID()});
+        const result=await localDesk.api("actions","POST",{id,version,prompt,model:chosen,...talkFields(chosen,"actions",talk),request:crypto.randomUUID()});
         if(!sameStamp(s)||localDesk.active()?.id!==id||localDesk.active()?.version!==version)throw Error(studioStale());
         if(result.model!==chosen||!Array.isArray(result.plan?.actions)||!Array.isArray(result.plan.skipped)||typeof result.token!=="string")throw Error(t("Неприпустимий план моделі.","Invalid model plan."));
-        if(!result.plan.actions.length){setOutcome(null,skipTexts(result.plan.skipped));return;}
-        studioPreview={kind:"action",stamp:s,plan:producerActions.preview(modelActions(result.plan,name)),remote:{id,version,model:chosen,token:result.token,plan:result.plan}};
+        if(!result.plan.actions.length){
+          producerTalk.remember(prompt,[...new Set(result.plan.skipped)],"impossible");
+          setOutcome(null,skipTexts(result.plan.skipped));return;
+        }
+        const plan=producerActions.preview(modelActions(result.plan,name)),memo=producerTalk.remember(prompt,talkChanges(p,result.plan.actions));
+        studioPreview={kind:"action",stamp:s,plan,remote:{id,version,model:chosen,token:result.token,plan:result.plan,talk,memo}};
       }else studioPreview={kind:"action",stamp:s,plan:producerActions.preview(actionFrom(v))};
     }catch(e){if(pendingAudio)audioTools.cancel(pendingAudio);studioFeedback=tr(e.message);}
     finally{
@@ -855,8 +920,8 @@ const coProducer = (() => {
       if(!validStudio(y))throw Error(studioStale());
       if(rec?.state==="recording")throw Error(t("Завершіть запис перед застосуванням.","Finish recording before applying edits."));
       if(y.remote) {
-        const {id,version,token,plan}=y.remote;
-        const result=await localDesk.api("actions/approve","POST",{id,version,token,plan});
+        const {id,version,token,plan,talk}=y.remote;
+        const result=await localDesk.api("actions/approve","POST",{id,version,token,plan,...talkField(talk)});
         if(!validStudio(y)||JSON.stringify(result.plan)!==JSON.stringify(plan))throw Error(studioStale());
       }
       const before=JSON.parse(y.stamp.state),left=notDone(y);
@@ -864,6 +929,8 @@ const coProducer = (() => {
       if(y.kind==="action")producerActions.apply(y.plan);
       else if(y.kind==="pitch"||y.kind==="mid-side")await audioTools.apply(y.plan.id);
       else if(y.kind==="part")applyPart(y.plan);
+      // The next wish of a conversation is another one.
+      if(y.remote){producerTalk.settle(y.remote.memo,"applied");studioValues={};}
       setOutcome(before,left);
       studioFeedback=tr("Застосовано · Ctrl+Z для скасування");
     }catch(e){
@@ -876,7 +943,8 @@ const coProducer = (() => {
   return {
     mixer, local, selector, draw, engineSummary, engineView, engineMessage:freeStatusText,
     select, selectModel, setTask, showStudio, chooseStudio, chooseStudioEngine,
-    showParts, stamp, sameProject, modelAvailable, rememberModel, consentText, consentFor, focusLabels,
+    showParts, stamp, sameProject, modelAvailable, rememberModel, consentText, talkField, talkFields, talkChanged, focusLabels,
+    talkPlace, forgetTalk, takeStep,
     setOutcome, outcomeView, clearOutcome:()=>{outcome=null;}, modelName:id=>modelNote(id,info())?.name||id,
     toolsView, editTool, studioRequest, studioApply, rejectTool,
     producerForm, editBrief, request,

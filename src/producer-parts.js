@@ -152,6 +152,8 @@ const producerParts = (() => {
     sync();
     const by=engine, remote=!rules(), {request:r,replaced}=shape(), stamp=coProducer.stamp(), prompt=draft.prompt.trim().replace(/\s+/g," ");
     if(remote&&(!data?.has("consent")||!canWrite(by)||!localDesk.profile().quota.remaining))return;
+    const talk=remote?producerTalk.view("parts"):null;
+    if(talk&&!producerTalk.shown(data,talk)){say(coProducer.talkChanged(),true);consentKey++;return redraw();}
     drop();say("");last=null;coProducer.clearOutcome();
     try {
       if(prompt.length>400)throw Error(tr("Введіть коротке завдання"));
@@ -165,15 +167,15 @@ const producerParts = (() => {
         if(!coProducer.sameProject(stamp))throw Error(stale());
         const row=localDesk.active();
         if(!row)throw Error(tr("Спочатку збережіть проєкт"));
-        const {id,version}=row;
-        const result=await localDesk.api("parts","POST",{id,version,model:by,consent:coProducer.consentFor(by,"parts"),request:crypto.randomUUID(),part:r,
-          prompt:prompt||t("Напиши партію, що пасує до решти пісні.","Write a part that fits the rest of the song.")});
-        y.remote={id,version,model:by,token:result.token};
+        const {id,version}=row, wish=prompt||t("Напиши партію, що пасує до решти пісні.","Write a part that fits the rest of the song.");
+        const result=await localDesk.api("parts","POST",{id,version,model:by,...coProducer.talkFields(by,"parts",talk),request:crypto.randomUUID(),part:r,prompt:wish});
+        y.remote={id,version,model:by,token:result.token,wish,talk};
         if(!valid(y))throw Error(stale());
         if(result.model!==by||typeof result.token!=="string")throw Error(t("Неприпустимий план моделі.","Invalid model plan."));
         y.plan=result.plan;
       } else y.plan=rulePlan(r);
       validateParts(y.plan,p,r);
+      if(remote)y.memo=producerTalk.remember(y.remote.wish,[talkPart(r)]);
       options=y;
     } catch(e){say(tr(e.message),true);}
     finally {
@@ -199,8 +201,8 @@ const producerParts = (() => {
       if(rec?.state==="recording")throw Error(t("Завершіть запис перед застосуванням.","Finish recording before applying edits."));
       const {request:r,plan}=y;
       if(y.remote) {
-        const {id,version,token}=y.remote;
-        const result=await localDesk.api("parts/approve","POST",{id,version,token,plan});
+        const {id,version,token,talk}=y.remote;
+        const result=await localDesk.api("parts/approve","POST",{id,version,token,plan,...coProducer.talkField(talk)});
         if(!valid(y)||JSON.stringify(result.plan)!==JSON.stringify(plan))throw Error(stale());
       }
       const option=plan.options[index], name=roleLabel(r.role)+" · "+feelLabel(option.feel);
@@ -212,6 +214,7 @@ const producerParts = (() => {
         written=[...written,{role:r.role,track,from:r.from,to:r.to}];
       });
       if(documentStore.revision!==before+1)throw Error(t("Партію не застосовано.","Part was not applied."));
+      producerTalk.settle(y.memo,"applied",[talkPart({...r,track:editorSelection.track+1},option.feel)]);
       last={from:r.from,to:r.to};
       draft={...draft,from:String(r.from),to:String(r.to),track:String(editorSelection.track+1)};
       say("");coProducer.setOutcome(old);
@@ -223,6 +226,7 @@ const producerParts = (() => {
   }
   function reject() {
     if(pending||!options)return;
+    producerTalk.settle(options.memo,"rejected");
     drop();say(tr("Відхилено без змін."));redraw();focusOn("partStatus");
   }
 
@@ -246,6 +250,11 @@ const producerParts = (() => {
     const s=nextStep();
     if(pending||!s)return;
     prepare(s);redraw();focusOn("partPrompt");
+  }
+  // The next step after a change in another form, for the selected clip or section.
+  function offer(role) {
+    if(pending)return;
+    prepare({...place(),role});redraw();focusOn("partPrompt");
   }
   function songStep(action) {
     if(pending)return;
@@ -296,7 +305,7 @@ const producerParts = (() => {
   }
   function view() {
     const {request:r,list,replaced}=shape(), remote=!rules(), quota=remote?localDesk.profile().quota:null;
-    const s=nextStep(), available=!remote||canWrite(engine), clip=selectedClip();
+    const s=nextStep(), available=!remote||canWrite(engine), clip=selectedClip(), talk=remote?producerTalk.view("parts"):null;
     const rangeText=Number.isInteger(r.from)&&Number.isInteger(r.to)?span(r):"";
     return {
       pending:!!pending, status:pending==="ask"?t("Готую три варіанти…","Preparing three options…"):pending?t("Застосовую…","Applying…"):feedback,
@@ -309,7 +318,7 @@ const producerParts = (() => {
         const count=notesIn(p.tracks[n-1],r);
         return [String(n),n+" · "+p.tracks[n-1].name+(count?" · "+t("переписати, нот: ","rewrite, notes: ")+count:"")];
       })],
-      remote:remote?{remaining:quota.remaining,daily:quota.daily,consent:coProducer.consentText(engine,"parts",span(r).toLowerCase())}:null,
+      remote:remote?{remaining:quota.remaining,daily:quota.daily,consent:coProducer.consentText(engine,"parts",span(r).toLowerCase(),talk)}:null, talk,
       disabled:!!pending||remote&&(!available||!quota.remaining),
       submit:!available?tr("Рушій недоступний"):remote&&!quota.remaining?tr("Кредити вичерпано"):
         (options?t("Ще варіанти","More options"):t("Показати три варіанти","Show three options"))+(remote?" · "+tr("1 кр."):" · 0 "+t("кр.","cr.")),
@@ -340,6 +349,8 @@ const producerParts = (() => {
   }
   return {
     get shown() {return shown;}, get engine() {return engine;}, busy:()=>!!pending, local:rules,
-    show,hide,draw,view,edit,setPlace,chooseEngine,request,listen,choose,reject,next,songStep,
+    // The song step by step has a step of its own now.
+    get guided() {return !!song&&!!nextStep();},
+    show,hide,draw,view,edit,setPlace,chooseEngine,request,listen,choose,reject,next,offer,songStep,tell:text=>say(text),
   };
 })();

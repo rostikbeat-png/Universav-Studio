@@ -60,6 +60,8 @@ let db,
   rev = 0,
   saveState = "Збереження…",
   message = "";
+// Told which steps of the history undo and redo moved, see producer-talk.js.
+let recalled = null;
 const pref = (k, d) => {
     if (hosted || k === "config") return d;
     try {
@@ -343,6 +345,7 @@ function resetEditorView() {
   bar = cursor = 0;
   proposal = null;
   editorSelection.reset(3);
+  producerTalk.forget();
   tab = "studio";
   pane = "notes";
   scope = "all";
@@ -394,7 +397,9 @@ function publishEdit(keep) {
   }
 }
 function recall(i, redo = false) {
+  const steps = redo ? editHistory.future.slice(-1) : editHistory.past.slice(i ?? -1);
   if (!documentStore.restore(i, redo)) return;
+  recalled?.(steps, redo);
   stop(false);
   const project=documentStore.project;
   bar = Math.min(bar, bars(project) - 1);

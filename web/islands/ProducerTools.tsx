@@ -5,6 +5,7 @@ import { IconButton } from '../StudioIcon';
 import { ChangeList, NotDone, OutcomeReport } from './OutcomeReport';
 import { CommandEngine, onSelection } from './ProducerSelector';
 import { ProducerSounds, soundTools } from './ProducerSounds';
+import { ProducerTalk } from './ProducerTalk';
 
 const { actions, tr } = bridge;
 
@@ -27,7 +28,7 @@ function ToolPreview({ plan }: { plan: NonNullable<ToolsView['plan']> }) {
 
 function ToolForm({ view }: { view: ToolsView }) {
   const consent = useRef<HTMLInputElement>(null);
-  const { fields, remote, pending } = view;
+  const { fields, remote, pending, talk } = view;
   return <form className="v" id="studioForm" onSubmit={e => { e.preventDefault(); actions.requestTool(new FormData(e.currentTarget)); }}>
     {fields.length > 0 && <div className="creationFields">{fields.map(f => {
       const id = 'studio-' + f.id;
@@ -55,11 +56,12 @@ function ToolForm({ view }: { view: ToolsView }) {
       <small>{tr("Типи секцій: вступ, куплет, приспів, дроп, бридж, фінал. Інструменти: синтезатор, fm, піаніно, орган, дзвони, арфа, флейта, труба, струнні, скрипка, віолончель, контрабас. Набори барабанів: 0–5.")}</small>
       <small>{tr("Номери доріжок і тактів починаються з 1. Команди розділяються ; або новим рядком.")}</small>
     </details>}
+    {talk && <ProducerTalk talk={talk} pending={pending} />}
     {remote && <>
       <div className="row"><b>{tr("Кредити ·")} {remote.remaining} / {remote.daily}</b>
         <IconButton name="activity" label={tr("Оновити")} disabled={pending} onClick={actions.refreshProjects} />
       </div>
-      <label className="mixConsent"><input id="studio-consent" name="consent" ref={consent} required disabled={pending} type="checkbox" />{remote.consent}</label>
+      <label className="mixConsent"><input key={remote.consent + (talk?.sent ?? '')} id="studio-consent" name="consent" ref={consent} required disabled={pending} type="checkbox" />{remote.consent}</label>
     </>}
     <button className="primary" id="studio-send" disabled={view.disabled}>{view.label}</button>
   </form>;

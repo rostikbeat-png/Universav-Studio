@@ -1,11 +1,12 @@
 import { useRef } from 'react';
 import { bridge } from '../bridge';
+import { ProducerTalk } from './ProducerTalk';
 
 const { actions, tr } = bridge;
 
 export function ProducerForm() {
   const view = actions.producerForm();
-  const { original, pending, local, fields } = view;
+  const { original, pending, local, fields, talk } = view;
   const consent = useRef<HTMLInputElement>(null);
   function edit(e: React.FormEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) {
     if (consent.current) consent.current.checked = false;
@@ -37,10 +38,11 @@ export function ProducerForm() {
     {!original && local && <button type="button" className="ghost" disabled={pending} onClick={actions.arrangementRules}>
       {tr("Інструменти аранжування за правилами")}
     </button>}
+    {talk && <ProducerTalk talk={talk} pending={pending} />}
     {!local && <>
       {original ? <small>{tr("Пишіть своїми словами: жанр, настрій, стиль виконавця. 60–180 BPM, 16/24/32/48/64 такти. Жанри студії:")} {view.genres}.</small> :
         <details><summary>{tr("Дані для моделі")}</summary><pre>{view.snapshot}</pre></details>}
-      <label className="mixConsent"><input id="mixConsent" name="consent" ref={consent} type="checkbox" required disabled={pending} />{view.consent}</label>
+      <label className="mixConsent"><input key={view.consent + (talk?.sent ?? '')} id="mixConsent" name="consent" ref={consent} type="checkbox" required disabled={pending} />{view.consent}</label>
     </>}
     <button id="mixSend" className="primary" disabled={view.disabled}>{submit}</button>
   </form>;
