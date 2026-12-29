@@ -142,7 +142,8 @@ Small and independent pieces first.
       - [x] The transport stays in the page after an edit
       - [x] The lower editor stays in the page after an edit (`showPane` in `roll.js`; the audio pane is always new)
       - [x] Zoom, clip tools and picked notes leave both side panels alone; track, bar and cycle keep the sound list (`render('view')`, `render('place')`)
-      - [ ] An edit keeps the sound browser. The producer panel is one React element now, but `drawProducer()` still creates it anew, so that a consent is never kept for another request
+      - [x] An edit keeps the sound browser, its filter and its scroll position (`soundStock` in `desk.js`)
+      - [ ] The producer panel is one React element now, but `drawProducer()` still creates it anew, so that a consent is never kept for another request
     - [ ] Bridge/render retirement deferred until Phase 5 because islands remain; owner selected islands through Phase 5
 - [x] **4.13** Panels and dialogs that are still HTML strings. One line = one step.
   - [x] Track options, new track, song structure

@@ -45,6 +45,30 @@ await withStudio(async () => {
     x.tracks[3].rack=[fx('eq',2),fx('verb',.3)];x.tracks.push(audio('Take',[clip(pulse,0),clip(loud,16)]));
     switchTo(x,[],true);tab='studio';pane='notes';focusTrack(3,0);await new Promise(r=>setTimeout(r,300))})()`);
 
+  await check('the sound list stays through edits and is new when a sound comes or goes', async () => {
+    await E("{const e=$('soundSearch');e.value='pizz';e.dispatchEvent(new Event('input',{bubbles:true}))}$('sounds').scrollTop=200;window.list=$('sounds');0");
+    const list = () => E("[$('sounds')===list,$('soundSearch').value,$('sounds').scrollTop,document.querySelector('#browser .destination').textContent]");
+    const before = await list();
+    assert.deepEqual(before.slice(0, 3), [true, 'pizz', 200]);
+    for (const [step, place] of [["noteClick(72,4)", '4 · '], ["recall()", '4 · '], ["commit('Name',()=>{current().name='<b>Bell</b>'})", '4 · <b>Bell</b>'], ["recall()", '4 · '],
+      ["focusTrack(4,0)", '5 · '], ["focusTrack(3,0)", '4 · ']]) {
+      await E(step + ';0');
+      const after = await list();
+      assert.deepEqual(after.slice(0, 3), [true, 'pizz', 200], step);
+      assert.ok(after[3].startsWith(place), after[3]);
+    }
+    const shown = await E("picture($('browser'))");
+    await E("studioFrame='';render();0");
+    assert.equal(await E("picture($('browser'))"), shown, 'the same as a new one');
+    await E("{const e=$('soundSearch');e.value='of mine';e.dispatchEvent(new Event('input',{bubbles:true}))}0");
+    assert.equal(await E("document.querySelectorAll('#sounds .soundItem').length"), 0);
+    await E("addAsset('A pizz of mine.wav',new Uint8Array(audioWav(tone()))).then(()=>render())");
+    assert.equal(await E("document.querySelectorAll('#sounds .soundItem').length"), 1);
+    await E("window.added=Object.keys(bank).at(-1);delete bank[added];render();0");
+    assert.equal(await E("document.querySelectorAll('#sounds .soundItem').length"), 0, 'a sound that went');
+    await E("soundFilter='';studioFrame='';render();0");
+  });
+
   await check('piano roll', () => compare([
     ['add', "noteClick(72,4)"],
     ['click a note', () => click('#field [data-index="1"]')],
@@ -175,7 +199,7 @@ await withStudio(async () => {
       ['goBar(9)', true, false], ['focusTrack(p.tracks.length-1,0,1)', true, false], ['focusTrack(0,2)', true, false],
       ['studioBridge.actions.laneEffects(4,true)', true, false], ["customCycle=[1,3];setCycle('range')", true, false],
       ["setCycle('all')", true, false],
-      ["commit('Name',()=>{current().name='<b>Pad</b>'})", false, false], ['recall()', false, false],
+      ["commit('Name',()=>{current().name='<b>Pad</b>'})", true, false], ['recall()', true, false],
     ];
     for (const [step, sounds, producer] of steps) {
       const r = await E(`(()=>{
@@ -183,7 +207,7 @@ await withStudio(async () => {
         $('sounds').scrollTop=30;$('talk').scrollTop=20;
         const old=parts(),places=()=>parts().map(e=>e.scrollTop).join(),place=places();${step};
         const same=parts().map((e,i)=>e===old[i]),stayed=place===places(),now=look();
-        render();return [same,now.map((x,i)=>x===look()[i]),stayed];
+        studioFrame='';render();return [same,now.map((x,i)=>x===look()[i]),stayed];
       })()`);
       assert.equal(JSON.stringify(r), JSON.stringify([[sounds, producer], [true, true], true]), step + JSON.stringify(r));
     }

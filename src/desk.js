@@ -38,7 +38,13 @@ async function hearSound(id) {
   if (ticket === previewTicket) preview(b);
 }
 const soundPlace = () => (editorSelection.track + 1) + ' · ' + current().name + ' · ' + tr("Такт ") + (bar + 1);
+// What the list of sounds shows besides its own filter. An edit of notes changes none of it.
+function soundStock() {
+  const ids = Object.keys(bank);
+  return [soundMode, ids.length, ids.at(-1)].join("|");
+}
 function paintBrowser() {
+  $("browser").dataset.stock = soundStock();
   $("browser").innerHTML = '<studio-browser-head style="display:contents"></studio-browser-head>' +
     '<studio-sound-tabs style="display:contents"></studio-sound-tabs>' +
     '<small class="destination">' + esc(soundPlace()) + '</small>' +

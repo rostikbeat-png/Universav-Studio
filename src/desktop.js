@@ -41,7 +41,7 @@ function transport() {
 // What changed says which side panels stay as they are:
 // "view" only the look of the timeline or the editor, for example zoom or the selected notes,
 // "place" the selected track, bar, clip or cycle: the producer works on it, the sound list does not change.
-// Without it everything can be different, for example after an edit.
+// Without it everything can be different, for example after an edit. The sound list then stays while the library is the same.
 function render(changed) {
   paintSaveNotice();
   if (!["studio","library","projects","reference"].includes(tab)) tab="studio";
@@ -86,7 +86,8 @@ function render(changed) {
   layoutPanels();
   if (!kept || changed !== "view") drawProducer();
   if (tab === "studio") {
-    if(left && kept && changed) $("browser").querySelector(".destination").textContent=soundPlace();
+    // The list has its own filter, page and scroll position. It is made again only when a sound came or went.
+    if(left && kept && (changed || $("browser").dataset.stock===soundStock())) $("browser").querySelector(".destination").textContent=soundPlace();
     else if(left) {paintBrowser();$("sounds").scrollTop=browserScroll;}
     if (kept) refreshTimeline(timeline);
     else arrange();

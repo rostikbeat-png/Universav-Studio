@@ -8196,7 +8196,13 @@ async function hearSound(id) {
   if (ticket === previewTicket) preview(b);
 }
 const soundPlace = () => (editorSelection.track + 1) + ' · ' + current().name + ' · ' + tr("Такт ") + (bar + 1);
+// What the list of sounds shows besides its own filter. An edit of notes changes none of it.
+function soundStock() {
+  const ids = Object.keys(bank);
+  return [soundMode, ids.length, ids.at(-1)].join("|");
+}
 function paintBrowser() {
+  $("browser").dataset.stock = soundStock();
   $("browser").innerHTML = '<studio-browser-head style="display:contents"></studio-browser-head>' +
     '<studio-sound-tabs style="display:contents"></studio-sound-tabs>' +
     '<small class="destination">' + esc(soundPlace()) + '</small>' +
@@ -8337,7 +8343,7 @@ function transport() {
 // What changed says which side panels stay as they are:
 // "view" only the look of the timeline or the editor, for example zoom or the selected notes,
 // "place" the selected track, bar, clip or cycle: the producer works on it, the sound list does not change.
-// Without it everything can be different, for example after an edit.
+// Without it everything can be different, for example after an edit. The sound list then stays while the library is the same.
 function render(changed) {
   paintSaveNotice();
   if (!["studio","library","projects","reference"].includes(tab)) tab="studio";
@@ -8382,7 +8388,8 @@ function render(changed) {
   layoutPanels();
   if (!kept || changed !== "view") drawProducer();
   if (tab === "studio") {
-    if(left && kept && changed) $("browser").querySelector(".destination").textContent=soundPlace();
+    // The list has its own filter, page and scroll position. It is made again only when a sound came or went.
+    if(left && kept && (changed || $("browser").dataset.stock===soundStock())) $("browser").querySelector(".destination").textContent=soundPlace();
     else if(left) {paintBrowser();$("sounds").scrollTop=browserScroll;}
     if (kept) refreshTimeline(timeline);
     else arrange();
