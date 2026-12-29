@@ -110,7 +110,7 @@ Closed in step 6.1: overwriting between two tabs, server saves without a retry, 
 - Close all tabs of the studio before that update. A page that stays open takes over a project with stored audio by itself, cannot save it any more, and its JSON export has no audio. The project on the server is unharmed.
 - Fixed locally. Duplicate audio parts count once per account in active projects and once separately in the trash. The 128 MiB limits and per-project sizes are unchanged. Tested using copies of a ten-minute WAV and a separate over-limit request.
 - Fixed locally. If two undo operations restore different sounds during one save, the browser invalidates each missing part and retries with backoff after one immediate resend. A definite 410 response is not treated as an unanswered write.
-- "Access lost" appears for 4.5 seconds when another tab deletes a sound while `checkRevision()` downloads it. It should retry once, as `load()` does.
+- Fixed locally. Idle refresh uses the same one-time retry as opening a project if another tab removes audio mid-download. Local edits still block adoption of a remote version.
 - The project worker gets a full copy of the project after offline saves (now only in idle time) and nobody reads the answer (plan step 0.6, owner decides).
 - `dist/Studio.html` is 8 MB in every commit that changes it (plan step 5.2, owner decides).
 

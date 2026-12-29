@@ -420,6 +420,39 @@ async function successiveUndos() {
   } finally { await t.close(); }
 }
 
+// The first revision points to a sound that disappears just before the GET.
+// Fetch fresh metadata and audio, without briefly reporting revoked access.
+async function removedDuringRefresh() {
+  const a = await tab(origin, signedIn);
+  await a.E('localDesk.newProject()');
+  const id = await a.E('localDesk.active().id');
+  const b = await tab(origin, signedIn);
+  try {
+    await b.E(`localDesk.open('${id}')`);
+    await b.E(`window.editorIdle=()=>false;
+      window.held=false;
+      const resume=new Promise(done=>window.finishGet=done), real=fetch;
+      window.fetch=async (u,o)=>{
+        if(u.startsWith('/api/projects/${id}/audio/')&&!held){held=true;await resume}
+        return real(u,o);
+      }`);
+    await a.E(`(async()=>{
+      const w=new AudioBuffer({length:4410,numberOfChannels:1,sampleRate:44100});
+      w.getChannelData(0)[11]=.5;
+      const asset=await addAsset('gone.wav',new Uint8Array(audioWav(w,16)));
+      commit('audio',()=>p.tracks[6].notes.push({s:0,n:60,d:4,v:1,src:asset.id}),true);
+      await localDesk.flush();
+    })()`);
+    await b.E('window.editorIdle=()=>true;window.refreshing=localDesk.checkRevision();void 0');
+    await b.wait('window.held');
+    await a.E("commit('replace',()=>{p.bpm=107;p.tracks[6].notes=[]},true);localDesk.flush()");
+    await b.E('finishGet();refreshing');
+    assert.deepEqual(await b.E('[localDesk.active().version,p.bpm,p.tracks[6].notes.length,' + saved + ']'),
+      [3,107,0,true], 'one idle refresh recovers when the sound was removed in the other tab');
+    console.log('PASS idle refresh recovers when audio disappears between requests');
+  } finally { await b.close(); await a.close(); }
+}
+
 // Audio is stored beside the project in parts, see server/audio.ts.
 async function audioBesideProject() {
   const a = await tab(origin, signedIn);
@@ -522,6 +555,7 @@ try {
   await permanentError(a);
   await audioBesideProject();
   await editsDuringOpen();
+  await removedDuringRefresh();
   await successiveUndos();
   assert.deepEqual(errors, []);
 } finally {

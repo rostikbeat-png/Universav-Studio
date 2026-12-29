@@ -12416,12 +12416,13 @@ const localDesk = (() => {
     }catch(e){if(ticket===listTicket)listState="error";throw e;}
     finally{if(ticket===listTicket&&tab==="projects")hub();}
   }
-  async function load(id, again = true) {
+  async function load(id, again = true, valid = () => true) {
     const {project:x,version} = await api("projects/"+id);
+    if (!valid()) return;
     try { await loadAudio(id,x.assets); }
     catch (e) {
       // Another editor may have replaced the audio between the two requests.
-      if (e.status === 404 && again) return load(id,false);
+      if (e.status === 404 && again && valid()) return load(id,false,valid);
       throw e;
     }
     delete x.assets;
@@ -12562,16 +12563,14 @@ const localDesk = (() => {
     try{
       const meta=await api('library/revision','POST',{id:a.id});
       if(!idle()||meta.version===a.version)return;
-      const data=await api('projects/'+a.id);
-      if(!idle())return;
-      await loadAudio(a.id,data.project.assets);
-      if(!idle())return;
-      delete data.project.assets;
+      // A newer save may remove an audio part between metadata and download.
+      const data=await load(a.id,true,idle);
+      if(!data || !idle())return;
       links.delete(old.id);
-      links.set(data.project.id,{id:a.id,version:data.version});
+      links.set(data.x.id,{id:a.id,version:data.version});
       const original=rows.find(row=>row.id===a.id);
       if(original)original.version=data.version;
-      adoptVersion(data.project);
+      adoptVersion(data.x);
       status('Збережено · локально');
     }catch(e){if(idle()&&[401,404].includes(e.status))status(txt('Немає доступу · експортуй JSON','Access lost · export JSON'));}
     finally{checking=false;}
