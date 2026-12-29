@@ -130,7 +130,10 @@ Small and independent pieces first.
     - [x] Typed selector subscriptions for in-place document snapshots and narrow non-audio islands
     - [x] Small React panels, including project-home filters/cards/history, use narrow bridge subscriptions
     - [x] Audit of all callers of render(): `ai-context/render-audit.md`
-    - [ ] **ask** Approved phased replacement of full render() (owner selected: small non-audio panels and bridge first)
+    - [ ] Phased replacement of full render(). The owner approved the order on 29 December 2026, details in `ai-context/render-audit.md`
+      - [x] The transport stays in the page after an edit
+      - [ ] The lower editor stays in the page after an edit
+      - [ ] Selection, zoom and cycle do not touch the sound browser and the producer panel
     - [ ] Bridge/render retirement deferred until Phase 5 because islands remain; owner selected islands through Phase 5
 - [ ] **4.13** Panels and dialogs that are still HTML strings. One line = one step.
   - [x] Track options, new track, song structure

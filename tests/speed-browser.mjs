@@ -87,13 +87,16 @@ await withStudio(async () => {
     assert.deepEqual(r, { sizes: ['16', '20', '16', '32'], out: [true, false, false, false] });
   });
 
-  await check('a timeline updated in place equals a rebuilt one', async () => {
+  await check('a timeline and a transport updated in place equal rebuilt ones', async () => {
     const result = await E(`(async()=>{
       const wait=ms=>new Promise(r=>setTimeout(r,ms));
-      // The order of attributes and of style declarations is not a difference.
-      const text=e=>[e.nodeName,...[...e.attributes].map(a=>a.name+'='+(a.name==='style'?a.value.split(';').map(x=>x.trim()).sort().join(';'):a.value)).sort(),
-        ...[...e.childNodes].map(c=>c.nodeType===1?text(c):c.data)].join('\\n')+'\\n/';
-      const view=()=>text(document.querySelector('studio-timeline'))+[...$('main').querySelectorAll('studio-timeline input,studio-timeline select')].map(e=>e.value+e.title).join();
+      // The order of attributes and of style declarations is not a difference. Neither is the option that was chosen
+      // when the list was made: the chosen value is compared in view(). Autosave can end between the two pictures,
+      // so the save status is compared with the real state.
+      const text=e=>[e.nodeName,...[...e.attributes].filter(a=>a.name!=='selected').map(a=>a.name+'='+(a.name==='style'?a.value.split(';').map(x=>x.trim()).sort().join(';'):a.value)).sort(),
+        ...(e.id==='save'?[e.id,e.textContent===tr(saveState)]:[...e.childNodes].map(c=>c.nodeType===1?text(c):c.data))].join('\\n')+'\\n/';
+      const bar=()=>document.querySelector('studio-transport');
+      const view=()=>[document.querySelector('studio-timeline'),bar()].map(x=>text(x)+[...x.querySelectorAll('input,select')].map(e=>e.value+e.title).join()+[...x.querySelectorAll('button')].map(e=>e.disabled).join()).join();
       const drag=(id,v)=>{const e=$(id);e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))};
       const steps={
         note:()=>commit('Note',()=>{p.tracks[3].notes[5].n=90;p.tracks[3].notes.splice(8,3)}),
@@ -110,6 +113,13 @@ await withStudio(async () => {
         reorder:()=>commit('Order',()=>{p.tracks.unshift(p.tracks.pop())}),
         bars:()=>commit('Sections',()=>{p.sections.at(-1).bars=40}),
         tempo:()=>commit('Tempo',()=>{p.bpm=90}),
+        typed:()=>{$('bpm').focus();$('bpm').value=97;$('bpm').dispatchEvent(new Event('change',{bubbles:true}))},
+        range:()=>{$('bpm').value=999;$('bpm').dispatchEvent(new Event('change',{bubbles:true}))},
+        tone:()=>{const e=bar().querySelector('select');e.value='4-major';e.dispatchEvent(new Event('change',{bubbles:true}))},
+        title:()=>commit('Title',()=>{p.name='<i>Song</i>'}),
+        buttons:()=>{toggleLoop();$('metro').click();render()},
+        saved:()=>{status('Збережено');saveState='Збереження…';render()},
+        producer:()=>{producerToggle();producerToggle();render()},
         mode:()=>{clipMode='cut';render()},
         zoom:()=>zoomTime(1.25),
         cycle:()=>setCycle('bar'),
@@ -117,11 +127,12 @@ await withStudio(async () => {
         undo:()=>{recall();recall();recall()},
         language:()=>toggleLanguage(),
       };
-      const bad=[];let kept=0;
+      const bad=[];let kept=0,bars=0;
       for(const [name,step] of Object.entries(steps)){
-        const before=document.querySelector('studio-timeline');
+        const before=document.querySelector('studio-timeline'),top=bar();
         step();await wait(150);
         if(before===document.querySelector('studio-timeline'))kept++;
+        if(top===bar())bars++;
         const updated=view();
         studioFrame='';render();await wait(150);
         const rebuilt=view();
@@ -129,10 +140,24 @@ await withStudio(async () => {
         const at=[...rebuilt].findIndex((c,i)=>c!==updated[i]);
         bad.push(name+': '+updated.slice(at-60,at+60)+' | '+rebuilt.slice(at-60,at+60));
       }
-      return {bad,kept,all:Object.keys(steps).length};
+      return {bad,kept,bars,all:Object.keys(steps).length};
     })()`);
     assert.equal(result.bad.length, 0, result.bad.join(' || ').replaceAll('\n', ' '));
-    assert.ok(result.kept >= 18, 'kept only ' + result.kept);
+    assert.ok(result.kept >= 24, 'kept only ' + result.kept);
+    assert.equal(result.bars, result.kept, 'the transport stays whenever the timeline does');
     return result.kept + ' of ' + result.all + ' steps kept the timeline';
+  });
+
+  await check('a half typed tempo is saved once and survives a rename from another tab', async () => {
+    const r = await E(`(()=>{
+      const input=$('bpm'),past=()=>editHistory.past.length,out=[];
+      commit('Tempo',()=>{p.bpm=100});
+      input.focus();input.select();document.execCommand('insertText',false,'123');
+      refreshIdentity();out.push(input.value,document.activeElement===input,p.bpm);
+      const before=past();render();
+      out.push(p.bpm,$('bpm').value,$('bpm')===input,past()-before);
+      recall();out.push(p.bpm,input.value);
+      return out})()`);
+    assert.deepEqual(r, ['123', true, 100, 123, '123', true, 1, 100, '100']);
   });
 });

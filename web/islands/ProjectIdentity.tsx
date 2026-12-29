@@ -11,7 +11,10 @@ export function ProjectIdentity() {
       <button className="projectTitle" title={tr("Змінити назву")} onClick={actions.renameProject}>
         {name}<StudioIcon name="pen" size={13} />
       </button>
-      <div className="saveStatus"><span className="dot" /><span id="save">{tr(saveState)}</span></div>
+      <div className="saveStatus"><span className="dot" />
+        {/* status() in io.js also writes this text, so React must not own it. */}
+        <span id="save" ref={node => { if (node) node.textContent = tr(saveState); }} />
+      </div>
     </div>
     {/* updateUndo also runs on edits that preserve the mounted editor. */}
     <div className="flex undo">

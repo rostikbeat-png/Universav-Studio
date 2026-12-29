@@ -77,7 +77,7 @@ function render() {
     timeline = studio && key === studioFrame ? document.querySelector("#main > studio-timeline") : null,
     kept = !!timeline && !!scr;
   studioFrame = studio ? key : "";
-  if (kept) document.querySelector("#app > studio-transport").outerHTML = transport();
+  if (kept) document.querySelector("#app > studio-transport").refresh();
   else $("app").innerHTML = masthead() + transport() + frame;
   updateUndo();
   // Sizes and side panels come first: reading a scroll position then needs one layout, not three.

@@ -20,7 +20,7 @@ React is a display layer today. State belongs to the typed stores (`document-sto
 
 What is left of the legacy architecture:
 
-- `render()` in `src/desktop.js` rebuilds the page through `innerHTML` after most edits. Only the header and the timeline stay while the panels are the same.
+- `render()` in `src/desktop.js` rebuilds the page through `innerHTML` after most edits. Only the header, the transport and the timeline stay while the panels are the same.
 - `src/bridge.js` connects React with the global scope.
 - `p` and `rev` are read aliases for the document store. The audio engine compares documents by identity, so do not remove the aliases only for appearance.
 - about 8,400 lines in `src/*.js` share one scope. The plugin in `vite.offline.config.mjs` joins them as text and removes `export` with a regular expression. Vite itself bundles only HTML, CSS and React. The step depends on `stripTypeScriptTypes`, an experimental Node function.
@@ -214,7 +214,7 @@ Keep select(), draw() and engineView() in src/coproducer.js independent of produ
 - Every push.
 - An update of the studio in Docker on the computer of the owner. It runs `8790494` and holds real projects: copy its database first and close all its tabs.
 - A higher limit than 128 MiB for an account (`capacity` in `server/projects.ts`).
-- Every step marked **ask** in the plan: Git history (0.4), the project worker (0.6), the database and the old scripts (1.4, 1.5), `render()` (4.12, order in `ai-context/render-audit.md`), `dist/Studio.html` (5.2), opening the site (A.12), the subscription (A.13).
+- Every step marked **ask** in the plan: Git history (0.4), the project worker (0.6), the database and the old scripts (1.4, 1.5), `dist/Studio.html` (5.2), opening the site (A.12), the subscription (A.13).
 - Deleting the 52 old folders `tests/sound-chrome-*` (252 MB, ignored by Git).
 
 The owner also tries the AI in the page and judges the music by ear (A.3).
