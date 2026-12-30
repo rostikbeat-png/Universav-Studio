@@ -5,30 +5,17 @@ description: Move one panel, dialog or page of the legacy UI from HTML strings t
 
 # Move one piece of UI to React
 
-This skill describes a temporary islands bridge, not the final UI architecture. It may be used for incremental migration; removal of legacy `render()`, bridge and global names is a separate final architecture step.
+The studio uses React islands with an imported API in `web/studio.ts` and a shared view store.
 
 The old app keeps running all the time. We replace one piece at a time. Never rewrite the whole UI and never start a second app.
 
-How it works: legacy code writes a tag such as `<studio-export-dialog></studio-export-dialog>` in its HTML string. The browser creates the element, and the element mounts a React component. When legacy `render()` throws the HTML away, the component unmounts by itself.
+How it works: legacy code writes a tag such as `<studio-export-dialog></studio-export-dialog>` in its HTML string. The browser creates the element, and the element mounts a React component. When the host is removed, the component unmounts by itself.
 
 One piece = one task = one commit. The order of pieces is in `ai-context/migration-plan.md`, phase 4.
 
-## First time only: setup
+## Setup
 
-Skip this part if the folder `web/` exists.
-
-1. Install:
-   ```
-   npm i -D vite @vitejs/plugin-react typescript react react-dom @types/react @types/react-dom @types/node
-   ```
-   Commit `package.json` and `package-lock.json`. In `.github/workflows/ci.yml` add a step `npm ci` before `npm run build`.
-2. Copy from `.agents/skills/migrate-ui-to-react/templates/`:
-   `bridge.js` → `src/bridge.js`, `bridge.ts` → `web/bridge.ts`, `island.tsx` → `web/island.tsx`, `main.tsx` → `web/main.tsx`, `tsconfig.json` → `tsconfig.json` (if it is not there yet).
-3. `vite.offline.config.mjs` already bundles `web/main.tsx` and puts it into the page after the legacy script. In its `modules` list `bridge` stands right before `account`. `account` starts the app, so it must stay last.
-4. Tell React about changes. Add `studioBridge.notify();` in two places:
-   - `src/desktop.js`, function `render()`: as the last line;
-   - `src/io.js`, function `commit()`: in the `else` branch, right after `updateUndo();`.
-5. Run the `verify` skill. The app must look the same as before.
+`src/main.js` imports `web/main.tsx` before startup. Use the existing `web/island.tsx`, `web/studio.ts` and `src/actions/` modules. Templates for the previous global bridge are historical. The workspace and edit publication already notify the view store.
 
 In this islands phase `Dockerfile` does not change: it copies the host-built `dist/Studio.html`. Docker building the bundle itself is a separate Docker/CI decision (multi-stage or build-context artifact) and must be documented before implementation.
 
@@ -41,13 +28,14 @@ In this islands phase `Dockerfile` does not change: it copies the host-built `di
 2. Take a picture of the old look with `smoke.mjs --shot before.png` (see the `verify` skill; `--eval "exportsPanel()"` opens the dialog first).
 3. Create `web/islands/ExportDialog.tsx`:
    ```tsx
-   import { bridge, useStudio } from '../bridge';
+   import { studio, useStudioSelector } from '../studio';
 
    export function ExportDialog() {
-     const { project } = useStudio();
+     const project = useStudioSelector(view => view.project, view => view.rev);
+     if (!project) return null;
      return (
        <>
-         <button className="primary" onClick={() => bridge.actions.renderFile(-1)}>{bridge.tr('Мікс WAV')}</button>
+         <button className="primary" onClick={() => studio.actions.renderFile(-1)}>{studio.tr('Мікс WAV')}</button>
          <ul>
            {project.tracks.map((track, index) => <li key={index}>{track.name}</li>)}
          </ul>
@@ -58,11 +46,11 @@ In this islands phase `Dockerfile` does not change: it copies the host-built `di
 4. Register it in `web/main.tsx`: `defineIsland('studio-export-dialog', ExportDialog);`
 5. If the component must call a legacy function, add it in two places. Do not use `window.anything` in components.
    ```js
-   // src/bridge.js, inside actions. Errors must reach fail(), it shows them to the user.
+   // src/actions/ in the relevant action group. Errors must reach fail(), it shows them to the user.
    renderFile: index => renderFile(index).catch(fail),
    ```
    ```ts
-   // web/bridge.ts, instead of  actions: Record<string, never>;
+   // web/studio.ts, inside the existing actions interface
    actions: { renderFile(index: number): void };
    ```
 6. In the legacy function replace the HTML string with the tag:
@@ -74,11 +62,11 @@ In this islands phase `Dockerfile` does not change: it copies the host-built `di
 
 ## Rules
 
-- **Change the project only with `bridge.commit(label, project => { ... }, keep)`.** Pass `true` as `keep` for sliders and small edits: no full re-render.
+- **Change the project only with `studio.commit(label, project => { ... }, keep)`.** Pass `true` as `keep` for sliders and small edits: no full re-render.
 - **`project` is one object that changes in place.** `===` never sees a change. No `React.memo` (the only exception is `StudioIcon`, which gets just a name and a size), no `project` in `useMemo` or `useEffect` lists, no React Compiler.
-- **Local state is lost on every legacy `render()`,** because the element is created again. The timeline is the exception: it stays in the page, so its inputs and effects must follow every refresh (see "Speed" in `ai-context/architecture.md`). `useState` is fine for a dialog. For anything that must survive, keep the value in legacy state and add it to the snapshot.
-- **A new snapshot field needs three things:** `read()` in `src/bridge.js`, the type in `web/bridge.ts`, and a `studioBridge.notify()` where legacy code changes it without `render()`.
-- **Text:** `bridge.tr("Український текст")`, with the English text in `src/english.js`. React escapes text by itself: no `esc()`, no `dangerouslySetInnerHTML`.
+- **Local state is lost when the host unmounts.** The timeline, transport and most editor panes persist through edits. Their inputs and effects must follow each refresh. Keep durable fields in the appropriate store.
+- **Add snapshot fields to `getViewSnapshot()` in `src/view-store.js` and the type in `web/studio.ts`.** Call `notifyViews()` for changes outside normal refreshes.
+- **Text:** `studio.tr("Український текст")`, with the English text in `src/english.js`. React escapes text by itself: no `esc()`, no `dangerouslySetInnerHTML`.
 - **Style:** reuse the existing CSS classes from `src/*.css`. No CSS framework, no component library. Do not import CSS from components: the build does not include it.
 - **The offline page allows no network requests and no extra files.** No CDN, no web fonts, no lazy `import()`.
 - **Do not move sound to React.** Audio code stays outside components. A component only calls it through `actions`.
@@ -87,4 +75,4 @@ In this islands phase `Dockerfile` does not change: it copies the host-built `di
 ## Stop and ask the user when
 
 - the piece needs more than about 6 new `actions`: it is too big, propose smaller pieces;
-- the piece is the timeline (`arrange`), the piano roll (`roll.js`) or `render()` itself. They come last.
+- the piece is the timeline (`arrange`), the piano roll (`roll.js`) or the workspace update controller (`workspace.js`) itself. They come last.

@@ -36,16 +36,16 @@ Not allowed: `any`, `@ts-ignore`, `as` to silence an error in security code. If 
 
 ## B. Pure logic from src/*.js
 
-Good candidates do not use `$`, `document`, `p`, `render`, `commit` or `tr`. Start with `separateSignal` in `src/separate.js`, then the functions in `src/music.js` and the MIDI code in `src/io.js`.
+Good candidates do not use `$`, `document`, `documentStore`, `refreshProject`, `commit` or `tr`. See `src/separate-signal.ts` and the modules in `src/core/` for examples.
 
 1. Check the function: `node .agents/skills/edit-legacy-ui/scripts/where.mjs --module separate`. Everything it uses must be passed as a parameter or move with it.
 2. Create `src/separate-signal.ts`, move the function there and put `export` before it. Keep the same name. Add types.
-3. The file must have NO imports, because the build pastes it into one script.
-4. In `vite.offline.config.mjs` add the name to the `typed` list, without `.ts`. A module must stand after the modules whose names it uses at load time. Node prints `ExperimentalWarning: stripTypeScriptTypes`. This is expected.
+3. Keep the module pure. Import other pure modules as needed.
+4. Import the function at the call site. Use `src/offline-core.ts` for shared core exports. Vite resolves the dependency graph from `src/main.js`.
 5. Add `tests/separate-signal.mjs`: import the function from `../src/separate-signal.ts`, check real numbers, print a line that starts with `PASS`. The `verify` skill finds the file by itself.
 6. Run the `verify` skill.
 
-`where.mjs` does not see names that moved to `.ts` files. After step 2 use `git grep -nw separateSignal`.
+`where.mjs` follows module exports. Use `git grep` for local names.
 
 ## Done when
 

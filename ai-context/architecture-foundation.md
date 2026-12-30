@@ -1,6 +1,35 @@
 # Universal Studio 0.18 · межі модулів
 
-Базовий коміт `b2ad7d1`. Перші два розділи описують чинний код. Решта документа є проєктом рішень. Порядок реалізації визначає [план міграції](migration-plan.md). Розташування файлів і формат проєкту описані в [architecture.md](architecture.md).
+## Стан після етапу 4.12
+
+Збірка починається в `src/main.js`. Студія та React отримують залежності через імпорти. Стрілки нижче показують основні напрямки залежностей. Деякі модулі керування, зокрема аудіо й інтерфейс, ще викликають один одного під час роботи.
+
+```mermaid
+flowchart LR
+  Main["src/main.js"] --> Components["web/main.tsx і компоненти"]
+  Main --> IO["src/io.js"]
+  Main --> Account["src/account.js"]
+  Components --> API["web/studio.ts"]
+  API --> Studio["src/studio.js"]
+  Studio --> Actions["src/actions/"]
+  Studio --> View["src/view-store.js"]
+  Actions --> IO
+  Actions --> Workspace["src/workspace.js"]
+  IO --> Workspace
+  IO --> State["src/state.js"]
+  View --> State
+  Workspace --> State
+  IO --> Audio["src/audio.js"]
+  Audio --> State
+  Audio --> Core["src/offline-core.ts"]
+  State --> Core
+```
+
+Функція `refreshProject()` оновлює відкритий проєкт. Коли змінюється вибір або масштаб, `refreshSelection()` і `refreshViewport()` зберігають каркас сторінки. Тест `tests/studio-modules.mjs` звіряє назви доступних дій з інтерфейсом React і перевіряє, чи різні групи дій не перекривають одна одну.
+
+## Історична основа
+
+Розділи 1–5 нижче фіксують стан коміту `b2ad7d1` та початкові пропозиції. Актуальні джерела — [план міграції](migration-plan.md) і [опис архітектури](architecture.md).
 
 ## 1. Карта залежностей
 

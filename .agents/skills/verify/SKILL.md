@@ -32,7 +32,7 @@ node .agents/skills/verify/scripts/smoke.mjs --shot studio.png
 node .agents/skills/verify/scripts/smoke.mjs --url http://localhost:8767/
 ```
 
-`--eval` runs JavaScript in the open editor and prints the result. All legacy globals (`p`, `commit`, `render`) are available. `--url` checks a running server: use `localhost` for Docker and `127.0.0.1` for a server started without Docker. `--shot` saves a picture: open it and look at it after visual changes, then delete it.
+`--eval` runs JavaScript in the open editor and prints the result. The disposable offline test page provides helpers such as `p`, `commit` and `refreshProject`. The unmodified production page has no such globals. `--url` checks a running server: use `localhost` for Docker and `127.0.0.1` for a server started without Docker. `--shot` saves a picture: open it and look at it after visual changes, then delete it.
 
 What smoke checks: every main page, editor pane and some dialogs, both languages, undo, 390 px width, uncaught errors, external requests, and undefined names inside `onclick="..."`. What it does NOT check: sound, dragging, signed-in server screens. Check those with `--eval`, or say they were not checked.
 

@@ -1,11 +1,11 @@
 ---
 name: edit-legacy-ui
-description: Safely change the current browser UI in src/*.js and src/*.css (plain JavaScript, global scope, HTML strings). Use for any bug fix or feature in src/ that is not a migration to React (інтерфейс, кнопка, панель, стилі, переклад, виправити баг).
+description: Safely change the current browser UI in src/*.js and src/*.css (plain JavaScript, ES modules, HTML strings). Use for any bug fix or feature in src/ that is not a migration to React (інтерфейс, кнопка, панель, стилі, переклад, виправити баг).
 ---
 
 # Edit the legacy UI
 
-`vite.offline.config.mjs` glues all `src/*.js` files into ONE script in a fixed order. There are no imports. Every top-level name in every file is shared by all files.
+`vite.offline.config.mjs` bundles the imports of `src/main.js` into one private script. Use explicit imports and keep calls across cycles inside handlers.
 
 ## Steps
 
@@ -22,8 +22,8 @@ Never edit `dist/Studio.html` by hand. It is generated.
 
 ## How the app works
 
-- `p` is the open project. `sel` is the selected track, `bar` the current bar, `tab` the page, `pane` the editor pane.
-- `render()` in `src/desktop.js` rebuilds the page from strings with `innerHTML`. Only the header, the transport, the timeline and the open editor pane stay and are updated in place while the open panels are the same. Use `render('view')` when only zoom or picked notes changed and `render('place')` when the selected track or bar changed; after an edit always the plain `render()`. Anything you add to the page by hand disappears on the next `render()`.
+- Import `documentStore`, `editorSelection` and `editorNavigation` from `src/state.js`. Read `documentStore.project` at use time, `editorSelection.track` for the selected track and `editorNavigation.bar`, `.tab` and `.pane` for navigation.
+- Use `refreshViewport()` for zoom or picked notes, `refreshSelection()` for a new track or bar, and `refreshProject()` for structural changes. These functions live in `src/workspace.js`. A regular commit already refreshes the project.
 - `$('name')` is `document.getElementById('name')`. It takes an id, not a CSS selector.
 - `hosted` is true when the page comes from the server and false for the offline file. Test both kinds of behaviour if your code uses it.
 
@@ -33,9 +33,9 @@ Never edit `dist/Studio.html` by hand. It is generated.
 
 ```js
 // wrong: no undo, not saved
-p.bpm = 90; render();
+documentStore.project.bpm = 90; refreshProject();
 // right
-commit(tr("Темп"), () => { p.bpm = 90; });
+commit(tr("Темп"), () => { documentStore.project.bpm = 90; });
 ```
 
 The third argument `true` means "do not re-render and do not stop playback". Use it for sliders.
@@ -46,15 +46,11 @@ The third argument `true` means "do not re-render and do not stop playback". Use
 `<b>${esc(t.name)}</b>`
 ```
 
-**In `onclick` pass numbers, not names.** Handlers are strings, so quotes in a name would break them.
-
-```js
-btn(tr("Копія"), "cloneTrack(" + i + ")")
-```
+**Attach event handlers as functions.** Use a closure such as `button.onclick = () => cloneTrack(i)`. Inline handler strings cannot see module bindings.
 
 **Every visible text needs two languages.** Write `tr("Український текст")` and add the same key with the English text to `src/english.js`. For one-off text use `txt("Українською", "In English")`. `txt` is defined late (`session.js`), so use it only inside functions.
 
-**New top-level names must be unique across all files.** A second `const` or `let` with the same name is a syntax error and the whole app shows a blank page. Check first with `where.mjs`.
+**Check exported names and their consumers with `where.mjs`.** Use `git grep` to find local names.
 
 **No network from UI code.** The offline page forbids all requests. In server mode use `localDesk.api(...)`.
 
@@ -62,7 +58,7 @@ btn(tr("Копія"), "cloneTrack(" + i + ")")
 
 Old projects do not have the new field, and the server rejects bad data. Change all of these:
 
-1. Read it with a default everywhere: `p.newField ?? 0`.
+1. Read it with a default everywhere: `documentStore.project.newField ?? 0`.
 2. `validate()` in `server/projects.ts`: allow `undefined`, check type and limits.
 3. `fromJSON()` in `src/io.js`: check or drop bad values on import.
 4. `tests/local.mjs`: save and read back a project with the field.

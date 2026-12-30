@@ -44,10 +44,10 @@ Node 24 is the CI baseline. Run `npm ci` for TypeScript and Node development typ
 | `audio.js` | Web Audio: `play`, `stop`, `graph`, `bounce` (render to file) |
 | `ui.js` | DOM event handlers, `modal`, `notify`, `fail`, keyboard |
 | `web/islands/StudioHeader.tsx`, `Transport.tsx` | Header, project title, undo/redo, playback, tempo, key and meter elements. BPM commits on native change. |
-| `web/islands/Timeline.tsx`, `web/timeline.ts` | The timeline mounts as one React root. Its ruler, toolbar, track controls, MIDI previews and audio waveforms share the typed TimelineActions bridge. |
+| `web/islands/Timeline.tsx`, `web/timeline.ts` | The timeline mounts as one React root. Its ruler, toolbar, track controls, MIDI previews and audio waveforms share the typed TimelineActions interface. |
 | `workspace.js` | Mounts page layouts, updates the open project, selection and viewport independently and preserves scroll positions. |
 | `desktop.js` | Timeline mounting, clip drag and collision checks, side panel. `transportUI()` and `showMaster()` in `mixing.js` update the play icon, time and meters directly during playback. |
-| `web/islands/`, `web/editor.ts` | Editor tabs, lyrics, instrument controls, effects, audio clips, slice pads, note controls, piano roll and drum grid. EditorActions defines their bridge contract. |
+| `web/islands/`, `web/editor.ts` | Editor tabs, lyrics, instrument controls, effects, audio clips, slice pads, note controls, piano roll and drum grid. EditorActions defines their action interface. |
 | `editor.js`, `roll.js`, `mixing.js` | Editor mounting, selection, drag and resize gestures, guarded edits, playback updates and mixer operations. Audio decoding and the scheduler stay outside React. |
 | `desk.js`, `panels.js`, `online.js` | Sound browser, library, export dialog, online sounds |
 | `session.js`, `account.js` | Project home page; server mode: sign-in, sync, sharing (`localDesk`) |
@@ -55,6 +55,8 @@ Node 24 is the CI baseline. Run `npm ci` for TypeScript and Node development typ
 | `analysis.js`, `audio-tools.js`, `mastering.js`, `separate.js` | Sound analysis and processing |
 | `i18n.js`, `english.js` | `tr()` and the English dictionary. Ukrainian text is the key |
 | `icons.js`, `fflate.cjs`, `pack.json` | Icons, ZIP library and sounds. Do not read them, they are huge |
+
+`tests/studio-modules.mjs` compares the action names and callable exports in `src/studio.js` with the TypeScript API independently of `src/studio.d.ts`. It also rejects duplicate action names across groups.
 
 The smoke test first opens the unmodified production file and checks that the editor can be opened without globals. For white-box checks, `tests/studio-fixture.mjs` instruments a temporary copy of the same bundle before startup. Its named accessors are only present in the test copy. Keep the entry call and identifiers readable or update that fixture when changing bundlers. No real accounts or files are used.
 
