@@ -170,10 +170,16 @@ export async function checkEditor(E,send,wait) {
 }
 export async function checkOffline(E,send,wait,size) {
   await E(`coProducer.select('');$('language').click();window.previousDocument=true`);
+  // Reloading during the last Undo opens a blocking beforeunload confirmation.
+  await wait('offlineWrites.size===0');
+  assert.equal(await E('offlineFailures.size'),0,'offline save failed before reload');
+  const mix = '[p.id,p.tracks.map(t=>[t.vol,t.pan])]';
+  const savedMix = await E(mix);
   await reload(send,wait);
   await wait(`$('newLocal') && !$('play') && document.querySelector('.sessionOpen')`);
   await E(`document.querySelector('.sessionOpen').click()`);
   await wait(`$('play') && $('save').textContent==='Saved'`);
+  assert.deepEqual(await E(mix),savedMix,'reopening restores the project and the undone mix');
   assert.equal(await E('document.title'),'Universal Studio 0.18 · Offline');
   assert.ok(await E(`(()=>{
     const name=p.name;

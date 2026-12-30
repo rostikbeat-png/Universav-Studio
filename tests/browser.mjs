@@ -48,6 +48,11 @@ chrome.stdio[4].setEncoding('utf8').on('data',chunk=>{
   for (const part of parts) {
     const m = JSON.parse(part);
     if (m.id) pending.get(m.id)?.(m);
+    if (m.method === 'Page.javascriptDialogOpening') {
+      const message = 'Unexpected browser dialog: '+m.params.type;
+      errors.push(message);
+      console.error(message);
+    }
     if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description);
     if (m.method === 'Network.requestWillBeSent' && /^https?:/.test(m.params.request.url) &&
       !testOrigins.has(new URL(m.params.request.url).origin)) errors.push('external request');
@@ -58,7 +63,12 @@ chrome.stderr.on('data',data=>{if(process.env.STUDIO_TEST_TRACE)process.stderr.w
 function send(method,params={}) {
   const id = ++seq;
   return new Promise((ok,no)=>{
-    const timeout = setTimeout(()=>no(Error('timeout '+method+' #'+id)),45000);
+    const timeout = setTimeout(()=>{
+      pending.delete(id);
+      const expression = params.expression ?? '';
+      const detail = /password/i.test(expression) ? '[login]' : expression.slice(0,300);
+      no(Error('timeout '+method+' #'+id+' '+detail));
+    },45000);
     pending.set(id,m=>{
       clearTimeout(timeout);
       pending.delete(id);
@@ -76,7 +86,12 @@ async function wait(condition) {
   const end = Date.now()+12000;
   while (Date.now()<end) {
     if (errors.length) throw Error(errors.join('\n'));
-    if (await E(`Boolean(${condition})`).catch(()=>false)) return;
+    try {
+      if (await E(`Boolean(${condition})`)) return;
+    } catch (error) {
+      // The execution context can disappear during navigation. A stalled CDP call is fatal.
+      if (error.message.startsWith('timeout ')) throw error;
+    }
     await new Promise(ok=>setTimeout(ok,60));
   }
   throw Error('timeout '+condition+' open='+await E('document.querySelector(".sessionOpen b")?.textContent')+' body='+await E('document.body.innerText.slice(0,350)'));
@@ -117,6 +132,7 @@ try {
   const {targetId} = await send('Target.createTarget',{url:'about:blank'});
   sessionId = (await send('Target.attachToTarget',{targetId,flatten:true})).sessionId;
   await send('Runtime.enable');
+  await send('Page.enable');
   await send('Network.enable');
   await size(1440,950);
   for (const [result,message] of [
@@ -421,6 +437,16 @@ try {
   await wait(`$('mixApprove')`);
   await E(`$('mixApprove').click()`);
   assert.equal(await E(`p.tracks[${idx-1}].vol`),.43);
+  // Exercise a slow offline Undo even on a fast disk. Only delay this one real write.
+  await E(`(async()=>{
+    await Promise.all([...offlineWrites]);
+    const write = projectRows.write;
+    projectRows.write = async row => {
+      projectRows.write = write;
+      await new Promise(resolve=>setTimeout(resolve,350));
+      return write(row);
+    };
+  })()`);
   await E(`recall(); $('mixPrompt').value='${idx} gain 38'; $('mixSend').click()`);
   await wait(`$('mixApprove')`);
   await E(`p.tracks[${idx-1}].lock=true; $('mixApprove').click()`);
