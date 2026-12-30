@@ -1,3 +1,11 @@
+import { localDesk } from './account.js';
+import { cache, clipBuf, decode, decoded, delaysOf, graph, schedule, warm } from './audio.js';
+import { language } from './i18n.js';
+import { addAsset, commit, db, rec, request, store } from './io.js';
+import { bank, copy, soundName, track } from './music.js';
+import { analyzeMix, audioWav, bars, masteringMetrics, removeDelay, secAt, signalAnalysis, unit } from './offline-core.ts';
+import { documentStore, editorNavigation, editorSelection, hosted } from './state.js';
+
 // Local signal tools. No audio or project data leaves the browser.
 // Confidence values are heuristic signal scores, not calibrated probabilities.
 const audioTools = (() => {
@@ -60,11 +68,11 @@ const audioTools = (() => {
     const project=documentStore.project;
     require(documentStore.active && project && Array.isArray(project.tracks),'Open a project first.');
     const t=project.tracks[editorSelection.track],n=t?.notes[editorSelection.clip],asset=n?.src?bank[n.src]:null;
-    const id=project.id,revision=documentStore.revision,ref=project,trackIndex=editorSelection.track,clip=editorSelection.clip,sectionBar=bar,
+    const id=project.id,revision=documentStore.revision,ref=project,trackIndex=editorSelection.track,clip=editorSelection.clip,sectionBar=editorNavigation.bar,
       fingerprint=JSON.stringify(project),who=hosted?localDesk.profile()?.id:null;
     const valid=(selected=false)=>documentStore.project===ref&&project.id===id&&documentStore.revision===revision&&
       fingerprint===JSON.stringify(documentStore.project)&&(!hosted||who===localDesk.profile()?.id)&&
-      (scope!=='section'||sectionBar===bar)&&
+      (scope!=='section'||sectionBar===editorNavigation.bar)&&
       (scope!=='track'||editorSelection.track===trackIndex)&&
       (!selected||(editorSelection.track===trackIndex&&editorSelection.clip===clip&&documentStore.project.tracks[trackIndex]===t&&t.notes[clip]===n&&bank[n?.src]===asset));
     return {scope,x:copy(project),trackIndex,clip,t,n,asset,valid,sourceAudio:asset?.audio,
@@ -75,7 +83,7 @@ const audioTools = (() => {
     require(s.t?.inst==='audio'&&(library||s.n?.src?.startsWith('u'))&&s.asset?.audio,
       'Select an imported audio clip in an audio track.');
     require(!edit||!s.t.lock,'The source track is locked.');
-    require(!edit||p.tracks.length<80,'The project already has 80 tracks.');
+    require(!edit||documentStore.project.tracks.length<80,'The project already has 80 tracks.');
     require(Number.isFinite(s.n.s)&&Number.isFinite(s.n.d)&&s.n.d>0,'Invalid audio clip range.');
   }
   function still(s,selection=false) {
@@ -104,7 +112,7 @@ const audioTools = (() => {
       require(s.x.tracks[s.trackIndex],'Select a track.');
       stem=s.trackIndex;name=s.x.tracks[stem].name;
     } else if(s.scope==='section'){
-      const section=secAt(s.x,bar);
+      const section=secAt(s.x,editorNavigation.bar);
       require(section&&section.bars>0,'Select a section.');
       start=section.start*16;end=(section.start+section.bars)*16;
       name=(language==='en'?'Bars ':'Такти ')+(section.start+1)+'–'+(section.start+section.bars);
@@ -233,7 +241,7 @@ const audioTools = (() => {
     const s=snapshot('clip'),{buffer,length}=await clipSignal(s,MAX_PITCH,true);
     if(operation==='mid-side'){
       require(buffer.numberOfChannels===2,'Mid/side extraction requires a stereo source.');
-      require(p.tracks.length<=78,'Two empty track slots are required.');
+      require(documentStore.project.tracks.length<=78,'Two empty track slots are required.');
       const left=buffer.getChannelData(0),right=buffer.getChannelData(1),
         center=new AudioBuffer({numberOfChannels:2,length,sampleRate:buffer.sampleRate}),
         side=new AudioBuffer({numberOfChannels:2,length,sampleRate:buffer.sampleRate});
@@ -273,7 +281,7 @@ const audioTools = (() => {
       require(rec?.state!=='recording','Finish recording before applying edits.');
       still(s,true);ensureClip(s,true);
       if(plan.operation==='mid-side'){
-        require(p.tracks.length<=78,'Two empty track slots are required.');
+        require(documentStore.project.tracks.length<=78,'Two empty track slots are required.');
         const added=[],layers=[],names=language==='en'?['Stereo center (Mid)','Stereo difference (Side)']:['Стереоцентр (Mid)','Стереорізниця (Side)'];
         const valid=()=>s.valid(true)&&s.sourceAudio===s.asset.audio&&s.clipSignature===JSON.stringify(s.n)&&!s.t.lock&&rec?.state!=='recording';
         let applied=false;
@@ -291,9 +299,9 @@ const audioTools = (() => {
           require(valid(),'The project or clip changed. Run the tool again.');
           const before=documentStore.revision;
           commit(language==='en'?'Stereo center/side extraction':'Виділення стереоцентру та різниці',()=>{
-            editorSelection.track=p.tracks.push(...layers)-2;pane='audio';editorSelection.clip=0;editorSelection.note=null;
+            editorSelection.track=documentStore.project.tracks.push(...layers)-2;editorNavigation.pane='audio';editorSelection.clip=0;editorSelection.note=null;
           });
-          require(documentStore.revision===before+1&&layers.every(t=>p.tracks.includes(t)),'Could not apply the conversion.');
+          require(documentStore.revision===before+1&&layers.every(t=>documentStore.project.tracks.includes(t)),'Could not apply the conversion.');
           applied=true;return {applied:true,tracks:layers.length,track:editorSelection.track};
         } finally{
           if(!applied)for(const a of added){
@@ -308,9 +316,9 @@ const audioTools = (() => {
       dress?.(layer);
       const before=documentStore.revision;
       commit(language==='en'?'Pitch to MIDI':'Аудіо в MIDI',()=>{
-        editorSelection.track=p.tracks.push(layer)-1;pane='notes';editorSelection.clip=0;editorSelection.note=null;
+        editorSelection.track=documentStore.project.tracks.push(layer)-1;editorNavigation.pane='notes';editorSelection.clip=0;editorSelection.note=null;
       });
-      require(documentStore.revision===before+1&&p.tracks.includes(layer),'Could not apply the conversion.');
+      require(documentStore.revision===before+1&&documentStore.project.tracks.includes(layer),'Could not apply the conversion.');
       return {applied:true,notes:plan.notes.length,track:editorSelection.track};
     });
   }
@@ -318,3 +326,4 @@ const audioTools = (() => {
   return Object.freeze({analyze,measure,preview,apply,cancel,supports:operation=>['pitch-to-midi','mid-side'].includes(operation),message});
 })();
 
+export { audioTools };

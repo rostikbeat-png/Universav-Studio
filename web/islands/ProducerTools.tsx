@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import type { ToolsView } from '../producer';
 import { IconButton } from '../StudioIcon';
 import { ChangeList, NotDone, OutcomeReport } from './OutcomeReport';
@@ -7,7 +7,7 @@ import { CommandEngine, onSelection } from './ProducerSelector';
 import { ProducerSounds, soundTools } from './ProducerSounds';
 import { ProducerTalk } from './ProducerTalk';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 function Metrics({ items }: { items: [string, string][] }) {
   return <ul>{items.map(([label, value], i) => <li key={i}><b>{label}</b><br />{value}</li>)}</ul>;

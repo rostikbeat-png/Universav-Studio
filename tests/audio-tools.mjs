@@ -1,3 +1,4 @@
+import { testFile } from './studio-fixture.mjs';
 import { CHROME_PATH as chromeExe } from './chrome.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -148,7 +149,7 @@ async function runChrome(rate) {
     const {targetId}=await send('Target.createTarget',{url:'about:blank'});
     sessionId=(await send('Target.attachToTarget',{targetId,flatten:true})).sessionId;
     await send('Runtime.enable');await send('Network.enable');await size(1440,950);
-    await send('Page.navigate',{url:pathToFileURL(resolve('dist/Studio.html')).href});
+    await send('Page.navigate',{url:pathToFileURL(testFile(dir)).href});
     await wait("$('newLocal')");
     await E("$('newLocal').click()");
     await wait("typeof audioTools!=='undefined'&&typeof p!=='undefined'&&p?.tracks?.length>=6&&$('arr')");

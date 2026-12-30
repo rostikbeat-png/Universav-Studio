@@ -1,7 +1,7 @@
-import { bridge, useStudioSelector } from '../bridge';
+import { studio, useStudioSelector } from '../studio';
 import { IconButton, StudioIcon } from '../StudioIcon';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 type Card = ReturnType<typeof actions.projectCards>['rows'][number];
 
 function ArrangementPreview({ row, colors }: { row: Card; colors: readonly string[] }) {

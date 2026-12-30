@@ -99,7 +99,7 @@ python localhost.py
 
 ## Вихідний код і повторення перевірок
 
-- src/music.js відповідає за композицію та порівняння, audio.js за Web Audio, io.js за збереження, MIDI й аудіо, producer.js за правила, coproducer.js і mix-plan.mjs за плани мікшера, server/ai.ts і server/provider.ts за серверні запити, desktop.js, roll.js, mixing.js, editor.js, panels.js, ui.js, style.css і workspace.css за інтерфейс, analysis.js за аналіз. src/pack.json містить звуки й метадані. src/fflate.js — бібліотека ZIP з ліцензією MIT.
+- src/music.js відповідає за композицію та порівняння, audio.js за Web Audio, io.js за збереження, MIDI й аудіо, producer.js за правила, coproducer.js і mix-plan.mjs за плани мікшера, server/ai.ts і server/provider.ts за серверні запити, desktop.js, roll.js, mixing.js, editor.js, panels.js, ui.js, style.css і workspace.css за інтерфейс, analysis.js за аналіз. src/pack.json містить звуки й метадані. src/fflate.cjs — бібліотека ZIP з ліцензією MIT.
 - Зібрати HTML з локальних модулів можна командою `npm run build` після `npm ci`. Для локального сервера запустіть `npm start`.
 - `src/i18n.js` і `src/english.js` відповідають за локалізацію. `src/desk.js` і `src/desk.css` — бічний браузер звуків, робочі панелі та дії з кліпами. Альтернативна збірка: `python -B build.py` (Python 3.10+).
 - Перевірки 0.8: `node tests/local.mjs`, `node tests/oauth.mjs`, `node tests/ai.mjs`, `node tests/provider.mjs`, `node tests/ollama.mjs`, `node tests/openai.mjs`, `node tests/browser.mjs` (включає `tests/studio08.mjs`). Використовуються окремі тимчасові бази, тестові відповіді та Chrome. Попередні звіти стосуються старіших версій.

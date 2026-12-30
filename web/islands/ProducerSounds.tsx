@@ -1,10 +1,10 @@
 import { useRef } from 'react';
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import { StudioIcon } from '../StudioIcon';
 import { OnlineCard } from './OnlinePanel';
 import { onSelection } from './ProducerSelector';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 function OnlineSearch({ online }: { online: NonNullable<ReturnType<typeof actions.finderView>['online']> }) {
   const s = actions.onlineView();

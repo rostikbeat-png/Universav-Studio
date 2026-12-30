@@ -1,9 +1,9 @@
 import type { EngineView } from '../producer';
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import { EngineStatus } from '../EngineStatus';
 import { StudioIcon } from '../StudioIcon';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 // Some existing integrations dispatch non-bubbling change events.
 export function onSelection(select: (value: string) => void) {

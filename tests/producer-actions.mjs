@@ -1,35 +1,26 @@
-import {createEditorSelection} from '../src/core/editor-selection.ts';
-import {createDocumentStore} from '../src/core/document-store.ts';
-import {createEditorNavigation} from '../src/core/editor-navigation.ts';
+import { instrument } from './studio-fixture.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 import {webcrypto} from 'node:crypto';
-import {createProjectRows} from '../src/core/project-rows.ts';
-import {createEditHistory} from '../src/core/edit-history.ts';
-import * as comparison from '../src/core/project-similarity.ts';
-import * as composition from '../src/core/composition.ts';
-import * as musicTheory from '../src/core/music-theory.ts';
-import {bars,unit,secAt} from '../src/core/project-time.ts';
-import {createProjectCommands} from '../src/core/project-commands.ts';
-import {projectChanges} from '../src/core/project-report.ts';
 import {actionSnapshot,validateActions} from '../server/action-protocol.ts';
 
 // Test public commands against the actual music model, real commit/undo and
 // project serializer. No audio playback, external calls or user database.
-const source=name=>readFileSync(new URL('../src/'+name,import.meta.url),'utf8');
-const pack=source('pack.json');
+const html=readFileSync(new URL('../dist/Studio.html',import.meta.url),'utf8');
+const code=instrument(html.split('<script>').pop().split('</script>')[0],false);
+const pack=html.split('id="pack">')[1].split('</script>')[0];
 function fixture(hosted=false){
-  const c=createContext({createProjectRows,createEditHistory,createDocumentStore,createEditorSelection,createEditorNavigation,createProjectCommands,projectChanges,...comparison,...composition,...musicTheory,console,structuredClone,crypto:webcrypto,bars,unit,secAt,
-    document:{documentElement:{hasAttribute:()=>hosted},getElementById:id=>id==='pack'?{textContent:pack}:null,querySelector:()=>null},
-    localStorage:{getItem:()=>null,setItem:()=>{}},language:'en',labels:x=>x,tr:x=>x,locale:()=> 'en-US',
-    stop:()=>{},render:()=>{},resetPick:()=>{},updateUndo:()=>{},fail:e=>{throw e},
-    saves:0,cursor:0,account:'fixture-owner'});
-  c.window={addEventListener(){}};
+  const c=createContext({console,structuredClone,crypto:webcrypto,HTMLElement:class{},customElements:{define(){}},
+    TextEncoder,TextDecoder,atob,btoa,URL,Blob,clearInterval,setTimeout,clearTimeout,innerWidth:1366,innerHeight:768,
+    document:{documentElement:{hasAttribute:()=>false},addEventListener(){},getElementById:id=>id==='pack'?{textContent:pack}:null,querySelector:()=>null,querySelectorAll:()=>[]},
+    localStorage:{getItem:()=>null,setItem:()=>{}},location:{protocol:'file:'},window:{addEventListener(){}},
+    saves:0,account:'fixture-owner'});
   const run=expr=>runInContext(expr,c);
-  run(`const localDesk={profile:()=>({id:account})}`);
-  for(const name of ['music.js','io.js','bridge.js','producer-actions.js'])run(source(name));
-  run(`save=()=>{saves++};documentStore.open(blankProject());p.tracks[3].notes=[{s:.3,n:60,d:.5,v:.5},{s:16.4,n:65,d:.5,v:.6}];p.tracks[3].regions=[{start:0,bars:2}]`);
+  run(code);
+  c.hosted=hosted;
+  run("localDesk={profile:()=>({id:account})};stop=()=>{};render=()=>{};resetPick=()=>{};updateUndo=()=>{};fail=e=>{throw e}");
+  run(`save=()=>{saves++};documentStore.open(blankProject());language='en';p.tracks[3].notes=[{s:.3,n:60,d:.5,v:.5},{s:16.4,n:65,d:.5,v:.6}];p.tracks[3].regions=[{start:0,bars:2}]`);
   const json=expr=>JSON.parse(run(`JSON.stringify(${expr})`));
   const state=()=>run('JSON.stringify(p)');
   const rejected=(expr,re)=>{const before=state(),revision=run('documentStore.revision');assert.throws(()=>run(expr),re);assert.equal(state(),before);assert.equal(run('documentStore.revision'),revision);};

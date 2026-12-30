@@ -4,17 +4,15 @@ Current implementation of 0.18. See [dependency map, proposed contracts and migr
 
 ## Build
 
-`vite.offline.config.mjs` is the canonical offline build. Vite processes the HTML/CSS entry, bundles React, and the offline plugin embeds legacy scripts, typed browser modules, licenses, `src/pack.json`, `src/fflate.js`, `src/mix-plan.mjs` and `src/project-worker.js` into one `dist/Studio.html`. `build.py` invokes the same Vite config. The server reads `dist/Studio.html` once at start and changes three strings in it (title, `data-local`, network permission).
-
-Vite resolves all browser TypeScript imports, including the shared mix plan. The entry `src/offline-core.ts` exports the public functions. Only the JavaScript callers still need the compatibility bindings in the offline plugin.
+`vite.offline.config.mjs` builds one private application bundle from `src/main.js`, including React, all JavaScript and TypeScript modules and the ZIP codec. It embeds the bundle, licenses, CSS, sound bank and worker source in `dist/Studio.html`. The app needs no script URLs, imports at runtime or network access to open from disk. `build.py` invokes the same configuration. The server still sets the title, hosted flag and network policy on startup.
 
 Node 24 is the CI baseline. Run `npm ci` for TypeScript and Node development types. There are no npm runtime dependencies. Use `npm test` for the verifier, `npm run test:compiled` for the [compiled server check](../docs/SERVER-BUILD.md) and `npm run test:full` for the verifier plus Chrome integration and audio suites. Docker runs separately in CI.
 
 ## Browser code
 
-Legacy scripts share one global scope. Their order in `vite.offline.config.mjs` matters. A file can use later names only inside functions. `account.js` is last because its last line starts the app.
+`src/main.js` starts the offline editor or the account client after module initialization and custom element registration. `src/offline-core.ts` re-exports pure logic. Cross-module dependencies use ES imports. Keep calls across cyclic UI imports inside handlers, after startup.
 
-Vite bundles `web/main.tsx` and React into a second inline script. The offline build still uses one file. Run `npm ci` before the first build. The help dialog mounts through `<studio-help-dialog>` and unmounts on close. Components read editor state through `web/bridge.ts`. The legacy implementation in `src/bridge.js` notifies subscribers after rendering or editing in place.
+`src/state.js` owns the document, history, selection and navigation stores and groups transient controls by feature. Read the current document at use time. Preserve its identity during edits, and check its revision before applying asynchronous results. `src/studio.js` composes eight groups of actions from `src/actions/`. `src/view-store.js` invalidates the snapshot before notifying subscribers. React components import this API through `web/studio.ts` without any window binding.
 
 
 | Files | Job |
@@ -40,11 +38,11 @@ Vite bundles `web/main.tsx` and React into a second inline script. The offline b
 | `core/audio-timing.ts` | Delays of the mix in sample frames, removal of the delay from a render, and the position of the first beat inside a recorded file. |
 | `core/project-rows.ts` | Offline project rows in IndexedDB. Reads and writes a row in one transaction and refuses to overwrite a version that this tab did not open or write. |
 | `core/editor-selection.ts` | Track, clip, focused note and multi-selection. Selection stays out of project files and undo snapshots. Restore rechecks track and clip bounds. |
-| `core/editor-navigation.ts` | Typed owner for tab, pane, bar, scope and panel layout. Legacy scripts read and write compatibility globals while the store remains the source of truth. |
-| `web/bridge.ts` | Typed external-store subscriptions include narrow `useStudioSelector` subscriptions and key selectors for in-place project snapshots, reducing unrelated React rerenders. |
-| `io.js` | Connects the stores to legacy readers via `p` and `rev`. Handles session save, import/export and recording. Failed mutations restore the previous document. Persistence and rendering failures leave the published document and history together. Save, creation stamps, undo restore, recording/import and several async checks use `documentStore.project` and `documentStore.revision` directly; temporary aliases remain for compatibility and the audio engine's identity-critical live-document reads. Session/account identity, journal and export reads use the store directly where safe, including bridge MIDI/JSON export and keyboard export. |
+| `core/editor-navigation.ts` | Typed owner for tab, pane, bar, scope and panel layout. All callers access editorNavigation directly. |
+| `web/studio.ts` | Typed external-store subscriptions include narrow `useStudioSelector` subscriptions and key selectors for in-place project snapshots, reducing unrelated React rerenders. |
+| `io.js` | Session save and import/export, recording, commit, undo and redo. Failed edits roll back. Saving and view updates happen after the store has published the new revision. |
 | `audio.js` | Web Audio: `play`, `stop`, `graph`, `bounce` (render to file) |
-| `ui.js` | HTML helpers `btn`, `ib`, `choose`, `modal`, `notify`, `fail`, keyboard |
+| `ui.js` | DOM event handlers, `modal`, `notify`, `fail`, keyboard |
 | `web/islands/StudioHeader.tsx`, `Transport.tsx` | Header, project title, undo/redo, playback, tempo, key and meter elements. BPM commits on native change. |
 | `web/islands/Timeline.tsx`, `web/timeline.ts` | The timeline mounts as one React root. Its ruler, toolbar, track controls, MIDI previews and audio waveforms share the typed TimelineActions bridge. |
 | `desktop.js` | `render()`, timeline mounting, clip drag and collision checks, side panel. `transportUI()` and `showMaster()` in `mixing.js` update the play icon, time and meters directly during playback. |
@@ -55,9 +53,9 @@ Vite bundles `web/main.tsx` and React into a second inline script. The offline b
 | `coproducer.js`, `producer.js`, `producer-actions.js`, `producer-sounds.js` | Assistant: rules, AI plans, sounds and audio, preview, apply. `drawProducer()` first calls `coProducer.prepare()`, which drops what no longer fits the project, then creates one `<studio-producer>` (`web/islands/ProducerPanel.tsx`). `coProducer.body()` says which part it shows |
 | `analysis.js`, `audio-tools.js`, `mastering.js`, `separate.js` | Sound analysis and processing |
 | `i18n.js`, `english.js` | `tr()` and the English dictionary. Ukrainian text is the key |
-| `icons.js`, `fflate.js`, `pack.json` | Icons, ZIP library and sounds. Do not read them, they are huge |
+| `icons.js`, `fflate.cjs`, `pack.json` | Icons, ZIP library and sounds. Do not read them, they are huge |
 
-The code runs in sloppy mode, because the `"use strict"` lines are not at the start of the joined script. Real modules are strict, so an assignment to an undeclared name starts to throw there.
+The smoke test first opens the unmodified production file and checks that the editor can be opened without globals. For white-box checks, `tests/studio-fixture.mjs` instruments a temporary copy of the same bundle before startup. Its named accessors are only present in the test copy. Keep the entry call and identifiers readable or update that fixture when changing bundlers. No real accounts or files are used.
 
 ## Project format
 

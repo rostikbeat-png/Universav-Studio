@@ -1,3 +1,12 @@
+import { bounceRange, context, silencePreview, stop } from './audio.js';
+import { channel } from './editor.js';
+import { tr } from './i18n.js';
+import { commit, rec } from './io.js';
+import { $, copy } from './music.js';
+import { bars, masteringMetrics, unit } from './offline-core.ts';
+import { documentStore, editorNavigation, editorSelection, editorSettings } from './state.js';
+import { fail, modal, notify } from './ui.js';
+
 // A/B of the two limiter algorithms on a short part of the project, before the user decides.
 // A is the hard clip that older projects were made with, B is the look-ahead limiter.
 const limiterCompare = (() => {
@@ -20,9 +29,9 @@ const limiterCompare = (() => {
     if (f?.id !== 'limit' || rec?.state === 'recording') return;
     stop(false);
     close();
-    const s = { project:documentStore.project, revision:documentStore.revision, master:masterEdit,
-      track:editorSelection.track, index, smooth:!!f.smooth, from:bar * 16 };
-    s.to = Math.min(bars(p) * 16, s.from + SECONDS / unit(p));
+    const s = { project:documentStore.project, revision:documentStore.revision, master:editorSettings.masterEdit,
+      track:editorSelection.track, index, smooth:!!f.smooth, from:editorNavigation.bar * 16 };
+    s.to = Math.min(bars(documentStore.project) * 16, s.from + SECONDS / unit(documentStore.project));
     const mine = ticket;
     state = s;
     modal(tr("Порівняння лімітерів"), '<studio-limiter-compare id="limiterContent" class="v"></studio-limiter-compare>');
@@ -87,11 +96,13 @@ const limiterCompare = (() => {
     if (!valid(s)) return notify(tr("Проєкт змінився. Відкрийте порівняння ще раз."));
     $('modal').close();
     if (smooth === s.smooth) return;
-    if (!s.master && p.tracks[s.track].lock) return notify(tr('Доріжку заблоковано'));
+    if (!s.master && documentStore.project.tracks[s.track].lock) return notify(tr('Доріжку заблоковано'));
     commit(tr("Алгоритм лімітера"), () => {
-      const f = (s.master ? p.master : p.tracks[s.track]).rack[s.index];
+      const f = (s.master ? documentStore.project.master : documentStore.project.tracks[s.track]).rack[s.index];
       if (smooth) f.smooth = true; else delete f.smooth;
     });
   }
   return { view, open:index => open(index).catch(fail), listen, choose, stop() { silence(); paint(); } };
 })();
+
+export { limiterCompare };

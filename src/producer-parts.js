@@ -1,4 +1,17 @@
-"use strict";
+import { localDesk } from './account.js';
+import { previewPart, stop } from './audio.js';
+import { coProducer } from './coproducer.js';
+import { midiRegions } from './desk.js';
+import { drawProducer } from './desktop.js';
+import { current } from './editor.js';
+import { language, tr } from './i18n.js';
+import { commit, rec } from './io.js';
+import { $, clamp, colors, copy, create, range, sectionLabel, seed, uniq } from './music.js';
+import { applyPartOption, bars, containsBar, partRoles, pick, pitch, rand, talkPart,
+  validatePartRequest, validateParts } from './offline-core.ts';
+import { producerTalk } from './producer-talk.js';
+import { documentStore, editorNavigation, editorSelection, editorSettings, hosted } from './state.js';
+
 // A part of the song in three options. The options come from a model through the server or from the
 // built-in generator. The project changes only in choose(), with one commit.
 const producerParts = (() => {
@@ -24,37 +37,37 @@ const producerParts = (() => {
 
   // Sections in pieces of at most 16 bars, one request covers no more.
   function places() {
-    return p.sections.flatMap(z=>range(Math.ceil(z.bars/LONGEST)).map(i=>({
+    return documentStore.project.sections.flatMap(z=>range(Math.ceil(z.bars/LONGEST)).map(i=>({
       from:z.start+i*LONGEST+1, to:z.start+Math.min(z.bars,(i+1)*LONGEST), label:z.title||sectionLabel(z)
     })));
   }
   function selectedClip() {
     const lane=current();
-    const clip=lane.inst==="audio"?null:midiRegions(lane).find(r=>containsBar(r,bar));
+    const clip=lane.inst==="audio"?null:midiRegions(lane).find(r=>containsBar(r,editorNavigation.bar));
     if(!clip)return null;
-    const from=clip.start+LONGEST*Math.floor((bar-clip.start)/LONGEST)+1;
+    const from=clip.start+LONGEST*Math.floor((editorNavigation.bar-clip.start)/LONGEST)+1;
     return {from,to:Math.min(clip.start+clip.bars,from+LONGEST-1),label:t("Вибраний кліп","Selected clip")};
   }
-  const place=()=>selectedClip()||places().find(z=>bar>=z.from-1&&bar<z.to)||places()[0];
+  const place=()=>selectedClip()||places().find(z=>editorNavigation.bar>=z.from-1&&editorNavigation.bar<z.to)||places()[0];
   // A note belongs to the bars where it begins, as in the shared checks.
   const notesIn=(lane,r)=>lane.notes.filter(n=>!n.src&&n.s>=(r.from-1)*16&&n.s<r.to*16).length;
-  const hasPart=(role,r)=>p.tracks.some(lane=>lane.kind===partRoles.indexOf(role)&&lane.inst!=="audio"&&notesIn(lane,r))||
-    written.some(w=>w.role===role&&p.tracks[w.track]&&w.from<=r.to&&w.to>=r.from&&notesIn(p.tracks[w.track],r));
+  const hasPart=(role,r)=>documentStore.project.tracks.some(lane=>lane.kind===partRoles.indexOf(role)&&lane.inst!=="audio"&&notesIn(lane,r))||
+    written.some(w=>w.role===role&&documentStore.project.tracks[w.track]&&w.from<=r.to&&w.to>=r.from&&notesIn(documentStore.project.tracks[w.track],r));
   // The request exactly as the form shows it. Bars without notes get a new part, notes are rewritten.
   function shape() {
     const auto=options?options.request:place(), {role}=draft, drums=role==="drums"||role==="percussion";
     const r={role,from:draft.from===""?auto.from:Number(draft.from),to:draft.to===""?auto.to:Number(draft.to)};
-    const make=track=>({track,role,from:r.from,to:r.to,mode:track!=="new"&&notesIn(p.tracks[track-1],r)?"replace":"add"});
-    const allowed=request=>{try{return !!validatePartRequest(p,request);}catch{return false;}};
-    const list=p.tracks.flatMap((lane,i)=>!lane.lock&&lane.inst!=="audio"&&(lane.inst==="drum")===drums&&allowed(make(i+1))?[i+1]:[]);
+    const make=track=>({track,role,from:r.from,to:r.to,mode:track!=="new"&&notesIn(documentStore.project.tracks[track-1],r)?"replace":"add"});
+    const allowed=request=>{try{return !!validatePartRequest(documentStore.project,request);}catch{return false;}};
+    const list=documentStore.project.tracks.flatMap((lane,i)=>!lane.lock&&lane.inst!=="audio"&&(lane.inst==="drum")===drums&&allowed(make(i+1))?[i+1]:[]);
     const named=draft.track===""&&options?options.request.track:draft.track;
     let track=named==="new"?"new":Number(named);
     if(track!=="new"&&!list.includes(track)) {
-      const own=list.filter(n=>p.tracks[n-1].kind===partRoles.indexOf(role)), selected=editorSelection.track+1;
-      track=own.includes(selected)?selected:own.find(n=>!notesIn(p.tracks[n-1],r))??"new";
+      const own=list.filter(n=>documentStore.project.tracks[n-1].kind===partRoles.indexOf(role)), selected=editorSelection.track+1;
+      track=own.includes(selected)?selected:own.find(n=>!notesIn(documentStore.project.tracks[n-1],r))??"new";
     }
     const request=make(track);
-    return {request,list,replaced:request.mode==="replace"?notesIn(p.tracks[track-1],r):0};
+    return {request,list,replaced:request.mode==="replace"?notesIn(documentStore.project.tracks[track-1],r):0};
   }
 
   function valid(y) {
@@ -87,9 +100,9 @@ const producerParts = (() => {
     const role=partRoles.indexOf(r.role), length=Math.min(PHRASE,r.to-r.from+1), leadIn=(r.from-1)%4;
     const energy=feel==="busy"?90:feel==="groovy"?70:45, density=feel==="busy"?95:feel==="groovy"?55:r.role==="percussion"?40:10;
     // The short pre-roll keeps the harmony aligned with the four-bar cycle of the project.
-    return create(p.style,s,true,{bpm:p.bpm,key:p.key,mode:p.mode,scheme:p.scheme,harm:p.harm,kit:p.kit,
-      groove:p.groove===14&&feel!=="simple"?5:p.groove, variant:3*(s%16)+(feel==="simple"?0:feel==="groovy"?1:2),
-      dna:[p.dna[0],energy,density,feel==="busy"?40:15,feel==="busy"?10:feel==="groovy"?45:85],
+    return create(documentStore.project.style,s,true,{bpm:documentStore.project.bpm,key:documentStore.project.key,mode:documentStore.project.mode,scheme:documentStore.project.scheme,harm:documentStore.project.harm,kit:documentStore.project.kit,
+      groove:documentStore.project.groove===14&&feel!=="simple"?5:documentStore.project.groove, variant:3*(s%16)+(feel==="simple"?0:feel==="groovy"?1:2),
+      dna:[documentStore.project.dna[0],energy,density,feel==="busy"?40:15,feel==="busy"?10:feel==="groovy"?45:85],
       len:length+leadIn,sections:[{id:role===4||feel==="busy"?"h":"v",start:0,bars:length+leadIn}]});
   }
   function hits(starts,bar,pitches,velocity) {
@@ -97,7 +110,7 @@ const producerParts = (() => {
   }
   function ruleNotes(r,feel,s) {
     const role=partRoles.indexOf(r.role), length=Math.min(PHRASE,r.to-r.from+1), skip=((r.from-1)%4)*16, random=rand(s);
-    const mapped=r.track==="new"?{}:p.tracks[r.track-1].map;
+    const mapped=r.track==="new"?{}:documentStore.project.tracks[r.track-1].map;
     const seen=new Set(), notes=ruleSong(r,feel,s).tracks[role].notes
       .map(n=>[Math.floor(n.s-skip),n.n,Math.max(1,Math.round(n.d)),clamp(Math.round(n.v*127),1,127)])
       // The crash of the generator is not a part of every kit, the open hat is.
@@ -117,7 +130,7 @@ const producerParts = (() => {
       // The bass follows the kicks that are already in the song.
       result=bars.flatMap((list,b)=>{
         const a=(r.from-1+b)*16;
-        const kicks=uniq(p.tracks.filter(l=>l.inst==="drum"&&!l.mute).flatMap(l=>l.notes)
+        const kicks=uniq(documentStore.project.tracks.filter(l=>l.inst==="drum"&&!l.mute).flatMap(l=>l.notes)
           .filter(n=>(n.n===35||n.n===36)&&!n.muted&&n.s>=a&&n.s<a+16).map(n=>Math.floor(n.s-a))).sort((c,d)=>c-d);
         if(!kicks.length||!list.length)return list;
         const root=list[0][1], starts=feel==="simple"?[kicks[0],...kicks.filter(k=>k>=8).slice(0,1)]:
@@ -142,7 +155,7 @@ const producerParts = (() => {
   }
   // One sound for all three options, so that the chosen part sounds as it did in the preview.
   function freshTrack(role) {
-    const lane=create(p.style,seed(),true,{bpm:p.bpm,key:p.key,mode:p.mode,scheme:p.scheme,harm:p.harm,kit:p.kit,len:4})
+    const lane=create(documentStore.project.style,seed(),true,{bpm:documentStore.project.bpm,key:documentStore.project.key,mode:documentStore.project.mode,scheme:documentStore.project.scheme,harm:documentStore.project.harm,kit:documentStore.project.kit,len:4})
       .tracks[partRoles.indexOf(role)];
     return {...copy(lane),name:roleLabel(role),notes:[],takes:[]};
   }
@@ -157,7 +170,7 @@ const producerParts = (() => {
     drop();say("");last=null;coProducer.clearOutcome();
     try {
       if(prompt.length>400)throw Error(tr("Введіть коротке завдання"));
-      validatePartRequest(p,r);
+      validatePartRequest(documentStore.project,r);
     } catch(e){say(tr(e.message),true);return redraw();}
     pending="ask";redraw();
     try {
@@ -174,7 +187,7 @@ const producerParts = (() => {
         if(result.model!==by||typeof result.token!=="string")throw Error(t("Неприпустимий план моделі.","Invalid model plan."));
         y.plan=result.plan;
       } else y.plan=rulePlan(r);
-      validateParts(y.plan,p,r);
+      validateParts(y.plan,documentStore.project,r);
       if(remote)y.memo=producerTalk.remember(talk,y.remote.wish,[talkPart(r)]);
       options=y;
     } catch(e){say(tr(e.message),true);}
@@ -187,7 +200,7 @@ const producerParts = (() => {
   function listen(index) {
     if(pending||!options)return;
     if(!valid(options))return redraw();
-    const {request:r,plan,newTrack}=options, x=copy(p);
+    const {request:r,plan,newTrack}=options, x=copy(documentStore.project);
     if(index!==null)applyPartOption(x,r,plan.options[index],newTrack&&copy(newTrack));
     previewPart(x,(r.from-1)*16,r.to*16);
   }
@@ -209,8 +222,8 @@ const producerParts = (() => {
       const old=JSON.parse(y.stamp.state), before=documentStore.revision;
       options=null;
       commit("CoProducer · "+name,()=>{
-        const track=applyPartOption(p,r,option,y.newTrack&&copy(y.newTrack));
-        editorSelection.reset(track);masterEdit=false;pane="notes";bar=r.from-1;
+        const track=applyPartOption(documentStore.project,r,option,y.newTrack&&copy(y.newTrack));
+        editorSelection.reset(track);editorSettings.masterEdit=false;editorNavigation.pane="notes";editorNavigation.bar=r.from-1;
         written=[...written,{role:r.role,track,from:r.from,to:r.to}];
       });
       if(documentStore.revision!==before+1)throw Error(t("Партію не застосовано.","Part was not applied."));
@@ -309,14 +322,14 @@ const producerParts = (() => {
     const rangeText=Number.isInteger(r.from)&&Number.isInteger(r.to)?span(r):"";
     return {
       pending:!!pending, status:pending==="ask"?t("Готую три варіанти…","Preparing three options…"):pending?t("Застосовую…","Applying…"):feedback,
-      outcome:coProducer.outcomeView(), error:isError&&!pending, formKey, consentKey, last:bars(p), rangeText,
+      outcome:coProducer.outcomeView(), error:isError&&!pending, formKey, consentKey, last:bars(documentStore.project), rangeText,
       request:r, replaced, prompt:draft.prompt, roles:partRoles.map(k=>[k,roleLabel(k)]),
       // What is half typed must stay in the field.
       from:draft.from===""?String(r.from):draft.from, to:draft.to===""?String(r.to):draft.to,
       places:[...(clip?[clip]:[]),...places()].map(z=>({...z,active:z.from===r.from&&z.to===r.to})),
       tracks:[["new",tr("Нова доріжка")],...list.map(n=>{
-        const count=notesIn(p.tracks[n-1],r);
-        return [String(n),n+" · "+p.tracks[n-1].name+(count?" · "+t("переписати, нот: ","rewrite, notes: ")+count:"")];
+        const count=notesIn(documentStore.project.tracks[n-1],r);
+        return [String(n),n+" · "+documentStore.project.tracks[n-1].name+(count?" · "+t("переписати, нот: ","rewrite, notes: ")+count:"")];
       })],
       remote:remote?{remaining:quota.remaining,daily:quota.daily,consent:coProducer.consentText(engine,"parts",span(r).toLowerCase(),talk)}:null, talk,
       disabled:!!pending||remote&&(!available||!quota.remaining),
@@ -350,3 +363,5 @@ const producerParts = (() => {
     show,hide,sync,view,edit,setPlace,chooseEngine,request,listen,choose,reject,next,offer,songStep,tell:text=>say(text),
   };
 })();
+
+export { producerParts };

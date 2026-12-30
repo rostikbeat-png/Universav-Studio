@@ -1,8 +1,8 @@
 import { useReducer } from 'react';
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import { IconButton, StudioIcon } from '../StudioIcon';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 function RegionTools() {
   const { audio, exists, split, bar } = actions.regionTools();

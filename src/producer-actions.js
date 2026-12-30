@@ -1,4 +1,10 @@
-"use strict";
+import { localDesk } from './account.js';
+import { language, tr } from './i18n.js';
+import { commit, rec } from './io.js';
+import { bank, copy, fxnames, instruments, kit, kitNames, pool, sectionLabel, track } from './music.js';
+import { bars, createProjectCommands, projectChanges, secAt } from './offline-core.ts';
+import { documentStore, editorNavigation, editorSelection, hosted, playbackState, sessionState } from './state.js';
+
 // Deterministic local editing commands. Preview clones the existing project; only
 // apply() may call the editor's normal commit, and every preview is single-use.
 const producerActions = (() => {
@@ -112,16 +118,18 @@ const producerActions = (() => {
     require(typeof rec==="undefined"||rec?.state!=="recording","Завершіть запис перед застосуванням.","Finish recording before applying edits.");
     const a=pending.get(plan),next=copy(a.next),before=documentStore.revision;
     pending.delete(plan);
-    const armed=typeof armedTrack!=="undefined"?documentStore.project.tracks.indexOf(armedTrack):-1;
+    const armed=typeof sessionState.armedTrack!=="undefined"?documentStore.project.tracks.indexOf(sessionState.armedTrack):-1;
     commit(t("CoProducer · правки студії","CoProducer · studio edits"),target=>{
-      if(typeof armedTrack!=="undefined")armedTrack=target.tracks[armed]||null;
+      if(typeof sessionState.armedTrack!=="undefined")sessionState.armedTrack=target.tracks[armed]||null;
       editorSelection.reset(editorSelection.track);
       // The song can become shorter.
-      bar=Math.min(bar,bars(target)-1);
-      if(cursor>=bars(target)*16)cursor=bar*16;
+      editorNavigation.bar=Math.min(editorNavigation.bar,bars(target)-1);
+      if(playbackState.cursor>=bars(target)*16)playbackState.cursor=editorNavigation.bar*16;
     },false,next);
     require(documentStore.project===next&&documentStore.revision===before+1,"Не вдалося застосувати зміни.","Could not apply the changes.");
     return true;
   }
   return {parse,preview,isCurrent,cancel,apply,changesSince};
 })();
+
+export { producerActions };

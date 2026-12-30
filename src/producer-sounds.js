@@ -1,3 +1,21 @@
+import { localDesk } from './account.js';
+import { audioTools } from './audio-tools.js';
+import { bytes, decode, previewNode, previewPart, stop } from './audio.js';
+import { coProducer } from './coproducer.js';
+import { hearSound, stopSound } from './desk.js';
+import { render } from './desktop.js';
+import { current, guard, sliceAudio } from './editor.js';
+import { tr } from './i18n.js';
+import { place } from './io.js';
+import { $, avg, bank, copy, instruments, mode, pool, soundName, track } from './music.js';
+import { adviceLimits, mixAdvice, pitch, signalAnalysis, soundFinder } from './offline-core.ts';
+import { onlineSource, onlineState, searchOnlineSounds } from './online.js';
+import { assign } from './panels.js';
+import { txt } from './session.js';
+import { browserState, documentStore, editorNavigation, editorSelection, editorSettings, hosted,
+  viewport } from './state.js';
+import { fail, focusTrack, notify } from './ui.js';
+
 // CoProducer tools for sounds and audio: find a sound, work with a clip, measure.
 // Algorithms live in core/sound-search.ts, core/mix-advice.ts and audio-tools.js.
 const producerSounds = (() => {
@@ -79,10 +97,10 @@ const producerSounds = (() => {
   }
   async function add(id, keysMode) {
     if (adding || !bank[id] || !guard()) return;
-    const before = copy(p), revision = documentStore.revision;
+    const before = copy(documentStore.project), revision = documentStore.revision;
     adding = true;
     note = null;
-    drawer = false;
+    browserState.drawer = false;
     stopSound();
     try {
       if (keysMode) assign(id);
@@ -96,7 +114,7 @@ const producerSounds = (() => {
     return {
       request:draft, busy:!!searching, note:say(note), notes:notes(), done:!!result,
       count:result?.total ? txt(`Показано ${result.hits.length} із ${result.total}`, `Showing ${result.hits.length} of ${result.total}`) : '',
-      target:txt('Кліп стане в такт ', 'The clip goes to bar ') + (bar + 1),
+      target:txt('Кліп стане в такт ', 'The clip goes to bar ') + (editorNavigation.bar + 1),
       sampler:t.inst === 'sample' && !t.lock ? (editorSelection.track + 1) + ' · ' + t.name : '',
       cards:(result?.hits ?? []).filter(h => bank[h.id]).map(({ id, near }) => {
         const e = bank[id], m = measures.get(id);
@@ -115,7 +133,7 @@ const producerSounds = (() => {
     searchOnlineSounds(1, true);
   }
 
-  const clips = () => p.tracks.flatMap((t, i) => t.inst !== 'audio' ? [] : t.notes.map((n, j) => ({ n, i, j })).filter(c => bank[c.n.src]));
+  const clips = () => documentStore.project.tracks.flatMap((t, i) => t.inst !== 'audio' ? [] : t.notes.map((n, j) => ({ n, i, j })).filter(c => bank[c.n.src]));
   const chosenClip = () => {
     const t = current(), n = t?.inst === 'audio' ? t.notes[editorSelection.clip] : null;
     return n && bank[n.src] ? n : null;
@@ -142,7 +160,7 @@ const producerSounds = (() => {
     plan = null;
   }
   function chooseClip(value) {
-    const [i, j] = value.split(':').map(Number), n = p.tracks[i]?.notes[j];
+    const [i, j] = value.split(':').map(Number), n = documentStore.project.tracks[i]?.notes[j];
     if (!n) return;
     forget();
     clipNote = null;
@@ -166,7 +184,7 @@ const producerSounds = (() => {
   // Plays a copy of the project where only the new track sounds.
   function hearInstrument() {
     if (!plan) return;
-    const x = copy(p), layer = dress({ ...track(3, '', 'synth'), notes:copy(plan.notes) }, instrument);
+    const x = copy(documentStore.project), layer = dress({ ...track(3, '', 'synth'), notes:copy(plan.notes) }, instrument);
     x.tracks.forEach(t => { t.solo = false; });
     layer.solo = true;
     x.tracks.push(layer);
@@ -175,7 +193,7 @@ const producerSounds = (() => {
   }
   async function useInstrumentPlan() {
     if (!plan || working) return;
-    const { id } = plan, key = instrument, before = copy(p);
+    const { id } = plan, key = instrument, before = copy(documentStore.project);
     working = true;
     stop();
     refresh();
@@ -195,13 +213,13 @@ const producerSounds = (() => {
   async function slice() {
     const n = chosenClip();
     if (!n) return;
-    const e = bank[n.src], beats = (await decode(n.src)).duration * (e.bpm || p.bpm) / 60, count = Math.round(beats);
+    const e = bank[n.src], beats = (await decode(n.src)).duration * (e.bpm || documentStore.project.bpm) / 60, count = Math.round(beats);
     if (chosenClip() !== n) return;
     const even = count >= 2 && count <= 32 && Math.abs(beats - count) < .06;
-    pane = 'audio';
-    masterEdit = false;
-    mobileOpen = false;
-    if (panelState === 'top') panelState = 'both';
+    editorNavigation.pane = 'audio';
+    editorSettings.masterEdit = false;
+    viewport.mobileOpen = false;
+    if (editorNavigation.panelState === 'top') editorNavigation.panelState = 'both';
     render();
     await sliceAudio(even ? count : 0);
     const box = $('pads')?.closest('details');
@@ -232,7 +250,7 @@ const producerSounds = (() => {
     refresh();
     try {
       levels = await audioTools.measure({ scope });
-      levelsRev = [p.id, documentStore.revision].join();
+      levelsRev = [documentStore.project.id, documentStore.revision].join();
     } catch (e) { levelsError = e.message; }
     finally { measuring = false; refresh(); }
   }
@@ -266,7 +284,7 @@ const producerSounds = (() => {
       scopes:[['mix', txt('Увесь мікс', 'Whole mix')], ['track', tr('Доріжка') + ' ' + (editorSelection.track + 1) + ' · ' + current().name],
         ['clip', n ? txt('Кліп · ', 'Clip · ') + soundName(bank[n.src]) : txt('Кліп · не вибрано', 'Clip · not selected')]],
       report:!m ? null : {
-        name:m.scope === 'mix' ? txt('Увесь мікс', 'Whole mix') : m.name, stale:levelsRev !== [p.id, documentStore.revision].join(),
+        name:m.scope === 'mix' ? txt('Увесь мікс', 'Whole mix') : m.name, stale:levelsRev !== [documentStore.project.id, documentStore.revision].join(),
         items:[
           [txt('Гучність', 'Loudness'), m.lufs === null ? unknown : number(m.lufs) + ' LUFS'],
           [m.scope === 'clip' ? txt('Пік семплів', 'Sample peak') : txt('Пік семплів до захисту виходу', 'Sample peak before output protection'), m.peak === null ? unknown : number(m.peak) + ' dBFS'],
@@ -294,3 +312,5 @@ const producerSounds = (() => {
     },
   };
 })();
+
+export { producerSounds };

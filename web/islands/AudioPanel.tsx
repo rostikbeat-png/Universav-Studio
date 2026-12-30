@@ -1,9 +1,9 @@
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import { nativeChange } from '../nativeChange';
 import { EditorSlider } from '../EditorSlider';
 import type { AudioView } from '../editor';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 function ClipControls({ view }: { view: AudioView }) {
   const { clip, index, clips, takes, fadeIn, fadeOut } = view;

@@ -1,6 +1,9 @@
-"use strict";
-const $ = (id) => document.getElementById(id),
-  copy = structuredClone,
+import { labels, tr } from './i18n.js';
+import { bars, createComposer, keys, mid, pick, projectFingerprint, rand, secAt, sections, similarity } from './offline-core.ts';
+import { onlineCredit } from './online.js';
+
+function $(id) { return document.getElementById(id); }
+const copy = structuredClone,
   clamp = (n, a, b) => Math.max(a, Math.min(n, b)),
   num = (n, a, b, d = a) => (Number.isFinite(+n) ? clamp(+n, a, b) : d);
 const uid = () =>
@@ -451,3 +454,9 @@ function distinct(x, others) {
   if (x.sim >= 72) throw Error(tr("Надто схоже. Змініть параметри."));
   return x;
 }
+
+export { $, PACK, avg, bank, blankProject, bpms, categories, clamp, colors, compose, copy, create,
+  credit, credits, defaultRoles, distinct, dnaNames, esc, fingerprint, formNames, fx, fxnames,
+  grooveNames, harmNames, icons, idsOf, instruments, kit, kitNames, limiter, mode, moods, noteSample,
+  num, palette, pool, projectBase, range, schemeNames, sectionLabel, sectionNames, seed, soundName,
+  soundProfiles, styleNames, ton, track, trapZone, uid, uniq, waveforms };

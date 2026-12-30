@@ -1,3 +1,4 @@
+import { testFile } from './studio-fixture.mjs';
 import { CHROME_PATH as chromeExe } from './chrome.mjs';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -50,7 +51,7 @@ export async function withStudio(run) {
     const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
     sessionId = (await send('Target.attachToTarget', { targetId, flatten: true })).sessionId;
     await send('Runtime.enable');
-    await send('Page.navigate', { url: pathToFileURL(resolve('dist/Studio.html')).href });
+    await send('Page.navigate', { url: pathToFileURL(testFile(dir)).href });
     for (let j = 0; j < 100 && !await E("document.readyState==='complete' && typeof tab!=='undefined' && tab==='projects' && !!$('newLocal')").catch(() => false); j++) await new Promise(r => setTimeout(r, 150));
 
     await E(`(async()=>{

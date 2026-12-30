@@ -1,7 +1,7 @@
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import { IconButton } from '../StudioIcon';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 export function PlaybackButtons() {
   const playLabel = tr("Грати / пауза · Пробіл");

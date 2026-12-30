@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 // Edits of this session, the newest first.
 export function SessionHistory() {

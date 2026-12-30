@@ -1,3 +1,13 @@
+import { localDesk } from './account.js';
+import { audible, bounce, context, silencePreview, stop } from './audio.js';
+import { language, tr } from './i18n.js';
+import { commit, rec } from './io.js';
+import { $, copy } from './music.js';
+import { masterModelSchema, masterTargets, masteringMetrics, masteringRule, projectSecs, qwenModels,
+  roundMasterValue, validMasterMetrics, validMasterProcessing, validMasterTone } from './offline-core.ts';
+import { documentStore, editorNavigation, hosted } from './state.js';
+import { modal, notify } from './ui.js';
+
 // Full-mix local mastering. No audio or names are sent to any model.
 const mastering=(()=>{
  const cap=(n,a,b)=>Math.max(a,Math.min(b,n)),
@@ -5,14 +15,14 @@ const mastering=(()=>{
  let pending=null,busy=false,ticket=0,source=null,chosen='stream',engine='rules';
  const noSignal=()=>Error(tr("Немає чутного сигналу для мастерингу."));
  const metrics=b=>masteringMetrics(b,noSignal), rule=masteringRule;
- function valid(s){const project=documentStore.project;return s&&documentStore.active&&project&&project.id===s.id&&documentStore.revision===s.rev&&JSON.stringify(project)===s.signature&&rec?.state!=='recording'&&tab==='studio';}
+ function valid(s){const project=documentStore.project;return s&&documentStore.active&&project&&project.id===s.id&&documentStore.revision===s.rev&&JSON.stringify(project)===s.signature&&rec?.state!=='recording'&&editorNavigation.tab==='studio';}
  function guard(s,i){if(i!==ticket||!valid(s))throw Error(tr("Проєкт змінився. Повтори аналіз."));}
  function stopAudition(){if(source){try{source.stop();}catch{}source=null;}}
  function cancel(){ticket++;pending=null;busy=false;stopAudition();}
  function profileReady(){const ai=hosted&&localDesk?.profile()?.ai;return ai&&['free','ollama'].includes(ai.provider)&&ai.models.includes(qwenModels[1]);}
  function controls(){
    return {chosen,engine,busy,targets:masterTargets,available:!!profileReady(),
-     enabled:p.master.processing?.enabled,cancelLabel:language==='en'?'Cancel':'Скасувати'};
+     enabled:documentStore.project.master.processing?.enabled,cancelLabel:language==='en'?'Cancel':'Скасувати'};
  }
  // Audio buffers and the project signature never enter the view.
  function report(){
@@ -29,9 +39,9 @@ const mastering=(()=>{
    dialog.removeEventListener('close',onClose);
    cancel();
  }
- function open(){if(!documentStore.active||tab!=='studio')return;cancel();if(p.master.processing)chosen=p.master.processing.target;engine='rules';stop(false);modal(tr("ШІ мастеринг"),'<studio-mastering id="masteringContent" class="v"></studio-mastering>');$('modal').addEventListener('close',onClose);}
+ function open(){if(!documentStore.active||editorNavigation.tab!=='studio')return;cancel();if(documentStore.project.master.processing)chosen=documentStore.project.master.processing.target;engine='rules';stop(false);modal(tr("ШІ мастеринг"),'<studio-mastering id="masteringContent" class="v"></studio-mastering>');$('modal').addEventListener('close',onClose);}
  async function run(manual=null){
-   if(busy||!documentStore.active||tab!=='studio'||rec?.state==='recording')return;
+   if(busy||!documentStore.active||editorNavigation.tab!=='studio'||rec?.state==='recording')return;
    cancel();const project=documentStore.project,i=++ticket,s={id:project.id,rev:documentStore.revision,signature:JSON.stringify(project)},x=copy(project),target=chosen,mode=manual?'manual':engine;busy=true;paint();
    try{
      if(projectSecs(x)>600||x.tracks.reduce((n,t)=>n+t.notes.length,0)>50000)throw Error(tr("Для локального мастерингу максимум 10 хвилин і 50 000 подій."));
@@ -73,9 +83,10 @@ const mastering=(()=>{
    if(!m||!valid(m.s))return notify(tr("Проєкт змінився."));
    if(!validMasterTone(tone)||Object.keys(tone).some(key=>tone[key]!==m.plan[key]))
      return notify(tr("Спочатку перерахуй параметри."));
-   cancel();commit(tr("ШІ мастеринг"),()=>p.master.processing=copy(m.plan));$('modal').close();
+   cancel();commit(tr("ШІ мастеринг"),()=>documentStore.project.master.processing=copy(m.plan));$('modal').close();
  }
- function toggle(){if(!p.master.processing)return;cancel();commit(tr("Обхід мастерингу"),()=>p.master.processing.enabled=!p.master.processing.enabled);paint();}
+ function toggle(){if(!documentStore.project.master.processing)return;cancel();commit(tr("Обхід мастерингу"),()=>documentStore.project.master.processing.enabled=!documentStore.project.master.processing.enabled);paint();}
  return {open,controls,report,paint,run,refine,apply,cancel,audition,stop:stopAudition,toggle,metrics,rule,setTarget:v=>{cancel();chosen=v;paint();},setEngine:v=>{cancel();engine=v;paint();}};
 })();
 
+export { mastering };

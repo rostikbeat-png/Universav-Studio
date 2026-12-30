@@ -6,73 +6,31 @@ import react from '@vitejs/plugin-react';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
-const modules = 'icons english i18n music audio io producer ui editor panels desk desktop roll mixing analysis audio-tools mastering limiter-compare producer-actions producer-sounds producer-talk coproducer producer-beat producer-parts online separate session bridge account'.split(' ');
 const embed = (id, path) => `<script type="application/json" id="${id}">${read(path).replaceAll('</', '<\\/')}</script>`;
 
-async function inlineBundle(entry, name, options = {}) {
+async function inlineBundle() {
   const bundle = await build({
     configFile: false,
     logLevel: 'warn',
-    ...options,
+    plugins: [react()],
+    define: { 'process.env.NODE_ENV': '"production"' },
     build: {
       write: false,
-      lib: { entry: fileURLToPath(new URL(entry, import.meta.url)), formats: ['iife'], name },
+      minify: false,
+      lib: { entry: fileURLToPath(new URL('src/main.js', import.meta.url)), formats: ['iife'], name: 'studioApp' },
     },
   });
   const outputs = Array.isArray(bundle) ? bundle.flatMap(result => result.output) : bundle.output;
   if (outputs.length !== 1 || outputs[0].type !== 'chunk') {
-    throw new Error(`Expected one inline script for ${entry}`);
+    throw new Error(`Expected one inline script for the studio`);
   }
   return outputs[0].code.replaceAll('</script', '<\\/script').replaceAll('<script>', '\\x3cscript>');
 }
 
 export default defineConfig(async () => {
-  const reactCode = '/* React, React DOM, Scheduler\n' + read('node_modules/react/LICENSE') + '*/\n' +
-    await inlineBundle('web/main.tsx', 'studioWeb', {
-      plugins: [react()],
-      define: { 'process.env.NODE_ENV': '"production"' },
-    });
-  const coreCode = await inlineBundle('src/offline-core.ts', 'studioCore');
+  const application = await inlineBundle();
   const licenses = ['Lucide', 'Manrope', 'fflate'].map(name => read(name + '-LICENSE.txt')).join('');
-  // Compatibility bindings for the remaining scripts, outside the bundled module scope.
-  const legacy = coreCode + `
-const {
-  mixModels, qwenModels, gptModels, paidConsent, externalFreeConsent, externalNotesConsent, paidNotesConsent, externalBeatConsent, talkConsent, aiTasks, modelLevels, freeEngines, originalGenres, originalParts, originalFocus, blueprintSchema, blueprintAnswerSchema, validateBlueprint, trackRole, mixSnapshot, validateMix, applyMix, masterTargets, masterModelSchema, masterModelInstruction, validMasterTone, validMasterProcessing, validMasterMetrics,
-  bars, unit, projectSecs, secAt, projectCycleRange,
-  trackRegions, containsBar, splitAudioClip, moveSectionBack, copySectionToEnd,
-  createEditHistory,
-  createDocumentStore,
-  rowStamp, createProjectRows,
-  createEditorSelection,
-  createEditorNavigation,
-  crossesBar, cutAudioAt, shiftSection, insertBars, deleteSection, resizeSection, keepInSong,
-  midi, parseMidi,
-  projectAssetIds, projectWithAssets, isNote, readProjectSections, prepareProjectImport, finishProjectImport,
-  keys, pitch, scale, schemes, sections, mid, nearest,
-  pick, rand, grooves, progress, createComposer,
-  patterns, parseKey, parseRequest, transpose, ruleEdits, noteChanges, followSections,
-  createProjectCommands,
-  projectChanges,
-  partRoles, partFeels, partSchema, partWindows, partDrums, isPartDrum, partCheck, partFields, partLoop, validatePartRequest, validatePartNotes, validateParts, partThin, partContext, applyPartOption,
-  beatSounds, beatToneSchema, beatTone, validateBeatTone, beatSoundList, applyBeatTone, applyBeatSounds,
-  beatSteps, beatKinds, beatLoop, beatFill, beatBridges, beatBridgesOf, beatFacts, beatSchema, beatPitches, planSections, planPlace, planVelocity, validateBeatRequest, validateBeat, beatContext, applyBeat,
-  talkLimits, talkResult, talkFits, talkContext, talkChanges, talkPart, talkMoved, nextSteps,
-  estimateTempo, analyzeRef,
-  voicePitch, tuneVoice,
-  timbre, projectFingerprint, similarity,
-  audioWav, analyzeMix, roundMasterValue, masteringMetrics, masteringRule,
-  limiterFrames, isSmoothLimit, finalLimit,
-  compressorFrames, mixDelays, removeDelay, codecDelay, PROBE_STEP, blockStart, sameStart, takeLead,
-  stretch,
-  signalAnalysis,
-  soundFinder,
-  adviceLimits, mixAdvice,
-  separateSignal,
-} = studioCore;
-let { createLimiter } = studioCore;
-` +
-    modules.map(name => read(`src/${name}.js`)).join('\n');
-
+  const reactLicense = '/* React, React DOM, Scheduler\n' + read('node_modules/react/LICENSE') + '*/\n';
   return {
     root,
     plugins: [{
@@ -87,9 +45,7 @@ let { createLimiter } = studioCore;
         const injected = [
           `<script type="text/plain" id="project-worker">${read('src/project-worker.js').replaceAll('</', '<\\/')}</script>`,
           embed('pack', 'src/pack.json'),
-          `<script>/*${licenses}*/${read('src/fflate.js')}</script>`,
-          `<script>${legacy}</script>`,
-          `<script data-web>${reactCode}</script>`,
+          `<script>/*${licenses}*/${reactLicense}${application}</script>`,
         ].join('\n');
         const assetsDir = join(outDir, 'assets');
         const css = existsSync(assetsDir)

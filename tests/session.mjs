@@ -1,3 +1,4 @@
+import { instrument } from './studio-fixture.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createContext,runInContext,Script} from 'node:vm';
@@ -6,11 +7,11 @@ const html=readFileSync(new URL('../dist/Studio.html',import.meta.url),'utf8');
 const code=html.split('<script>').pop().split('</script>')[0];
 new Script(code);
 const pack=JSON.parse(html.split('id="pack">')[1].split('</script>')[0]);
-const ctx=createContext({console,crypto:webcrypto,structuredClone,TextEncoder,TextDecoder,atob,btoa,
+const ctx=createContext({HTMLElement:class{},customElements:{define(){}},console,crypto:webcrypto,structuredClone,TextEncoder,TextDecoder,atob,btoa,
  document:{documentElement:{hasAttribute:()=>false},addEventListener(){},getElementById:id=>id==='pack'?{textContent:JSON.stringify(pack)}:null,querySelector:()=>null,querySelectorAll:()=>[]},
  localStorage:{getItem:()=>null},window:{addEventListener(){}},location:{protocol:'file:'},innerWidth:1366,innerHeight:768,clearInterval,setTimeout,clearTimeout,URL,Blob});
 const run=src=>runInContext(src,ctx);
-run(code.split('(hosted ? localDesk.start() : init()).catch(fail);')[0]);
+run(instrument(code,false));
 run(`documentStore.open(blankProject(16));editorSelection.track=3;tab="studio";save=()=>{};render=()=>{};stop=()=>{};fail=e=>{throw e};
 p.tracks[3].notes=[{n:70,s:0,d:6,v:.7},{n:72,s:16,d:4,v:.62}];
 p.tracks[3].rack=[{id:'eq8',v:1,on:true,gains:[1,0,3,-2,0,2,1,-1]}];p.memo='моя нотатка';p.name='<test>';p.sections[0].title='Verse';

@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react';
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import type { LayerMode } from '../dialogs';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 export function AudioLayers() {
   const [busy, setBusy] = useState(false);

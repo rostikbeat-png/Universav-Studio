@@ -1,8 +1,8 @@
 import { useRef } from 'react';
 import type { MasterReport, MasterTone } from '../dialogs';
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 function MasteringControls() {
   const { chosen, engine, busy, targets, available, enabled, cancelLabel } = actions.masteringControls();

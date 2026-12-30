@@ -1,8 +1,8 @@
 import { useRef } from 'react';
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import { ProducerTalk } from './ProducerTalk';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 export function ProducerForm() {
   const view = actions.producerForm();

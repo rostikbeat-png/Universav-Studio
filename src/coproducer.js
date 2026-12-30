@@ -1,4 +1,24 @@
-"use strict";
+import { localDesk } from './account.js';
+import { audioTools } from './audio-tools.js';
+import { previewPart, stop } from './audio.js';
+import { drawProducer } from './desktop.js';
+import { labels, language, tr } from './i18n.js';
+import { commit, creationStamp, rec, record, saveGeneratedProject } from './io.js';
+import { $, bpms, copy, create, fxnames, instruments, mode, sectionLabel, seed, styleNames, ton } from './music.js';
+import { aiTasks, applyMix, bars, freeEngines, gptModels, keys, mixModels, mixSnapshot, nextSteps,
+  originalFocus, originalGenres, parseKey, patterns, pitch, planPlace, planSections, planVelocity,
+  qwenModels, secAt, talkChanges, talkConsent, validateBlueprint, validateMix } from './offline-core.ts';
+import { setSoundMode } from './online.js';
+import { exportsPanel, openProject } from './panels.js';
+import { producerActions } from './producer-actions.js';
+import { producerBeat } from './producer-beat.js';
+import { producerParts } from './producer-parts.js';
+import { producerSounds } from './producer-sounds.js';
+import { producerTalk } from './producer-talk.js';
+import { documentStore, editHistory, editorNavigation, editorSelection, editorSettings, hosted,
+  sessionState } from './state.js';
+import { fail, navTo, notify } from './ui.js';
+
 const coProducer = (() => {
   // Start with a new composition, never with an edit to the current session.
   let model = "", promptText = "", pending = false, preview, feedback = "", original = true, created = "", createdId=null, isError=false, requestPhase="plan", restored=false;
@@ -27,7 +47,7 @@ const coProducer = (() => {
       if (action==="mute" && m[3]!==undefined) throw Error(tr("Для mute або unmute вкажіть лише номер доріжки"));
       return {index:Number(m[1]),action,value:action==="mute" ? ["mute","тиша"].includes(m[2]) : Number(m[3])};
     });
-    return validateMix({edits},p);
+    return validateMix({edits},documentStore.project);
   }
   const info = () => hosted ? localDesk.profile().ai :
     {models:[],reason:tr("Для ШІ запустіть локальний сервер і ввійдіть через Google.")};
@@ -162,7 +182,7 @@ const coProducer = (() => {
     model = value;
     original = !!blueprint && (local() || supportsBlueprint(value));
     promptText = "";
-    proposal = preview = null;
+    sessionState.proposal = preview = null;
     feedback = created = "";createdId=null;isError=false;
     redraw();
   }
@@ -209,7 +229,7 @@ const coProducer = (() => {
       original, pending, promptText, hint, placeholder, local: local(), available,
       disabled: pending || (!local() && (!quota.remaining || !available)),
       consent: local() ? "" : consentText(model,original ? "blueprint" : "mix","",talk), talk,
-      snapshot: !original && !local() ? JSON.stringify(mixSnapshot(p),null,2) : "",
+      snapshot: !original && !local() ? JSON.stringify(mixSnapshot(documentStore.project),null,2) : "",
       genres: originalGenres.join(", "),
       fields: original ? [
         ["genre",tr("Жанр"),originalGenres.map((g,i)=>[g,styleNames[i]])],
@@ -349,11 +369,11 @@ const coProducer = (() => {
   function openCreated(){
     if(!createdId)return;
     if(hosted)localDesk.open(createdId).catch(fail);
-    else openProject(projects.findIndex(o=>o.id===createdId));
+    else openProject(sessionState.projects.findIndex(o=>o.id===createdId));
   }
   function describeMix(plan) {
     return plan.edits.map(({index,action,value})=>{
-      const track = p.tracks[index-1];
+      const track = documentStore.project.tracks[index-1];
       const change = action === "mute" ? (value ? tr("Вимкнути звук") : tr("Увімкнути звук")) :
         (action==="gain"?tr("Гучність"):tr("Панорама"))+" · "+Math.round(100*(action==="gain"?track.vol:track.pan))+"% → "+value+"%";
       return { track:index+" · "+track.name, change };
@@ -362,7 +382,7 @@ const coProducer = (() => {
   function currentPlan(y) {
     const row = hosted && localDesk.active();
     return y && !!y.original===original && y.rev===documentStore.revision && y.model===model && (local() || (y.id===row?.id && y.version===row?.version)) &&
-      y.state===JSON.stringify(p);
+      y.state===JSON.stringify(documentStore.project);
   }
   function editBrief(field, value) {
     if (field === "prompt") promptText = value;
@@ -415,7 +435,7 @@ const coProducer = (() => {
   function stepsView() {
     const names={drums:t("Додати барабани","Add drums"),bass:t("Додати бас","Add bass"),chords:t("Додати акорди","Add chords"),lead:t("Додати мелодію","Add a melody"),
       mix:t("Збалансувати мікс","Balance the mix"),measure:t("Виміряти гучність","Measure loudness")};
-    return nextSteps(p,{mixed:!studioMode&&!producerParts.shown,canMix:!!mixModel()})
+    return nextSteps(documentStore.project,{mixed:!studioMode&&!producerParts.shown,canMix:!!mixModel()})
       // The form of a part has its own button for the next part.
       .filter(s=>!producerParts.shown||s.id!=="part"&&!producerParts.guided)
       .map(s=>s.id==="part"?s.role:s.id).map(id=>[id,names[id]]);
@@ -495,9 +515,9 @@ const coProducer = (() => {
   }
   function listen(after) {
     if (!currentPlan(preview)) return redraw();
-    const x = copy(p);
+    const x = copy(documentStore.project);
     if (after) applyMix(preview.plan,x);
-    previewPart(x,bar*16,Math.min(bars(x),bar+4)*16);
+    previewPart(x,editorNavigation.bar*16,Math.min(bars(x),editorNavigation.bar+4)*16);
   }
   function verify(y) {
     if (!currentPlan(y)) throw Error(tr("Проєкт змінився. Запитайте новий план."));
@@ -514,7 +534,7 @@ const coProducer = (() => {
     if (talk && !producerTalk.shown(data,talk)) {
       feedback=talkChanged();isError=true;redraw();return;
     }
-    const revision = documentStore.revision, state = JSON.stringify(p);
+    const revision = documentStore.revision, state = JSON.stringify(documentStore.project);
     preview = outcome = null;
     feedback = created = "";createdId=null;isError=false;requestPhase="plan";
     pending = true;
@@ -539,8 +559,8 @@ const coProducer = (() => {
       });
       verify(y);
       if (result.model !== model) throw Error(tr("Модель не збігається"));
-      preview = {...y,token:result.token,asked:Date.now(),article:typeof result.article==="string"?result.article:"",plan:original?verifyConstraints(validateBlueprint(result.plan),params.selected):validateMix(result.plan,p)};
-      if (talk) Object.assign(preview,{talk,memo:producerTalk.remember(talk,prompt,talkChanges(p,preview.plan.edits.map(({index,action,value})=>
+      preview = {...y,token:result.token,asked:Date.now(),article:typeof result.article==="string"?result.article:"",plan:original?verifyConstraints(validateBlueprint(result.plan),params.selected):validateMix(result.plan,documentStore.project)};
+      if (talk) Object.assign(preview,{talk,memo:producerTalk.remember(talk,prompt,talkChanges(documentStore.project,preview.plan.edits.map(({index,action,value})=>
         ({op:"mix",track:index,field:action,value}))))});
     } catch (e) { feedback = tr(e.message);isError=true; }
     finally {
@@ -567,10 +587,10 @@ const coProducer = (() => {
         announceCreated(await saveGeneratedProject(fromBlueprint(plan),source));
         return;
       }
-      validateMix(plan,p);
+      validateMix(plan,documentStore.project);
       const revision=documentStore.revision,before=JSON.parse(y.state),same=describeMix({edits:plan.edits.filter(({index,action,value})=>
-        action==="mute"?!!p.tracks[index-1].mute===value:p.tracks[index-1][action==="gain"?"vol":"pan"]===value/100)});
-      commit("CoProducer · "+(local()?tr("локальний мікшер"):model),()=>applyMix(plan,p));
+        action==="mute"?!!documentStore.project.tracks[index-1].mute===value:documentStore.project.tracks[index-1][action==="gain"?"vol":"pan"]===value/100)});
+      commit("CoProducer · "+(local()?tr("локальний мікшер"):model),()=>applyMix(plan,documentStore.project));
       if(documentStore.revision!==revision)producerTalk.settle(y.memo,"applied");
       setOutcome(before,noEffect(same.map(e=>e.track+" · "+e.change)));
       feedback = "Застосовано · Ctrl+Z для скасування";
@@ -594,23 +614,23 @@ const coProducer = (() => {
   function showStudio() {
     if(pending||busy()||studioMode)return;
     producerParts.hide(); clearStudio(); stop();
-    studioMode=true; preview=proposal=null;
+    studioMode=true; preview=sessionState.proposal=null;
     studioEngine="local"; studioChoice="command"; studioValues={};
     redraw();
   }
   function showParts(by=model) {
     if(pending||busy()||producerParts.shown)return;
     clearStudio(); stop();
-    studioMode=false; preview=proposal=null; feedback="";
+    studioMode=false; preview=sessionState.proposal=null; feedback="";
     producerParts.show(by);
   }
-  function stamp() {const project=documentStore.project;return {project,id:project.id,revision:documentStore.revision,state:JSON.stringify(project),track:editorSelection.track,bar,clip:editorSelection.clip,user:hosted?localDesk.profile()?.id:null};}
+  function stamp() {const project=documentStore.project;return {project,id:project.id,revision:documentStore.revision,state:JSON.stringify(project),track:editorSelection.track,bar: editorNavigation.bar,clip:editorSelection.clip,user:hosted?localDesk.profile()?.id:null};}
   function sameProject(s) {
     const project=documentStore.project;
     return s && s.project===project && s.id===project.id && s.revision===documentStore.revision && s.state===JSON.stringify(project) &&
       s.user===(hosted?localDesk.profile()?.id:null);
   }
-  const sameStamp=s=>sameProject(s)&&s.track===editorSelection.track&&s.bar===bar&&s.clip===editorSelection.clip;
+  const sameStamp=s=>sameProject(s)&&s.track===editorSelection.track&&s.bar===editorNavigation.bar&&s.clip===editorSelection.clip;
   function validStudio(y) {
     if(!y||!sameStamp(y.stamp))return false;
     if(y.remote) {
@@ -656,8 +676,8 @@ const coProducer = (() => {
   const numberField=(id,label,value,min,max,step=1)=>({id,label,value,min,max,step,type:"number"});
   const textField=(id,label,value,type="text")=>({id,label,value,type});
   function studioSpecs() {
-    const z=secAt(p,bar), end=bars(p);
-    const trackOptions=p.tracks.map((a,i)=>[String(i+1),(i+1)+" · "+a.name+(a.lock?" · "+t("замкнено","locked"):"")]);
+    const z=secAt(documentStore.project,editorNavigation.bar), end=bars(documentStore.project);
+    const trackOptions=documentStore.project.tracks.map((a,i)=>[String(i+1),(i+1)+" · "+a.name+(a.lock?" · "+t("замкнено","locked"):"")]);
     const trackField=(master=false,add=false)=>selectField("track",tr("Доріжка"),add?"new":String(editorSelection.track+1),[
       ...(master?[["master","Master"]]:[]),...(add?[["new",tr("Нова доріжка")]]:[]),...trackOptions
     ]);
@@ -676,12 +696,12 @@ const coProducer = (() => {
       case "transpose":return {fields:[trackField(),numberField("semitones",t("Півтони","Semitones"),0,-24,24),...rangeFields()]};
       case "velocity":return {fields:[trackField(),numberField("value",t("Швидкість, %","Velocity, %"),80,1,100),...rangeFields()]};
       case "variation":return {fields:[trackField(),selectField("kind",t("Варіант","Variation"),"humanize",[["humanize",t("Легка людська нерівність","Humanize")],["octave",t("Варіація октави","Octave variation")]]),...rangeFields()]};
-      case "tempo":return {fields:[numberField("value","BPM",p.bpm,40,240)]};
-      case "key":return {fields:[selectField("key",tr("Тональність"),keys[p.key],keys.map(k=>[k,k])),selectField("mode",t("Лад","Mode"),p.mode,[["minor",mode({mode:"minor"})],["major",mode({mode:"major"})]])]};
-      case "swing":return {fields:[numberField("value","Swing %",Math.round(p.swing*100),0,48)]};
+      case "tempo":return {fields:[numberField("value","BPM",documentStore.project.bpm,40,240)]};
+      case "key":return {fields:[selectField("key",tr("Тональність"),keys[documentStore.project.key],keys.map(k=>[k,k])),selectField("mode",t("Лад","Mode"),documentStore.project.mode,[["minor",mode({mode:"minor"})],["major",mode({mode:"major"})]])]};
+      case "swing":return {fields:[numberField("value","Swing %",Math.round(documentStore.project.swing*100),0,48)]};
       case "track":return {fields:[selectField("inst",tr("Інструмент"),"synth",Object.entries(instruments)),textField("name",tr("Назва"),"")]};
-      case "clip":return {fields:[trackField(),selectField("action",t("Дія","Action"),"copy",[["copy",t("Копія","Copy")],["move",t("Перемістити","Move")],["split",t("Розрізати","Split")]]),posBar("bar",t("Такт джерела","Source bar"),bar+1),posBar("to",t("У такт / межа розрізу","Target / cut bar"),Math.min(end,bar+2))],hint:t("Вкажіть такт, у якому є кліп, і новий такт або межу розрізу. Зайняті / захищені ділянки не змінюються.","Choose a bar containing a clip and its destination or split point. Occupied or protected regions are not overwritten.")};
-      case "automation":return {fields:[trackField(),posBar("bar",t("Такт секції","Bar in section"),bar+1),numberField("value",t("Гучність, %","Gain, %"),100,0,150)],hint:t("Застосовується до наявної секції, що містить обраний такт.","Applies to the existing section containing that bar.")};
+      case "clip":return {fields:[trackField(),selectField("action",t("Дія","Action"),"copy",[["copy",t("Копія","Copy")],["move",t("Перемістити","Move")],["split",t("Розрізати","Split")]]),posBar("bar",t("Такт джерела","Source bar"),editorNavigation.bar+1),posBar("to",t("У такт / межа розрізу","Target / cut bar"),Math.min(end,editorNavigation.bar+2))],hint:t("Вкажіть такт, у якому є кліп, і новий такт або межу розрізу. Зайняті / захищені ділянки не змінюються.","Choose a bar containing a clip and its destination or split point. Occupied or protected regions are not overwritten.")};
+      case "automation":return {fields:[trackField(),posBar("bar",t("Такт секції","Bar in section"),editorNavigation.bar+1),numberField("value",t("Гучність, %","Gain, %"),100,0,150)],hint:t("Застосовується до наявної секції, що містить обраний такт.","Applies to the existing section containing that bar.")};
       case "gain":return {fields:[trackField(true),numberField("value",t("Гучність, %","Gain, %"),80,0,100)]};
       case "pan":return {fields:[trackField(),numberField("value",t("Панорама, %","Pan, %"),0,-100,100)]};
       case "mute":case "solo":return {fields:[trackField(),boolField("value",t("Стан","State"))]};
@@ -804,7 +824,7 @@ const coProducer = (() => {
     if(studioChoice==="quantize")v.grid=Number(v.grid);
     return {op:studioChoice,...v,track};
   }
-  function partTarget(plan,x=p) {
+  function partTarget(plan,x=documentStore.project) {
     if(!originalFocus.includes(plan.role)||!Number.isInteger(plan.from)||!Number.isInteger(plan.to)||
        plan.from<1||plan.to<plan.from||plan.to>bars(x)||plan.to-plan.from+1>64)
       throw Error(t("Виберіть діапазон 1–64 такти в проєкті.","Choose a valid 1–64 bar range within the project."));
@@ -825,7 +845,7 @@ const coProducer = (() => {
     return {kind:"part",stamp:s,plan,summary:[{
       title:t("Оригінальна партія","Original part")+" · "+focusLabels()[plan.role],
       before:target?target.name+" · "+t("порожній діапазон","empty range"):tr("Нова доріжка"),
-      after:plan.from+"–"+plan.to+" · "+p.bpm+" BPM · "+ton(p),
+      after:plan.from+"–"+plan.to+" · "+documentStore.project.bpm+" BPM · "+ton(documentStore.project),
       detail:t("Ноти створяться лише після підтвердження, з локальних правил. Жодна наявна нота не буде замінена.","Notes are generated by local rules only after approval. No existing note will be replaced.")
     }]};
   }
@@ -833,20 +853,20 @@ const coProducer = (() => {
     const target=partTarget(plan),role=originalFocus.indexOf(plan.role),start=(plan.from-1)*16,length=plan.to-plan.from+1;
     // The short pre-roll keeps local harmony aligned with the project's four-bar cycle.
     const leadIn=(plan.from-1)%4,total=length+leadIn;
-    const x=create(p.style,plan.seed,true,{bpm:p.bpm,key:p.key,mode:p.mode,scheme:p.scheme,harm:p.harm,
+    const x=create(documentStore.project.style,plan.seed,true,{bpm:documentStore.project.bpm,key:documentStore.project.key,mode:documentStore.project.mode,scheme:documentStore.project.scheme,harm:documentStore.project.harm,
       len:total,sections:[{id:plan.role==="atmosphere"?"h":"v",start:0,bars:total}]});
     const src=x.tracks[role],from=leadIn*16,to=total*16;
     const notes=src.notes.filter(n=>n.s>=from&&n.s<to).map(n=>({...n,s:n.s-from+start,d:Math.min(n.d,to-n.s)})).filter(n=>n.d>0);
     if(!notes.length)throw Error(t("Рушій не створив нот для цієї партії. Спробуйте інший діапазон або роль.","The engine produced no notes for that part. Try a different range or role."));
     partTarget(plan);
-    if(p.tracks.reduce((sum,lane)=>sum+lane.notes.length+lane.takes.length,0)+notes.length>250000 || (target?.notes.length||0)+notes.length>100000)
+    if(documentStore.project.tracks.reduce((sum,lane)=>sum+lane.notes.length+lane.takes.length,0)+notes.length>250000 || (target?.notes.length||0)+notes.length>100000)
       throw Error(t("Забагато подій у проєкті.","Too many events in the project."));
     const r=documentStore.revision;
     commit(t("CoProducer · оригінальна партія","CoProducer · original part"),()=>{
       const dest=target||{...copy(src),name:t("Оригінал · ","Original · ")+focusLabels()[plan.role],notes:[],takes:[]};
-      if(!target)p.tracks.push(dest);
+      if(!target)documentStore.project.tracks.push(dest);
       dest.notes=dest.notes.concat(notes).sort((a,b)=>a.s-b.s||a.n-b.n);
-      editorSelection.track=p.tracks.indexOf(dest); editorSelection.note=null; masterEdit=false; pane="notes"; bar=plan.from-1;editorSelection.clip=0;
+      editorSelection.track=documentStore.project.tracks.indexOf(dest); editorSelection.note=null; editorSettings.masterEdit=false; editorNavigation.pane="notes"; editorNavigation.bar=plan.from-1;editorSelection.clip=0;
     });
     if(documentStore.revision!==r+1)throw Error(t("Партію не застосовано.","Part was not applied."));
   }
@@ -912,7 +932,7 @@ const coProducer = (() => {
           producerTalk.remember(talk,prompt,[...new Set(result.plan.skipped)],"impossible");
           setOutcome(null,skipTexts(result.plan.skipped));return;
         }
-        const plan=producerActions.preview(modelActions(result.plan,name)),memo=producerTalk.remember(talk,prompt,talkChanges(p,result.plan.actions));
+        const plan=producerActions.preview(modelActions(result.plan,name)),memo=producerTalk.remember(talk,prompt,talkChanges(documentStore.project,result.plan.actions));
         studioPreview={kind:"action",stamp:s,plan,remote:{id,version,model:chosen,token:result.token,plan:result.plan,talk,memo}};
       }else studioPreview={kind:"action",stamp:s,plan:producerActions.preview(actionFrom(v))};
     }catch(e){if(pendingAudio)audioTools.cancel(pendingAudio);studioFeedback=tr(e.message);}
@@ -960,3 +980,5 @@ const coProducer = (() => {
     planView, listen, approvePlan, rejectPlan, openCreated, setOutcome, takePlan, announce, describeOriginal,
   };
 })();
+
+export { coProducer };

@@ -1,8 +1,8 @@
 import { useRef } from 'react';
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import { IconButton, StudioIcon } from '../StudioIcon';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 export function ProjectIdentity() {
   const { name, saveState } = actions.projectIdentity();
@@ -30,7 +30,7 @@ export function RenameProject() {
     const title = input.current?.value.trim();
     if (!title) return;
     actions.closeRename();
-    bridge.commit(tr("Назва проєкту"), project => { project.name = title; });
+    studio.commit(tr("Назва проєкту"), project => { project.name = title; });
   }
   return <>
     <input id="pname" ref={input} maxLength={140} defaultValue={actions.projectIdentity().name}

@@ -1,3 +1,4 @@
+import ts from 'typescript';
 // The model list of the CoProducer panel comes from the catalogue in mix-plan.mjs.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -9,13 +10,20 @@ const added={id:'demo',label:'Demo',adapter:'openai-compatible',pricing:'conditi
   url:'https://api.demo.invalid/v1/chat/completions',models:[
     {id:'demo/plain-1',label:'Demo plain',level:'free',tasks,name:'Plain',about},
     {id:'demo/strong-1',label:'Demo strong',level:'pro',tasks,name:'Strong',about}]};
-const source=['coproducer','producer-beat','producer-parts'].map(name=>readFileSync(new URL('../src/'+name+'.js',import.meta.url),'utf8')).join('\n');
+// Compile each real ES module against the isolated providers and UI doubles below.
+const modules=['coproducer','producer-beat','producer-parts'].map(name=>{
+  const js=readFileSync(new URL('../src/'+name+'.js',import.meta.url),'utf8');
+  return new vm.Script('(function(exports,require){'+ts.transpileModule(js,{
+    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2023},
+  }).outputText+'})');
+});
 function panel({catalogue=shared.freeEngines,ai,owner=false,hosted=true,language='en',saved=null}) {
   const page={innerHTML:''},storage={'us.model':saved};
-  const context=vm.createContext({...shared,freeEngines:catalogue,hosted,language,tr:x=>x,stop(){},drawProducer(){},proposal:null,
+  const context=vm.createContext({...shared,freeEngines:catalogue,hosted,language,tr:x=>x,stop(){},drawProducer(){},sessionState:{proposal:null},
     localStorage:{getItem:k=>storage[k]??null,setItem:(k,v)=>{storage[k]=v;}},
     localDesk:{profile:()=>({ai,owner,quota:{remaining:8,daily:8}})},$:id=>id==='aside'?page:null});
-  return {ui:vm.runInContext(source+';coProducer',context),storage};
+  for(const module of modules) module.runInContext(context)(context,()=>context);
+  return {ui:context.coProducer,storage};
 }
 const info=(engine,m,allowed)=>({id:m.id,label:m.label,provider:engine.id,external:true,free:true,pricing:engine.pricing,
   level:m.level,consent:shared.externalFreeConsent,tasks:m.tasks,allowed,notice:'Operator-confirmed free tier; billing status is not independently verified. Keep billing disabled.'});

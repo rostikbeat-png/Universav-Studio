@@ -1,8 +1,8 @@
-import { bridge, useStudioSelector } from '../bridge';
+import { studio, useStudioSelector } from '../studio';
 import { IconButton, StudioIcon } from '../StudioIcon';
 import { SoundTarget } from './SoundFilters';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 type View = ReturnType<typeof actions.onlineView>;
 
 export function SoundTabs() {

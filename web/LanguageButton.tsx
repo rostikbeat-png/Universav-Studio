@@ -1,7 +1,7 @@
-import { bridge } from './bridge';
+import { studio } from './studio';
 
 export function LanguageButton() {
-  const { label, text } = bridge.actions.headerView().language;
+  const { label, text } = studio.actions.headerView().language;
   return <button type="button" className="language" id="language" aria-label={label} title={label}
-    onClick={bridge.actions.toggleLanguage}>{text}</button>;
+    onClick={studio.actions.toggleLanguage}>{text}</button>;
 }

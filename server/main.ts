@@ -19,7 +19,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AssistantOptions } from './ai.ts';
 
 type StudioOptions = Partial<Omit<AssistantOptions,'db'>> & {
-  file: string | URL; soundFetch?: typeof fetch;
+  file: string | URL; soundFetch?: typeof fetch; standalone?: string;
 };
 type Session = {id:number; name:string; email:string; period:number; spent:number; google:string|null};
 type Account = {id:number; salt:string|null; hash:Uint8Array|null};
@@ -50,13 +50,12 @@ async function json(req: IncomingMessage, limit: number) {
   return data as Record<string,unknown>;
 }
 
-export function studio({file, daily = 8, clock = Date.now, env = {}, provider, timeout, soundFetch, lookup}: StudioOptions) {
+export function studio({file, standalone = readFileSync(new URL('../dist/Studio.html',import.meta.url),'utf8'), daily = 8, clock = Date.now, env = {}, provider, timeout, soundFetch, lookup}: StudioOptions) {
   const external = trustedOrigin(env.STUDIO_HTTPS_ORIGIN);
   const localOrigin = env.STUDIO_LOCAL_ORIGIN;
   let auth: ReturnType<typeof oauth> | undefined;
   check(Number.isSafeInteger(daily) && daily >= 0 && daily <= 100000);
   if (['openai','free'].includes(env.STUDIO_AI_PROVIDER ?? '')) daily = Math.min(daily,8);
-  const standalone=readFileSync(new URL('../dist/Studio.html',import.meta.url),'utf8');
   const html = Buffer.from(standalone
     .replace('<html lang="uk">','<html lang="uk" data-local="true">')
     .replace("connect-src 'none'", "connect-src 'self'")

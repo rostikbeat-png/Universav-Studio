@@ -1,12 +1,12 @@
 import type { CSSProperties } from 'react';
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import type { ArrangementPlan, PlanView } from '../producer';
 import { IconButton } from '../StudioIcon';
 import { ProducerForm } from './ProducerForm';
 import { OutcomeReport } from './OutcomeReport';
 import { ProducerBeat } from './ProducerBeat';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 function Arrangement({ plan }: { plan: ArrangementPlan }) {
   return <>

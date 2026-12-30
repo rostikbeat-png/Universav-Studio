@@ -1,8 +1,8 @@
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import { IconButton, StudioIcon } from '../StudioIcon';
 import { nativeChange } from '../nativeChange';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 export function NoteTools() {
   const { drum, from, to, end, count, small, snap, swing, label, picked, force, length } = actions.noteToolsView();

@@ -1,3 +1,4 @@
+import { testPage, testFile } from './studio-fixture.mjs';
 // Real Chrome tabs that share one IndexedDB (offline page) or one account (server).
 // Usage: node tests/saving-browser.mjs
 import { CHROME_PATH as chromeExe } from './chrome.mjs';
@@ -10,11 +11,11 @@ import assert from 'node:assert/strict';
 import { studio } from '../server/main.ts';
 
 const dir = mkdtempSync(resolve('tests/chrome-'));
-const app = studio({ file: resolve(dir, 'saving.sqlite') });
+const app = studio({standalone:testPage(), file: resolve(dir, 'saving.sqlite') });
 app.listen(0, '127.0.0.1');
 await once(app, 'listening');
 const origin = `http://127.0.0.1:${app.address().port}/`;
-const offline = pathToFileURL(resolve('dist/Studio.html')).href;
+const offline = pathToFileURL(testFile(dir)).href;
 const chrome = spawn(chromeExe, ['--headless=new', '--remote-debugging-pipe', '--no-first-run', '--disable-sync',
   '--disable-background-networking', '--disable-component-update', '--disable-extensions', '--no-proxy-server',
   '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', '--mute-audio',

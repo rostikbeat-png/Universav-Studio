@@ -1,9 +1,9 @@
-﻿import { bridge, useStudioSelector } from '../bridge';
+﻿import { studio, useStudioSelector } from '../studio';
 
 export function ExportDialog() {
   const project = useStudioSelector(snapshot => snapshot.project, snapshot => snapshot.rev);
   if (!project) return null;
-  const { actions, tr } = bridge;
+  const { actions, tr } = studio;
   const empty = project.tracks.filter(track => !track.notes.length).map(track => track.name);
 
   return (

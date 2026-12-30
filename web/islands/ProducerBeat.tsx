@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import type { BeatView } from '../producer';
 import { IconButton } from '../StudioIcon';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 function Countdown({ until }: { until: number }) {
   const [now, setNow] = useState(Date.now);

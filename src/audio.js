@@ -1,10 +1,17 @@
+import { stopSound } from './desk.js';
+import { resumeRange, transportUI } from './desktop.js';
+import { tr } from './i18n.js';
+import { measure } from './mixing.js';
+import { bank, clamp, idsOf, noteSample, num, soundProfiles, trapZone, uniq } from './music.js';
+import { bars, createLimiter, finalLimit, isSmoothLimit, mixDelays, rand, removeDelay, secAt, stretch,
+  unit, validMasterProcessing } from './offline-core.ts';
+import { documentStore, editorNavigation, playbackState } from './state.js';
+import { fail } from './ui.js';
+
 let ac,
   live,
   previewNode,
   playing = false,
-  loop = false,
-  metro = false,
-  cursor = 0,
   previewCursor = null,
   clock,
   token = 0,
@@ -598,15 +605,15 @@ function stop(reset = true) {
   playing = false;
   stopSound();
   if (previewCursor !== null) {
-    cursor = previewCursor;
+    playbackState.cursor = previewCursor;
     previewCursor = null;
-  } else if (reset) cursor = bar * 16;
+  } else if (reset) playbackState.cursor = editorNavigation.bar * 16;
   transportUI();
 }
-async function play(x = p, from = cursor, to = bars(x) * 16, cycle = null, audition = false) {
+async function play(x = documentStore.project, from = playbackState.cursor, to = bars(x) * 16, cycle = null, audition = false) {
   stop(false);
   // Capture before sample loading so cancellation also restores a paused position.
-  if (audition) previewCursor = cursor;
+  if (audition) previewCursor = playbackState.cursor;
   let ticket = token,
     c = context();
   await warm(x);
@@ -624,7 +631,7 @@ async function play(x = p, from = cursor, to = bars(x) * 16, cycle = null, audit
     scheduled = from,
     first = true,
     U = unit(x),
-    wrap = cycle !== null && loop,
+    wrap = cycle !== null && playbackState.loop,
     origin = from;
   playing = true;
   live = { bus, meter, x, cycle, when };
@@ -636,8 +643,8 @@ async function play(x = p, from = cursor, to = bars(x) * 16, cycle = null, audit
       stop();
       return;
     }
-    cursor = Math.max(origin, raw);
-    if (wrap && cursor >= to) cursor = cycle + ((cursor - to) % (to - cycle));
+    playbackState.cursor = Math.max(origin, raw);
+    if (wrap && playbackState.cursor >= to) playbackState.cursor = cycle + ((playbackState.cursor - to) % (to - cycle));
     let until = raw + 0.23 / U;
     while (scheduled < until && (wrap || scheduled < to)) {
       let offset = wrap ? lap * (to - cycle) : 0,
@@ -651,7 +658,7 @@ async function play(x = p, from = cursor, to = bars(x) * 16, cycle = null, audit
         end - offset,
         when + (scheduled - origin) * U,
         first,
-        metro,
+        playbackState.metro,
         to,
       );
       scheduled = end;
@@ -704,3 +711,7 @@ async function bounce(x, stem = -1, raw = false) {
   removeDelay(buffer, delaysOf(x, stem, c.sampleRate, raw).total);
   return buffer;
 }
+
+export { ac, audible, b64, bounce, bounceRange, bytes, cache, clipBuf, context, decode, decoded,
+  delaysOf, graph, live, play, playing, preview, previewNode, previewPart, schedule, silencePreview,
+  stop, togglePlay, voice, warm };

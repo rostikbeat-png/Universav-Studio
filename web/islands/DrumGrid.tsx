@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 export function DrumGrid() {
   const { notes, mapped, colors, start, pitches, picked } = actions.drumView();

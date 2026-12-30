@@ -1,11 +1,11 @@
-﻿import { bridge, useStudioSelector } from '../bridge';
+﻿import { studio, useStudioSelector } from '../studio';
 
 export function ReferencePanel() {
   const result = useStudioSelector(
     snapshot => snapshot.analysisResult,
     snapshot => snapshot.analysisResult,
   );
-  const { actions, tr } = bridge;
+  const { actions, tr } = studio;
 
   return (
     <>

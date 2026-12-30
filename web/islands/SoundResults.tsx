@@ -1,8 +1,8 @@
 import type { CSSProperties } from 'react';
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import { IconButton } from '../StudioIcon';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 export function SoundResults() {
   const { page, pages, total, items } = actions.soundResults();

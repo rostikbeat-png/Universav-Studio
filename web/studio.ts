@@ -1,3 +1,4 @@
+import { studio } from '../src/studio.js';
 import type { TimelineActions } from './timeline';
 import type { DialogActions } from './dialogs';
 import type * as Editor from './editor';
@@ -27,7 +28,7 @@ export interface Snapshot {
   hosted: boolean;
   colors: readonly string[];
 }
-export interface StudioBridge {
+export interface Studio {
   subscribe(fn: () => void): () => void;
   getSnapshot(): Snapshot;
   notify(): void;
@@ -166,11 +167,9 @@ export interface StudioBridge {
     saveCredits(): void;
   };
 }
-declare global { interface Window { studioBridge: StudioBridge } }
+export { studio };
 
-export const bridge = window.studioBridge;
-
-// Select only the bridge fields an island needs. bridge.getSnapshot() changes on
+// Select only the fields an island needs. studio.getSnapshot() changes on
 // notifications even when the selected value is unchanged, so cache the selected
 // value and let useSyncExternalStore avoid redundant React renders.
 export function useStudioSelector<T, K = Snapshot>(
@@ -187,7 +186,7 @@ export function useStudioSelector<T, K = Snapshot>(
     result: undefined,
   });
   const getSnapshot = useCallback(() => {
-    const snapshot = bridge.getSnapshot();
+    const snapshot = studio.getSnapshot();
     if (cache.current.snapshot === snapshot) return cache.current.result as T;
     const key = keyRef.current(snapshot);
     if (cache.current.snapshot !== null && Object.is(cache.current.key, key)) {
@@ -198,5 +197,5 @@ export function useStudioSelector<T, K = Snapshot>(
     cache.current = { snapshot, key, result };
     return result;
   }, []);
-  return useSyncExternalStore(bridge.subscribe, getSnapshot, getSnapshot);
+  return useSyncExternalStore(studio.subscribe, getSnapshot, getSnapshot);
 }

@@ -1,8 +1,22 @@
-let split = pref("split8", 0.61),
-  loopMode = "project",
-  autoFollow = true,
-  peakHold = 0,
-  modeButton = false,
+import { referencePanel } from './analysis.js';
+import { audible, decode, live, play, playing } from './audio.js';
+import { coProducer } from './coproducer.js';
+import { browserVisible, browserWidth, midiRegions, paintBrowser, producerWidth, resizeSide,
+  soundPlace, soundStock, toggleBrowser } from './desk.js';
+import { language, tr } from './i18n.js';
+import { commit, paintSaveNotice, rec } from './io.js';
+import { showMaster } from './mixing.js';
+import { $, bank, clamp, colors, copy, fxnames, icons, instruments, kitNames, soundName } from './music.js';
+import { bars, projectCycleRange, secAt, unit } from './offline-core.ts';
+import { homeMasthead, library, projectPanel } from './panels.js';
+import { autoScroll, editor, noteH, resetPick, rollA, rollB } from './roll.js';
+import { customCycle } from './session.js';
+import { browserState, documentStore, editHistory, editorNavigation, editorSelection, homeState,
+  layoutState, playbackState, pref, remember, sessionState, viewport } from './state.js';
+import { fail, icon, modal, notify, producerToggle, revealBar, side, waveSvg } from './ui.js';
+import { notifyViews } from './view-store.js';
+
+let modeButton = false,
   previousRollHeight = 0,
   studioFrame = "",
   compact = () => innerWidth <= 1050,
@@ -44,12 +58,12 @@ function transport() {
 // Without it everything can be different, for example after an edit. The sound list then stays while the library is the same.
 function render(changed) {
   paintSaveNotice();
-  if (!["studio","library","projects","reference"].includes(tab)) tab="studio";
-  if(tab==="projects" || !documentStore.active){
-    tab="projects";
+  if (!["studio","library","projects","reference"].includes(editorNavigation.tab)) editorNavigation.tab="studio";
+  if(editorNavigation.tab==="projects" || !documentStore.active){
+    editorNavigation.tab="projects";
     $("app").innerHTML=homeMasthead()+'<main class="homePage page" id="main"></main>';
     projectPanel();
-    studioBridge.notify();
+    notifyViews();
     return;
   }
   // Finish a half typed value first. Otherwise its edit would run while the page is being replaced
@@ -65,13 +79,13 @@ function render(changed) {
     rollLeft = $("roll")?.scrollLeft || 0,
     oldMix = $("mix") ? $("body").scrollLeft : 0,
     oldAside = $("talk")?.scrollTop || 0;
-  let modalSide = mobileOpen && compact(), studio=tab==="studio";
-  const left=studio && (compact()?drawer:browserVisible);
-  const frame = `<div class="workspace ${leftProducer?"flip":""} ${side && studio ? "" : "hidden"}">
-      ${left?`<div id="browser"></div><div class="grip leftGrip" onpointerdown="resizeSide(event,true)"></div>`:""}
+  let modalSide = viewport.mobileOpen && compact(), studio=editorNavigation.tab==="studio";
+  const left=studio && (compact()?browserState.drawer:browserVisible);
+  const frame = `<div class="workspace ${homeState.leftProducer?"flip":""} ${side && studio ? "" : "hidden"}">
+      ${left?`<div id="browser"></div><div class="grip leftGrip"></div>`:""}
       <main class="${studio ? "desk" : "page"}" id="main"></main>
-      ${modalSide || (compact() && left) ? `<button class="shade" onclick="${modalSide?'producerToggle()':'toggleBrowser()'}" aria-label="${tr("Закрити панель")}"></button>` : ""}
-      ${studio&&side?`<div class="grip" onpointerdown="resizeSide(event,false)"></div>`:""}
+      ${modalSide || (compact() && left) ? `<button class="shade" aria-label="${tr("Закрити панель")}"></button>` : ""}
+      ${studio&&side?`<div class="grip"></div>`:""}
       <aside id="aside" class="${modalSide ? "open" : ""}"></aside></div>`;
   // While the panels stay the same, the timeline stays in the page and updates only what changed.
   // Rebuilding it for every edit is the slowest part in a large project.
@@ -80,12 +94,19 @@ function render(changed) {
     kept = !!timeline && !!scr;
   studioFrame = studio ? key : "";
   if (kept) document.querySelector("#app > studio-transport").refresh();
-  else $("app").innerHTML = masthead() + transport() + frame;
+  else {
+    $("app").innerHTML = masthead() + transport() + frame;
+    for (const grip of $("app").querySelectorAll(".workspace > .grip")) {
+      grip.onpointerdown = event => resizeSide(event, grip.classList.contains("leftGrip"));
+    }
+    const shade = $("app").querySelector(".workspace > .shade");
+    if (shade) shade.onclick = modalSide ? producerToggle : toggleBrowser;
+  }
   updateUndo();
   // Sizes and side panels come first: reading a scroll position then needs one layout, not three.
   layoutPanels();
   if (!kept || changed !== "view") drawProducer();
-  if (tab === "studio") {
+  if (editorNavigation.tab === "studio") {
     // The list has its own filter, page and scroll position. It is made again only when a sound came or went.
     if(left && kept && (changed || $("browser").dataset.stock===soundStock())) $("browser").querySelector(".destination").textContent=soundPlace();
     else if(left) {paintBrowser();$("sounds").scrollTop=browserScroll;}
@@ -94,9 +115,9 @@ function render(changed) {
     editor();
     $("arr").scrollLeft = sx;
     $("arr").scrollTop = sy;
-    if (scrollToBar) {
+    if (viewport.scrollToBar) {
       revealBar();
-      scrollToBar = false;
+      viewport.scrollToBar = false;
     }
     if ($("roll")) {
       let prev = $("roll").dataset;
@@ -110,66 +131,66 @@ function render(changed) {
       } else {
         $("roll").scrollTop = autoScroll();
         $("roll").scrollLeft =
-          ((bar - rollA / 16) / (rollB - rollA)) * 16 * $("field").clientWidth;
+          ((editorNavigation.bar - rollA / 16) / (rollB - rollA)) * 16 * $("field").clientWidth;
       }
     }
     previousRollHeight = $("roll")?.clientHeight || 0;
     if ($("mix")) $("body").scrollLeft = oldMix;
-  } else if (tab === "library") library();
-  else if (tab === "projects") projectPanel();
+  } else if (editorNavigation.tab === "library") library();
+  else if (editorNavigation.tab === "projects") projectPanel();
   else referencePanel();
   if ($("talk") && !(kept && changed === "view")) $("talk").scrollTop = oldAside;
   transportUI();
   let active = document.querySelector("nav .active");
   if (active) active.scrollIntoView({ block: "nearest", inline: "nearest" });
-  studioBridge.notify();
+  notifyViews();
 }
 function layoutPanels() {
   let m = $("main");
   if (!m?.classList.contains("desk")) return;
-  m.dataset.mode = panelState;
-  m.style.setProperty("--split", split * 100 + "%");
+  m.dataset.mode = editorNavigation.panelState;
+  m.style.setProperty("--split", layoutState.split * 100 + "%");
   m.parentNode.style.setProperty("--leftWidth",browserWidth+"px");
   m.parentNode.style.setProperty("--rightWidth",producerWidth+"px");
   m.style.setProperty("--label",smallScreen()?"136px":m.clientWidth<760?"190px":"215px");
   m.style.setProperty("--lane",smallScreen()?"65px":innerHeight>900?"96px":"84px");
 }
 function setPanel(v) {
-  panelState = panelState === v ? "both" : v;
+  editorNavigation.panelState = editorNavigation.panelState === v ? "both" : v;
   render();
 }
 function splitter(e) {
-  if (panelState !== "both") return;
+  if (editorNavigation.panelState !== "both") return;
   e.preventDefault();
   let handle = e.currentTarget,
     box = $("main").getBoundingClientRect();
   handle.setPointerCapture(e.pointerId);
   handle.onpointermove = (a) => {
-    split = clamp((a.clientY - box.top) / box.height, 0.25, 0.74);
+    layoutState.split = clamp((a.clientY - box.top) / box.height, 0.25, 0.74);
     layoutPanels();
   };
   handle.onlostpointercapture = () => {
     handle.onpointermove = null;
-    remember("split8", split);
+    remember("split8", layoutState.split);
   };
 }
 window.addEventListener("resize", () => {
-  if (!p) return;
-  if (!compact()) mobileOpen = drawer = false;
-  if ($("main")?.classList.contains("desk") && !!$("browser")!==(compact()?drawer:browserVisible)) return render();
+  if (!documentStore.project) return;
+  if (!compact()) viewport.mobileOpen = browserState.drawer = false;
+  if ($("main")?.classList.contains("desk") && !!$("browser")!==(compact()?browserState.drawer:browserVisible)) return render();
   layoutPanels();
   if ($("roll")) render();
   transportUI();
 });
 function fitTimeline() {
   const w=$("arr").clientWidth-$("label0").offsetWidth;
-  zoom=clamp(w/(bars(p)*76),.005,1);
+  viewport.zoom=clamp(w/(bars(documentStore.project)*76),.005,1);
   $("arr").scrollLeft = 0;
   render("view");
 }
 function zoomTime(f) {
-  zoom = clamp(zoom * f, 0.05, 6);
-  scrollToBar = true;
+  viewport.zoom = clamp(viewport.zoom * f, 0.05, 6);
+  viewport.scrollToBar = true;
   render("view");
 }
 function buttonState(k, on) {
@@ -188,10 +209,10 @@ function transportUI(pk = 0, right = pk) {
     $("play").innerHTML = icon(playing ? "pause" : "play", 19);
   }
   buttonState("recordTake", rec?.state === "recording");
-  buttonState("loop", loop);
-  buttonState("metro", metro);
-  let active = live?.x || p,
-    step = Math.floor(cursor);
+  buttonState("loop", playbackState.loop);
+  buttonState("metro", playbackState.metro);
+  let active = live?.x || documentStore.project,
+    step = Math.floor(playbackState.cursor);
   $("position").textContent = [
     Math.floor(step / 16) + 1,
     (Math.floor(step / 4) % 4) + 1,
@@ -199,16 +220,16 @@ function transportUI(pk = 0, right = pk) {
   ]
     .map(two)
     .join(".");
-  $("elapsed").textContent = timerLabel(cursor * unit(active), true);
+  $("elapsed").textContent = timerLabel(playbackState.cursor * unit(active), true);
   showMaster(pk, right);
   if ($("playline")) {
-    let ratio = cursor / (16 * bars(active)),
+    let ratio = playbackState.cursor / (16 * bars(active)),
       a = $("arr"),
       x = ratio * $("ribbon").offsetWidth;
     $("playline").style.left = $("label0").offsetWidth + x + "px";
     if (
       playing &&
-      autoFollow &&
+      layoutState.autoFollow &&
       a.clientWidth > 0 &&
       (x > a.scrollLeft + a.clientWidth - $("label0").offsetWidth - 10 ||
         x < a.scrollLeft - 4)
@@ -216,7 +237,7 @@ function transportUI(pk = 0, right = pk) {
       a.scrollLeft = Math.max(0, x - 45);
   }
   if ($("needle")) {
-    let pos = (cursor - rollA) / (rollB - rollA);
+    let pos = (playbackState.cursor - rollA) / (rollB - rollA);
     $("needle").hidden = pos < 0 || pos >= 1;
     $("needle").style.left = 100 * pos + "%";
   }
@@ -225,62 +246,62 @@ function transportUI(pk = 0, right = pk) {
     document
       .querySelectorAll(".pad.now")
       .forEach((el) => el.classList.remove("now"));
-    if (playing && Math.floor(step / 16) === bar)
+    if (playing && Math.floor(step / 16) === editorNavigation.bar)
       document
         .querySelectorAll(".st" + (step % 16))
         .forEach((el) => el.classList.add("now"));
   }
 }
 function setCycle(mode) {
-  loopMode = mode;
-  loop = true;
+  layoutState.loopMode = mode;
+  playbackState.loop = true;
   if (playing) resumeRange();
   render("place");
 }
 function toggleLoop() {
-  loop = !loop;
-  if (playing && live?.x === p) resumeRange();
+  playbackState.loop = !playbackState.loop;
+  if (playing && live?.x === documentStore.project) resumeRange();
   transportUI();
 }
 function cycleRange() {
-  return projectCycleRange(p, bar, loop, loopMode, customCycle);
+  return projectCycleRange(documentStore.project, editorNavigation.bar, playbackState.loop, layoutState.loopMode, customCycle);
 }
 function resumeRange() {
   let [a, b] = cycleRange();
-  play(p, cursor < a || cursor >= b ? a : cursor, b, a).catch(fail);
+  play(documentStore.project, playbackState.cursor < a || playbackState.cursor >= b ? a : playbackState.cursor, b, a).catch(fail);
 }
 let dialogTrack = 0;
 function trackOptions(i = editorSelection.track) {
   dialogTrack = i;
-  modal(p.tracks[i].name, '<studio-track-options style="display:contents"></studio-track-options>');
+  modal(documentStore.project.tracks[i].name, '<studio-track-options style="display:contents"></studio-track-options>');
 }
 function setTrackName(i, name) {
   let n = name.trim();
-  if (!n || p.tracks[i].lock) {
+  if (!n || documentStore.project.tracks[i].lock) {
     $("err").textContent = tr("Вкажіть назву та розблокуйте доріжку.");
     return;
   }
   $("modal").close();
-  commit(tr("Назва"), () => (p.tracks[i].name = n));
+  commit(tr("Назва"), () => (documentStore.project.tracks[i].name = n));
 }
 function cloneTrack(i) {
   $("modal").close();
-  if (p.tracks.length >= 80) return notify(tr("Досягнуто 80 доріжок"));
+  if (documentStore.project.tracks.length >= 80) return notify(tr("Досягнуто 80 доріжок"));
   commit(tr("Копія доріжки"), () => {
-    let t = copy(p.tracks[i]);
+    let t = copy(documentStore.project.tracks[i]);
     t.name += " · 2";
     t.lock = false;
     t.mute = true;
     t.solo = false;
     resetPick();
-    editorSelection.track = p.tracks.push(t) - 1;
-    pane = t.inst === "audio" ? "audio" : "notes";
+    editorSelection.track = documentStore.project.tracks.push(t) - 1;
+    editorNavigation.pane = t.inst === "audio" ? "audio" : "notes";
     editorSelection.clip = 0;
   });
   $("arr").scrollTop = $("arr").scrollHeight;
 }
 function clearLane(i, remove) {
-  let t = p.tracks[i];
+  let t = documentStore.project.tracks[i];
   if (t.lock) {
     $("err").textContent = tr("Спершу розблокуйте доріжку");
     return;
@@ -288,9 +309,9 @@ function clearLane(i, remove) {
   if (!confirm((remove ? tr("Видалити ") : tr("Очистити ")) + t.name + "?")) return;
   $("modal").close();
   commit(t.name, () => {
-    if (remove) p.tracks.splice(i, 1);
+    if (remove) documentStore.project.tracks.splice(i, 1);
     else {t.notes = []; delete t.regions;}
-    editorSelection.track = clamp(editorSelection.track, 0, p.tracks.length - 1);
+    editorSelection.track = clamp(editorSelection.track, 0, documentStore.project.tracks.length - 1);
     resetPick();
     editorSelection.clip = 0;
   });
@@ -300,10 +321,10 @@ function timelineLane(t, index) {
   if (t.inst === 'sample') instrument = tr(bank[t.sample]?.cat) || instrument;
   if (t.inst === 'drum') {
     if (index !== 0) instrument = tr("Перкусія");
-    else if (Object.keys(t.map).length) instrument = kitNames[p.kit] || instrument;
+    else if (Object.keys(t.map).length) instrument = kitNames[documentStore.project.kit] || instrument;
   }
   return {
-    track:t, selected:index === editorSelection.track, armed:t === armedTrack, audible:audible(p,t),
+    track:t, selected:index === editorSelection.track, armed:t === sessionState.armedTrack, audible:audible(documentStore.project,t),
     color:colors[t.kind], icon:icons[t.kind], instrument,
     effects:t.rack.filter(x => x.on).map(x => fxnames[x.id] || x.id),
     regions:t.inst === 'audio' ? [] : midiRegions(t),
@@ -346,9 +367,9 @@ function waveCards() {
 }
 
 function moveTimelineClip(e, i, j) {
-  const area = $("arr"), clip = e.currentTarget, strip = clip.parentElement, t = p.tracks[i];
+  const area = $("arr"), clip = e.currentTarget, strip = clip.parentElement, t = documentStore.project.tracks[i];
   if (e.pointerType === "touch" || e.button !== 0 || t.lock) return;
-  const scale = strip.clientWidth / bars(p),
+  const scale = strip.clientWidth / bars(documentStore.project),
     audio = t.inst === "audio",
     regions = audio?[]:midiRegions(t),
     z = regions[j],
@@ -372,7 +393,7 @@ function moveTimelineClip(e, i, j) {
           (scale * step),
       ) * step,
       -start,
-      bars(p) * 16 - end,
+      bars(documentStore.project) * 16 - end,
     );
     clip.style.transform = "translateX(" + (shift * scale) / 16 + "px)";
     clip.classList.add("moving");
@@ -397,7 +418,7 @@ function moveTimelineClip(e, i, j) {
       );
     if (
       (!audio && (regions.some(r=>(duplicate || r!==z) && r.start*16<end+shift && (r.start+r.bars)*16>start+shift) ||
-        secAt(p,(start+shift)/16)!==secAt(p,(end+shift)/16-1))) ||
+        secAt(documentStore.project,(start+shift)/16)!==secAt(documentStore.project,(end+shift)/16-1))) ||
       group.some((n) =>
         t.notes.some(
           (m) =>
@@ -419,11 +440,11 @@ function moveTimelineClip(e, i, j) {
       else group.forEach((n) => (n.s += shift));
       editorSelection.track = i;
       editorSelection.clip = audio ? (duplicate ? t.notes.length - 1 : j) : 0;
-      bar = Math.floor((start + shift) / 16);
-      cursor = bar * 16;
+      editorNavigation.bar = Math.floor((start + shift) / 16);
+      playbackState.cursor = editorNavigation.bar * 16;
       resetPick();
-      pane = audio ? "audio" : "notes";
-      scrollToBar = true;
+      editorNavigation.pane = audio ? "audio" : "notes";
+      viewport.scrollToBar = true;
     });
   };
 }
@@ -467,3 +488,8 @@ function miniature(x) {
     })
     .join("")}</svg>`;
 }
+
+export { clearLane, cloneTrack, compact, cycleRange, dbText, dialogTrack, drawProducer, fitTimeline,
+  helpPanel, layoutPanels, markers, moveTimelineClip, rename, render, resumeRange, setCycle, setPanel,
+  setTrackName, smallScreen, splitter, timelineLane, timerLabel, toggleLoop, trackOptions,
+  transportUI, updateUndo, waveCards, zoomTime };

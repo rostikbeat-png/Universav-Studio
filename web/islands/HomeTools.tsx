@@ -1,7 +1,7 @@
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import { IconButton, StudioIcon } from '../StudioIcon';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 export function HomeTools() {
   return <div className="shelfTop">

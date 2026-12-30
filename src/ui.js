@@ -1,3 +1,17 @@
+import { localDesk } from './account.js';
+import { ac, audible, live, playing, stop, togglePlay } from './audio.js';
+import { stopSound } from './desk.js';
+import { render, resumeRange } from './desktop.js';
+import { tr } from './i18n.js';
+import { glyphs } from './icons.js';
+import { commit, rec, recall, syncOffline } from './io.js';
+import { $, clamp, esc, mode, num } from './music.js';
+import { bars, keys } from './offline-core.ts';
+import { autoScroll, resetPick, rollA, rollB } from './roll.js';
+import { sessionKeys } from './session.js';
+import { browserState, documentStore, editorNavigation, editorSelection, editorSettings, hosted,
+  playbackState, pref, remember, sessionState, viewport } from './state.js';
+
 const paths = {
   trash: "M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7",
   scissors2: "M3 3h7v7M14 14h7v7",
@@ -49,23 +63,6 @@ const icon = (k, s = 18) =>
   '" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">' +
   (glyphs[k] || '<path d="' + paths[k] + '"/>') +
   "</svg>";
-const btn = (text, action, cls = "", attrs = "") =>
-    '<button class="' +
-    cls +
-    '" onclick="' +
-    action +
-    '" ' +
-    attrs +
-    ">" +
-    text +
-    "</button>",
-  ib = (i, tip, action, cls = "ghost", attrs = "") =>
-    btn(
-      icon(i),
-      action,
-      "square " + cls,
-      'title="' + tip + '" aria-label="' + tip + '" ' + attrs,
-    );
 let toastTimer;
 function notify(msg) {
   clearTimeout(toastTimer);
@@ -84,36 +81,34 @@ function modal(title, code) {
     '<div class="v"><div class="row spread"><h2>' +
     esc(title) +
     "</h2>" +
-    ib("close", tr("Закрити"), "$('modal').close()") +
+    '<button class="square ghost" title="' + tr("Закрити") + '" aria-label="' + tr("Закрити") + '">' + icon("close") + '</button>' +
     "</div>" +
     code +
     '<div class="warn" id="err"></div></div>';
+  $("modal").querySelector("button").onclick = () => $("modal").close();
   $("modal").showModal();
 }
-let side = pref("producerVisible", true),
-  mobileOpen = false,
-  zoom = 1,
-  scrollToBar = false;
+let side = pref("producerVisible", true);
 function navTo(k) {
   if(k==="projects"&&rec?.state==="recording")return notify(tr("Завершіть запис"));
   if(!documentStore.active && k!=="projects")return;
   stopSound();
   if(k==="projects"){stop();if(hosted)localDesk.flush().catch(fail);}
-  tab = ["studio","library","reference","projects"].includes(k) ? k : "studio";
-  drawer = false;
-  mobileOpen = false;
+  editorNavigation.tab = ["studio","library","reference","projects"].includes(k) ? k : "studio";
+  browserState.drawer = false;
+  viewport.mobileOpen = false;
   render();
-  if(tab==="projects"){
+  if(editorNavigation.tab==="projects"){
     if(hosted)localDesk.refresh().catch(fail);
     else syncOffline().catch(fail);
   }
 }
 function producerToggle() {
-  tab = "studio";
-  drawer = false;
+  editorNavigation.tab = "studio";
+  browserState.drawer = false;
   if (innerWidth <= 1050) {
     side = true;
-    mobileOpen = !mobileOpen;
+    viewport.mobileOpen = !viewport.mobileOpen;
   } else {
     side = !side;
     remember("producerVisible", side);
@@ -129,33 +124,33 @@ const toneOptions = () =>
 function tempo(v) {
   commit(tr("Темп"), () => {
     let b = num(v, 40, 240);
-    for (let t of p.tracks)
+    for (let t of documentStore.project.tracks)
       if (t.inst === "audio")
         for (let n of t.notes)
-          if (!n.sync) n.d = Math.min(bars(p) * 16 - n.s, (n.d * b) / p.bpm);
-    p.bpm = b;
+          if (!n.sync) n.d = Math.min(bars(documentStore.project) * 16 - n.s, (n.d * b) / documentStore.project.bpm);
+    documentStore.project.bpm = b;
   });
 }
 function goBar(b) {
   resetPick();
-  proposal = null;
+  sessionState.proposal = null;
   let was = playing;
   stop(false);
-  bar = clamp(b, 0, bars(p) - 1);
-  cursor = bar * 16;
+  editorNavigation.bar = clamp(b, 0, bars(documentStore.project) - 1);
+  playbackState.cursor = editorNavigation.bar * 16;
   editorSelection.note = null;
-  scrollToBar = true;
+  viewport.scrollToBar = true;
   render("place");
   if ($("roll")) {
     $("roll").scrollLeft =
-      ((bar - rollA / 16) / (rollB - rollA)) * 16 * $("field").clientWidth;
+      ((editorNavigation.bar - rollA / 16) / (rollB - rollA)) * 16 * $("field").clientWidth;
   }
   if (was) resumeRange();
 }
 function revealBar() {
   let a = $("arr"),
-    w = $("ribbon").offsetWidth / bars(p),
-    xx = w * bar;
+    w = $("ribbon").offsetWidth / bars(documentStore.project),
+    xx = w * editorNavigation.bar;
   if (
     xx < a.scrollLeft ||
     xx + w > a.scrollLeft + a.clientWidth - $("label0").offsetWidth
@@ -186,30 +181,30 @@ function waveSvg(buf) {
 }
 function flip(i, k) {
   commit(
-    tr("Доріжка · ") + p.tracks[i].name,
-    () => (p.tracks[i][k] = !p.tracks[i][k]),
+    tr("Доріжка · ") + documentStore.project.tracks[i].name,
+    () => (documentStore.project.tracks[i][k] = !documentStore.project.tracks[i][k]),
     true,
   );
   refreshGain();
   render();
 }
 function refreshGain() {
-  if (live?.x === p)
-    p.tracks.forEach((t, i) => {
+  if (live?.x === documentStore.project)
+    documentStore.project.tracks.forEach((t, i) => {
       live.bus.strips[i].vol.gain.setTargetAtTime(
-        audible(p, t) ? t.vol : 0,
+        audible(documentStore.project, t) ? t.vol : 0,
         ac.currentTime,
         0.01,
       );
       live.bus.strips[i].pan.pan.setTargetAtTime(t.pan, ac.currentTime, 0.01);
     });
 }
-function focusTrack(i, b = bar, clip = 0) {
-  masterEdit = false;
+function focusTrack(i, b = editorNavigation.bar, clip = 0) {
+  editorSettings.masterEdit = false;
   editorSelection.reset(i, clip);
-  let t = p.tracks[i];
-  if (t.inst === "audio") pane = "audio";
-  else if (pane === "audio") pane = "notes";
+  let t = documentStore.project.tracks[i];
+  if (t.inst === "audio") editorNavigation.pane = "audio";
+  else if (editorNavigation.pane === "audio") editorNavigation.pane = "notes";
   goBar(b);
   if ($("roll")) $("roll").scrollTop = autoScroll();
 }
@@ -229,7 +224,7 @@ async function copyPrompt(t) {
 }
 document.addEventListener("keydown", (e) => {
   if (
-    !p || !documentStore.active || tab === "projects" ||
+    !documentStore.project || !documentStore.active || editorNavigation.tab === "projects" ||
     $("modal").open ||
     e.repeat ||
     /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)
@@ -248,3 +243,6 @@ document.addEventListener("keydown", (e) => {
     e.shiftKey ? recall(0, true) : recall();
   }
 });
+
+export { copyPrompt, fail, flip, focusTrack, goBar, icon, modal, navTo, notify, producerToggle,
+  promptPanel, refreshGain, revealBar, side, tempo, toneOptions, wavePath, waveSvg };

@@ -1,8 +1,8 @@
 import type { CSSProperties } from 'react';
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import { IconButton, StudioIcon } from '../StudioIcon';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 export function position(start: number, bars: number, total: number) {
   return { left: start / total * 100 + '%', width: 'calc(' + bars / total * 100 + '% - 1px)' };

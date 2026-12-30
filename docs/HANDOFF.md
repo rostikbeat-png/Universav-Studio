@@ -16,14 +16,7 @@ Browser DAW with an AI CoProducer. The same code gives an offline page (`dist/St
 | Docker | Works in CI and on the computer of the owner. Loopback port, non-root user |
 | Release (5.2, phase 6) | 6.1 to 6.4a done, 6.5 and 5.2 open. No tags, no GitHub Releases |
 
-React is a display layer today. State belongs to the typed stores (`document-store`, `edit-history`, `editor-selection`, `editor-navigation`) and to legacy globals.
-
-What is left of the legacy architecture:
-
-- `render()` in `src/desktop.js` rebuilds the page through `innerHTML` after most edits. The header, the transport, the timeline, the open editor pane and the sound list stay. `render('view')` and `render('place')` also leave side panels alone.
-- `src/bridge.js` connects React with the global scope.
-- `p` is a read alias for `documentStore.project` with about 350 readers. The audio engine compares documents by identity, so do not remove the alias only for appearance.
-- about 9,100 lines in `src/*.js` (1,050 of them the English dictionary) share one scope. The offline plugin still joins those scripts. Vite resolves imports in React and all browser TypeScript.
+The application starts in `src/main.js`. React imports the view store and eight groups of actions through `web/studio.ts`. Studio modules import `src/state.js` directly. The old global document, navigation aliases and `window.studioBridge` are gone. The audio scheduler still depends on document identity.
 
 Apple sign-in was removed on purpose. Do not restore it without a request.
 
@@ -173,13 +166,7 @@ One task or sub-item = one local commit after its checks.
 
 **Task 1 complete locally.** On 30 December, delaying the offline Undo write by 1.5 s reproduced the hang after the second guide check. Chrome reported `Page.javascriptDialogOpening` of type `beforeunload` with one write pending. The next `Runtime.evaluate` checking the new document timed out. The test now waits for writes, checks for failures and compares the reopened project ID and mix. It exercises one delayed write on every run. The confirmation in `src/io.js` and the timeout are unchanged. `node tests/browser.mjs` passed alone and with three small unit suites and the 1.5 s delay.
 
-**Task 2. Real modules instead of joined text** (the rest of step 4.12, needed for the end of `render()`, `src/bridge.js` and the alias `p`). Vite resolves imports in all core modules. JavaScript still uses shared names. A rough count of names shows where to start: `icons.js`, `music.js`, `i18n.js` and `mixing.js` use at most three other files, `io.js`, `coproducer.js` and `bridge.js` use 15 to 23. Circular use is common, for example `music.js` and `i18n.js`.
-
-1. First slice approved and implemented locally. Vite resolves the import of `bars` in `clip-regions.ts` from `project-time.ts`. The two modules run inside the same offline HTML file.
-2. Complete. All TypeScript modules and mix-plan.mjs use real imports.
-3. Then one legacy file at a time, from the leaves inwards.
-
-Traps: the browser tests read names such as `p`, `documentStore` and `$` from the global scope of the page, so do two inline `onclick` handlers in `src/ui.js` and `src/desktop.js`, and the audio engine compares documents by identity. The page must stay one file that opens from the disk. `account.js` runs last.
+**Task 2. Module graph complete locally.** Vite follows all ES imports from `src/main.js`. The worker remains separate. Only `tests/studio-fixture.mjs` installs the prior test names on a disposable page. Production startup reads no test settings. Keep the main browser, saving, sound, editor and timing tests green when changing this boundary.
 
 **Task 3 complete locally.** Genre names are matched as whole words in Ukrainian and English. The producer no longer treats "попередньому" as pop or "average" as rage. `tests/producer-plan.mjs` covers false matches and all 15 genres. `tests/producer-panel-browser.mjs` checks that the proposals edit the current project without applying anything. As before, the scope control selects the bars to edit.
 

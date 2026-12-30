@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import { LanguageButton } from '../LanguageButton';
 import { SoundArt } from '../SoundArt';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 function initialError(outcome: string) {
   if (outcome === '#auth-collision')

@@ -1,4 +1,16 @@
-"use strict";
+import { b64, bytes, previewPart } from './audio.js';
+import { coProducer } from './coproducer.js';
+import { drawProducer, render } from './desktop.js';
+import { locale, tr } from './i18n.js';
+import { adoptVersion, closeProject, conflictName, creationCurrent, download, editorIdle, projectData,
+  projectFile, rec, refreshIdentity, requireCreationSource, showSaveNotice, status, switchTo } from './io.js';
+import { $, bank, blankProject, fingerprint, uid } from './music.js';
+import { bars, qwenModels } from './offline-core.ts';
+import { freshProject } from './panels.js';
+import { filterHome, homeHero, shelf, shelfSearch, txt } from './session.js';
+import { documentStore, editorNavigation, editorSelection, hosted, sessionState } from './state.js';
+import { fail, modal, navTo, notify } from './ui.js';
+
 const localDesk = (() => {
   if (!hosted) return;
   let user, rows = [], timer, writing, analyzing = false, report, resetTimer, switching = false, rowsEpoch=0, listTicket=0, listState="ready";
@@ -34,11 +46,11 @@ const localDesk = (() => {
       const result={id:row.id,name:row.name,opened:false};
       if(creationCurrent(source)){
         x.id=row.id;x.name=row.name;links.set(x.id,row);
-        projects=[{id:x.id,print:fingerprint(x)},...projects.filter(i=>i.id!==x.id)].slice(0,12);
-        message="";saveState="Збережено · локально";
+        sessionState.projects=[{id:x.id,print:fingerprint(x)},...sessionState.projects.filter(i=>i.id!==x.id)].slice(0,12);
+        sessionState.message="";sessionState.saveState="Збережено · локально";
         switchTo(x,[],false);
         result.opened=true;
-      }else if(tab==="projects")hub();
+      }else if(editorNavigation.tab==="projects")hub();
       return result;
     }finally{switching=false;}
   }
@@ -169,8 +181,8 @@ const localDesk = (() => {
     resetAtMidnight();
     documentStore.close(blankProject());
     editorSelection.track = 3;
-    tab = "projects";
-    saveState = "Чернетка · до першої зміни";
+    editorNavigation.tab = "projects";
+    sessionState.saveState = "Чернетка · до першої зміни";
     render();
   }
   function schedule() {
@@ -232,14 +244,14 @@ const localDesk = (() => {
         links.set(key,row);
         rowsEpoch++;
         rows = [row,...rows.filter(r => r.id !== row.id)];
-        projects = [{id:key,print:fingerprint(x)},...projects.filter(i => i.id !== key)].slice(0,12);
+        sessionState.projects = [{id:key,print:fingerprint(x)},...sessionState.projects.filter(i => i.id !== key)].slice(0,12);
         if (documentStore.project.id === key && !pending.has(key)) status("Збережено · локально");
         if (copies.has(key)) {
           showSaveNotice({...copies.get(key),copy:row.name});
           copies.delete(key);
-          api("projects").then(fresh=>{rows=fresh;rowsEpoch++;if(tab==="projects")hub();}).catch(()=>{});
+          api("projects").then(fresh=>{rows=fresh;rowsEpoch++;if(editorNavigation.tab==="projects")hub();}).catch(()=>{});
         }
-        if (tab === "projects") hub();
+        if (editorNavigation.tab === "projects") hub();
       } catch (e) {
         resent.delete(key);
         if (!pending.has(key)) pending.set(key,x);
@@ -250,7 +262,7 @@ const localDesk = (() => {
           unanswered.set(key,sent.add(old ? contentHash(serverForm(JSON.parse(body).project,old.id)) : ""));
         }
         status(temporary ? "Не збережено · повторюю спробу" : "Не збережено · експортуйте JSON");
-        if (tab === "projects") hub();
+        if (editorNavigation.tab === "projects") hub();
         if (!temporary) throw e;
         clearTimeout(retryTimer);
         retryTimer = setTimeout(retry, retryDelays[Math.min(retries++,retryDelays.length-1)]);
@@ -331,13 +343,13 @@ const localDesk = (() => {
   async function refresh() {
     user = await api("me");
     resetAtMidnight();
-    if (tab === "projects") await reloadRows();
+    if (editorNavigation.tab === "projects") await reloadRows();
     drawProducer();
   }
   async function reloadRows() {
     const ticket=++listTicket;
     listState="loading";
-    if(tab==="projects")hub();
+    if(editorNavigation.tab==="projects")hub();
     try{
       await flush();
       const epoch=rowsEpoch, fresh=await api("projects");
@@ -346,7 +358,7 @@ const localDesk = (() => {
       if(rowsEpoch===epoch)rows=fresh;
       listState="ready";
     }catch(e){if(ticket===listTicket)listState="error";throw e;}
-    finally{if(ticket===listTicket&&tab==="projects")hub();}
+    finally{if(ticket===listTicket&&editorNavigation.tab==="projects")hub();}
   }
   async function load(id, again = true, valid = () => true) {
     const {project:x,version} = await api("projects/"+id);
@@ -384,8 +396,8 @@ const localDesk = (() => {
       } while (pending.size || writing || documentStore.revision !== revision);
       const {x,version} = loaded;
       links.set(x.id,{id,version});
-      saveState = "Збережено · локально";
-      message = "";
+      sessionState.saveState = "Збережено · локально";
+      sessionState.message = "";
       switchTo(x,[],false);
     }finally{switching=false;}
   }
@@ -394,8 +406,8 @@ const localDesk = (() => {
     switching=true;
     try{
       if(pending.size||writing)await flush();
-      message="";
-      saveState="Чернетка · до першої зміни";
+      sessionState.message="";
+      sessionState.saveState="Чернетка · до першої зміни";
       switchTo(freshProject(rows.map(row=>row.name)));
       await flush();
     }finally{switching=false;}
@@ -410,11 +422,11 @@ const localDesk = (() => {
     const name = remove ? null : prompt(tr("Назва проєкту"),row.name)?.trim();
     if (remove ? !confirm(txt("У кошик на 30 днів? ","Move to trash for 30 days? ")+row.name) : !name) return;
     const updated = await api("projects/"+id,remove?"DELETE":"PATCH",{version:row.version,name});
-    if (remove) projects = projects.filter(i => links.get(i.id)?.id !== id);
+    if (remove) sessionState.projects = sessionState.projects.filter(i => links.get(i.id)?.id !== id);
     if (active()?.id === id) {
       if (remove) {
         links.delete(documentStore.project.id);
-        saveState = "Чернетка · до першої зміни";
+        sessionState.saveState = "Чернетка · до першої зміни";
         closeProject();
       } else {
         links.set(documentStore.project.id,updated);
@@ -437,8 +449,8 @@ const localDesk = (() => {
     if (!confirm(tr("Відкинути незбережені зміни в «")+x.name+tr("»? Збережена версія залишиться на сервері."))) return;
     pending.delete(key);
     unanswered.delete(key);
-    if (p.id === key) {
-      saveState = "Чернетка · до першої зміни";
+    if (documentStore.project.id === key) {
+      sessionState.saveState = "Чернетка · до першої зміни";
       closeProject();
     }
     hub();
@@ -522,4 +534,5 @@ const localDesk = (() => {
   return {auth,authView:()=>authView,signIn,start,hub,credits,storage,accountView,schedule,flush,refresh,open,newProject,preview,edit,logout,analyze,report:()=>report,rescue,filter,
     active, api, soundBytes, fits, exportFile, rows:()=>rows, reloadRows, checkRevision, saveOriginal, profile:()=>user};
 })();
-(hosted ? localDesk.start() : init()).catch(fail);
+
+export { localDesk };

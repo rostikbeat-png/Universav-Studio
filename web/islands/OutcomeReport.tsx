@@ -1,7 +1,7 @@
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import type { Outcome } from '../producer';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 export function ChangeList({ changes }: { changes: Outcome['done'] }) {
   return <ol className="sectionPlan">{changes.map((change, i) =>

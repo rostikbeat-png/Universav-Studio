@@ -1,8 +1,8 @@
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import { IconButton, StudioIcon } from '../StudioIcon';
 import type { Pane } from '../editor';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 export function EditorTabs() {
   const { pane, name, icon, inst, expanded } = actions.editorView();

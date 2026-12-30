@@ -1,4 +1,14 @@
-"use strict";
+import { localDesk } from './account.js';
+import { previewPart, stop } from './audio.js';
+import { coProducer } from './coproducer.js';
+import { language, tr } from './i18n.js';
+import { creationStamp, saveGeneratedProject } from './io.js';
+import { copy, fx, kit, limiter } from './music.js';
+import { aiTasks, applyBeat, applyBeatSounds, beatFacts, beatSounds, beatSteps, freeEngines,
+  partRoles, validateBeat } from './offline-core.ts';
+import { hosted } from './state.js';
+import { notify } from './ui.js';
+
 // A whole beat by a model. After an approved plan the model writes six parts in three requests, one after another.
 // Nothing is saved until save(): the beat becomes a new project, the open one stays as it is.
 const producerBeat = (() => {
@@ -160,3 +170,5 @@ const producerBeat = (() => {
   }
   return {offer,start,busy,view,pause,go,again,fill,listen,save,reject};
 })();
+
+export { producerBeat };

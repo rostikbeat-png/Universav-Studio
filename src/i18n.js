@@ -1,4 +1,8 @@
-"use strict";
+import { render } from './desktop.js';
+import { english } from './english.js';
+import { $ } from './music.js';
+import { filterHome } from './session.js';
+
 // Translate only interface strings. Never run the dictionary over project data,
 // form values, instrument IDs, user names, logs or rendered HTML.
 let language = "uk";
@@ -38,3 +42,5 @@ function toggleLanguage() {
   }
   $("language").focus({preventScroll:true});
 }
+
+export { labels, language, languageControl, locale, toggleLanguage, tr };

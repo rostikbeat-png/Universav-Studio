@@ -1,5 +1,20 @@
+import { localDesk } from './account.js';
+import { context, decoded, preview, previewNode } from './audio.js';
+import { previewTicket, stopSound } from './desk.js';
+import { render } from './desktop.js';
+import { current, guard } from './editor.js';
+import { tr } from './i18n.js';
+import { addAsset, place, projectData } from './io.js';
+import { $, bank } from './music.js';
+import { pitch } from './offline-core.ts';
+import { assign } from './panels.js';
+import { producerSounds } from './producer-sounds.js';
+import { browserState, documentStore, editorNavigation, hosted, soundSource } from './state.js';
+import { notify } from './ui.js';
+
 // Online search is intentionally independent of the arrangement and asset bank.
-let soundMode = "local", onlineSource = "vcsl", onlineImporting = false;
+let onlineSource = "vcsl",
+  onlineImporting = false;
 const onlineSources = {vcsl:"VCSL · CC0",stargate:"Stargate · CC0",openverse:"Openverse · CC0"};
 const onlineStates = Object.fromEntries(Object.keys(onlineSources).map(k=>[k,{draft:"",q:"",items:[],page:1,pages:1,total:0,done:false,busy:false,error:"",notice:""}]));
 let onlinePreview = null;
@@ -25,9 +40,9 @@ function cleanOnlineSound(e, source) {
     available:e.available===true};
 }
 function setSoundMode(mode) {
-  if(mode===soundMode)return;
+  if(mode===soundSource.soundMode)return;
   stopSound();
-  soundMode=mode==="online"?"online":"local";
+  soundSource.soundMode=mode==="online"?"online":"local";
   render();
 }
 function onlinePanel(rail) {
@@ -74,7 +89,7 @@ async function searchOnlineSounds(page, fresh) {
 }
 function paintOnlineSounds(reset=false) {
   producerSounds.refresh();
-  if (soundMode !== "online" || !hosted) return;
+  if (soundSource.soundMode !== "online" || !hosted) return;
   const panel = document.querySelector("studio-online, studio-online-rail");
   if (!panel) return;
   panel.refresh();
@@ -130,8 +145,8 @@ function onlineCredit(e) {
 async function importOnlineSound(index, keysMode) {
   const e=onlineState().items[index], who=onlineSession();
   if(!e?.available||!who||onlineImporting||!guard())return;
-  const project=p, target=current(), start=bar*16, revision=documentStore.revision;
-  const valid=()=>who===onlineSession()&&p===project&&documentStore.revision===revision&&p.tracks.includes(target)&&!target.lock;
+  const project=documentStore.project, target=current(), start=editorNavigation.bar*16, revision=documentStore.revision;
+  const valid=()=>who===onlineSession()&&documentStore.project===project&&documentStore.revision===revision&&documentStore.project.tracks.includes(target)&&!target.lock;
   let existing=remoteAsset(e), root=existing?.n??e.n??60, pad;
   if(keysMode&&target.inst==="drum") {
     pad=prompt(tr("Барабан MIDI · 36 бочка, 38 малий, 42 хет"),36);
@@ -142,7 +157,7 @@ async function importOnlineSound(index, keysMode) {
     if(!/^\d{1,3}$/.test(entered)||+entered>127)return notify(tr("Потрібна нота MIDI 0–127."));
     root=+entered;
   }
-  if((keysMode?target.inst==="audio":target.inst!=="audio")&&p.tracks.length>=80)return notify(tr("Досягнуто 80 доріжок"));
+  if((keysMode?target.inst==="audio":target.inst!=="audio")&&documentStore.project.tracks.length>=80)return notify(tr("Досягнуто 80 доріжок"));
   stopSound();onlineImporting=true;paintOnlineSounds();
   let added;
   try {
@@ -154,14 +169,18 @@ async function importOnlineSound(index, keysMode) {
       added=existing=await addAsset(e.name,data,{buffer:b,n:root,tags:e.category,online:onlineMeta(e),valid});
     }
     if(!existing||!valid())throw Error(tr("Проєкт або доріжка змінилися. Повторіть додавання."));
-    drawer=false;
+    browserState.drawer=false;
     if(keysMode)assign(existing.id,target,pad);
     else await place(existing.id,start,false,{},target,valid);
     // Keep imported bytes only after a successful explicit placement/assignment.
-    if(project===p&&projectData(p).assets.some(a=>a.id===existing.id))notify(tr("Звук додано до проєкту"));
+    if(project===documentStore.project&&projectData(documentStore.project).assets.some(a=>a.id===existing.id))notify(tr("Звук додано до проєкту"));
   } catch(err) {notify(err?.status?tr(onlineError(err)):err.message);}
   finally {
     if(added&&!projectData(project).assets.some(a=>a?.id===added.id)){delete bank[added.id];decoded.delete(added.id);}
     onlineImporting=false;paintOnlineSounds();
   }
 }
+
+export { cancelOnlinePreview, importOnlineSound, onlineCredit, onlineMeta, onlinePanel, onlineSource,
+  onlineState, onlineView, previewOnlineSound, quickOnlineSearch, searchOnlineSounds,
+  selectOnlineSource, setSoundMode };

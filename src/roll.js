@@ -1,8 +1,18 @@
+import { cache, clipBuf, decode, live, playing } from './audio.js';
+import { render, setPanel, smallScreen, transportUI } from './desktop.js';
+import { audioPanel, audition, current, fxPanel, guard, lyricsPanel, noteClick } from './editor.js';
+import { language, tr } from './i18n.js';
+import { commit, download, projectFile, rec } from './io.js';
+import { mixPanel } from './mixing.js';
+import { $, avg, clamp, colors, copy, idsOf, num } from './music.js';
+import { bars, pitch } from './offline-core.ts';
+import { documentStore, editorNavigation, editorSelection, editorSettings, gridSettings,
+  playbackState, viewport } from './state.js';
+import { fail, modal, notify, producerToggle, waveSvg } from './ui.js';
+
 let rollA = 0,
   rollB = 64,
-  noteH = 18,
-  snap = 1,
-  spanBars = 4;
+  noteH = 18;
 function resetPick() {
   editorSelection.clearNotes();
 }
@@ -14,7 +24,7 @@ let paneKey = "";
 function showPane(html, keep = true) {
   // As after a rebuild, a drag that was still going on ends.
   endRoll?.();
-  const key = [documentStore.project.id, language, editorSelection.track, masterEdit, html].join("|"),
+  const key = [documentStore.project.id, language, editorSelection.track, editorSettings.masterEdit, html].join("|"),
     body = $("body");
   if (keep && key === paneKey && body.firstChild) for (const part of body.children) part.refresh();
   else body.innerHTML = html;
@@ -23,23 +33,23 @@ function showPane(html, keep = true) {
 function editor() {
   let t = current(),
     audio = t.inst === "audio";
-  if (audio && pane === "notes") pane = "audio";
-  if (!audio && pane === "audio") pane = "notes";
+  if (audio && editorNavigation.pane === "notes") editorNavigation.pane = "audio";
+  if (!audio && editorNavigation.pane === "audio") editorNavigation.pane = "notes";
   $("editor").style.setProperty("--c", colors[t.kind]);
   if ($("body")) {
     $("editor").querySelector("studio-editor-tabs").refresh();
-    $("body").className = pane;
+    $("body").className = editorNavigation.pane;
   } else $("editor").innerHTML =
-    '<studio-editor-tabs class="editorTop flex"></studio-editor-tabs><div id="body" class="' + pane + '"></div>';
+    '<studio-editor-tabs class="editorTop flex"></studio-editor-tabs><div id="body" class="' + editorNavigation.pane + '"></div>';
   ({
     notes: drawRoll,
     mix: mixPanel,
     fx: fxPanel,
     audio: audioPanel,
     lyrics: lyricsPanel,
-  })[pane]();
+  })[editorNavigation.pane]();
   const wave = $("body").querySelector(".clipWave");
-  if (wave) clipBuf(t.notes[editorSelection.clip],p).then(b => { if (wave.isConnected) wave.innerHTML = waveSvg(b); }).catch(fail);
+  if (wave) clipBuf(t.notes[editorSelection.clip],documentStore.project).then(b => { if (wave.isConnected) wave.innerHTML = waveSvg(b); }).catch(fail);
 }
 function autoScroll() {
   const notes = current().notes.filter((n) => n.s >= rollA && n.s < rollB);
@@ -51,13 +61,13 @@ function autoScroll() {
   return (127.5 - center) * noteH - ($("roll").clientHeight - 24) / 2;
 }
 function visibleBarCount() {
-  return current().inst === "drum" ? 1 : smallScreen() ? Math.min(2, spanBars) : spanBars;
+  return current().inst === "drum" ? 1 : smallScreen() ? Math.min(2, gridSettings.spanBars) : gridSettings.spanBars;
 }
 function drawRoll() {
   const t = current(), dr = t.inst === "drum", count = visibleBarCount();
-  rollA = Math.floor(bar / count) * count * 16;
-  rollB = Math.min(bars(p) * 16, rollA + 16 * count);
-  noteH = smallScreen() ? 23 : innerHeight < 820 && panelState === "both" ? 15 : 18;
+  rollA = Math.floor(editorNavigation.bar / count) * count * 16;
+  rollB = Math.min(bars(documentStore.project) * 16, rollA + 16 * count);
+  noteH = smallScreen() ? 23 : innerHeight < 820 && editorNavigation.panelState === "both" ? 15 : 18;
   showPane('<studio-note-tools class="rail noteTools"></studio-note-tools>' +
     (dr ? '<studio-drum-grid style="display:contents"></studio-drum-grid>'
         : '<studio-piano-roll style="display:contents"></studio-piano-roll>'));
@@ -87,21 +97,21 @@ function togglePad(n, s, i, shift) {
   }
 }
 function setForce(v) {
-  velocity = Math.round(num(v, 1, 127));
+  editorSettings.velocity = Math.round(num(v, 1, 127));
   let a = selection();
   if (a.length && guard())
     commitNotes(tr("Сила нот"), () =>
-      a.forEach((i) => (current().notes[i].v = velocity / 127)),
+      a.forEach((i) => (current().notes[i].v = editorSettings.velocity / 127)),
     );
 }
 function setLength(v) {
-  duration = num(v, 0.125, 256);
+  editorSettings.duration = num(v, 0.125, 256);
   let a = selection();
   if (a.length && guard())
     commitNotes(tr("Тривалість"), () =>
       a.forEach((i) => {
         let n = current().notes[i];
-        n.d = Math.min(duration, bars(p) * 16 - n.s);
+        n.d = Math.min(editorSettings.duration, bars(documentStore.project) * 16 - n.s);
       }),
     );
 }
@@ -114,8 +124,8 @@ function quantize() {
   if (!group.length) return notify(tr("У цих тактах немає нот"));
   commitNotes(tr("Квантизація"), () =>
     group.forEach((n) => {
-      n.s = clamp(Math.round(n.s / snap) * snap, 0, bars(p) * 16 - snap);
-      n.d = Math.min(n.d, bars(p) * 16 - n.s);
+      n.s = clamp(Math.round(n.s / gridSettings.snap) * gridSettings.snap, 0, bars(documentStore.project) * 16 - gridSettings.snap);
+      n.d = Math.min(n.d, bars(documentStore.project) * 16 - n.s);
     }),
   );
 }
@@ -130,7 +140,7 @@ function editPick(mode, ds = 0, dn = 0) {
     g.some(
       (n) =>
         n.s + ds < 0 ||
-        n.s + ds + n.d > bars(p) * 16 + 0.00001 ||
+        n.s + ds + n.d > bars(documentStore.project) * 16 + 0.00001 ||
         n.n + dn < 0 ||
         n.n + dn > 127,
     )
@@ -185,9 +195,9 @@ function rollDown(e, vel = false) {
   if (!el) {
     if (vel || !e.target.dataset.pitch || e.button !== 0) return;
     let s = clamp(
-        Math.floor((e.clientX - r.left) / stride / snap) * snap + rollA,
+        Math.floor((e.clientX - r.left) / stride / gridSettings.snap) * gridSettings.snap + rollA,
         rollA,
-        rollB - snap,
+        rollB - gridSettings.snap,
       ),
       n = +e.target.dataset.pitch;
     startRoll(host, e);
@@ -220,16 +230,16 @@ function rollDown(e, vel = false) {
   host.onpointermove = (a) => {
     if (Math.hypot(a.clientX - e.clientX, a.clientY - e.clientY) < 3 && !delta)
       return;
-    let ds = Math.round((a.clientX - e.clientX) / stride / snap) * snap,
+    let ds = Math.round((a.clientX - e.clientX) / stride / gridSettings.snap) * gridSettings.snap,
       dn = -Math.round((a.clientY - e.clientY) / noteH),
       v = clamp((r.bottom - a.clientY) / r.height / 0.88, 1 / 127, 1);
     delta = items.map(([j, n]) => {
       let obj = vel
         ? { v }
         : resize
-          ? { d: clamp(n.d + ds, 0.125, bars(p) * 16 - n.s) }
+          ? { d: clamp(n.d + ds, 0.125, bars(documentStore.project) * 16 - n.s) }
           : {
-              s: clamp(n.s + ds, 0, bars(p) * 16 - n.d),
+              s: clamp(n.s + ds, 0, bars(documentStore.project) * 16 - n.d),
               n: clamp(n.n + dn, 0, 127),
             };
       let m = host.querySelector('[data-index="' + j + '"]');
@@ -259,7 +269,7 @@ function rollDown(e, vel = false) {
   host.onpointercancel = () => render("view");
 }
 document.addEventListener("keydown", (e) => {
-  if (!p || !documentStore.active || tab === "projects" || $("modal").open || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName))
+  if (!documentStore.project || !documentStore.active || editorNavigation.tab === "projects" || $("modal").open || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName))
     return;
   let ctrl = e.ctrlKey || e.metaKey;
   if (ctrl && e.code === "KeyS") {
@@ -267,13 +277,13 @@ document.addEventListener("keydown", (e) => {
     download(documentStore.project.name + ".json", projectFile(documentStore.project), "application/json");
   }
   if (e.key === "Escape") {
-    if (mobileOpen) producerToggle();
-    else if (panelState !== "both") setPanel(panelState);
+    if (viewport.mobileOpen) producerToggle();
+    else if (editorNavigation.panelState !== "both") setPanel(editorNavigation.panelState);
   }
-  if (tab !== "studio" || pane !== "notes" || !selection().length) return;
+  if (editorNavigation.tab !== "studio" || editorNavigation.pane !== "notes" || !selection().length) return;
   let moves = {
-    ArrowLeft: [-snap, 0],
-    ArrowRight: [snap, 0],
+    ArrowLeft: [-gridSettings.snap, 0],
+    ArrowRight: [gridSettings.snap, 0],
     ArrowUp: [0, 1],
     ArrowDown: [0, -1],
   };
@@ -297,8 +307,8 @@ function noteSettings() {
 function applyNote() {
   let n = current().notes[editorSelection.note];
   if (!n || !guard()) return;
-  let s = num($("ps").value, 0, bars(p) * 16 - 0.125, n.s),
-    d = num($("pd").value, 0.125, bars(p) * 16 - s, n.d);
+  let s = num($("ps").value, 0, bars(documentStore.project) * 16 - 0.125, n.s),
+    d = num($("pd").value, 0.125, bars(documentStore.project) * 16 - s, n.d);
   let vals = {
     s,
     d,
@@ -308,9 +318,9 @@ function applyNote() {
   $("modal").close();
   commitNotes(tr("Параметри ноти"), () => {
     Object.assign(n, vals);
-    bar = Math.floor(s / 16);
-    cursor = bar * 16;
-    scrollToBar = true;
+    editorNavigation.bar = Math.floor(s / 16);
+    playbackState.cursor = editorNavigation.bar * 16;
+    viewport.scrollToBar = true;
   });
   if ($("roll")) {
     $("roll").scrollTop = (127 - n.n) * noteH - $("roll").clientHeight / 2;
@@ -324,7 +334,7 @@ function applyNote() {
 function commitNotes(label, fn) {
   const running =
     playing &&
-    live?.x === p &&
+    live?.x === documentStore.project &&
     live.cycle !== null &&
     rec?.state !== "recording";
   commit(label, fn, running);
@@ -337,3 +347,7 @@ function commitNotes(label, fn) {
     render();
   }
 }
+
+export { applyNote, autoScroll, commitNotes, drawRoll, editPick, editor, noteH, noteSettings,
+  pickOnly, quantize, resetPick, rollA, rollB, rollDown, selection, setForce, setLength, showPane,
+  togglePad, visibleBarCount };

@@ -1,6 +1,6 @@
-import { bridge, useStudioSelector } from '../bridge';
+import { studio, useStudioSelector } from '../studio';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 export function ProjectHistory() {
   const hosted = useStudioSelector(snapshot => snapshot.hosted, snapshot => snapshot.hosted);

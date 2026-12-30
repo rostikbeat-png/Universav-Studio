@@ -1,8 +1,8 @@
 import { EngineStatus } from '../EngineStatus';
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import { IconButton } from '../StudioIcon';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 export function Credits() {
   const { remaining, daily, reset, shared, provider, reason, engines, disabled, cost } = actions.creditsView();

@@ -1,3 +1,4 @@
+import { testPage } from './studio-fixture.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -475,7 +476,7 @@ try {
       await is("[here(),$('part-role').value,$('partEngine').value,steps()]", ['parts', 'chords', 'rules', 1]);
     });
     const page = resolve(dir, 'hosted.html');
-    writeFileSync(page, readFileSync(resolve('dist/Studio.html'), 'utf8').replace(/<html/, '<html data-local').replace('<script', `<script>${server}</script><script`));
+    writeFileSync(page, testPage().replace(/<html/, '<html data-local').replace('<script', `<script>${server}</script><script`));
     await send('Page.navigate', { url: pathToFileURL(page).href });
     await wait("typeof hosted!=='undefined'&&hosted&&$('newLocal')");
     await E(helpers);

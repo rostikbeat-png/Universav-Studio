@@ -238,7 +238,6 @@ const english = {
   "Платний GPT API вимкнено.": "The paid GPT API is disabled.",
   "GPT недоступний для цього сеансу.": "GPT is not available for this session.",
 
-
   "Ваші кредити ·": "Your credits ·",
   "Загальні запити GPT ·": "Shared GPT requests ·",
   "GPT API доступний за окремою згодою. Ліміти студії не є оплатою API.": "GPT API is available with separate consent. Studio limits are not API payment.",
@@ -1049,3 +1048,5 @@ const english = {
   "Зміни з цієї вкладки:": "Changes from this tab:",
   "Зрозуміло": "Got it"
 };
+
+export { english };

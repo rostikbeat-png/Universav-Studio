@@ -1,11 +1,11 @@
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import { EditorSlider } from '../EditorSlider';
 import type { LocalProducerView } from '../producer';
 import { SoundArt } from '../SoundArt';
 import { IconButton, StudioIcon } from '../StudioIcon';
 import { Credits } from './AccountStorage';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 function Report({ view }: { view: LocalProducerView }) {
   return <div className={view.warning ? 'bubble pre warn' : 'bubble pre'}>{view.message}

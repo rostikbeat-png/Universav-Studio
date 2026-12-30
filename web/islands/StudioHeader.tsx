@@ -1,8 +1,8 @@
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import { LanguageButton } from '../LanguageButton';
 import { IconButton, StudioIcon } from '../StudioIcon';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 function Brand({ home, hosted }: { home: boolean; hosted: boolean }) {
   return <div className="brand">

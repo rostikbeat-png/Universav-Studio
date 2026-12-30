@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import { bridge, useStudioSelector } from '../bridge';
+import { studio, useStudioSelector } from '../studio';
 
 const tips = [
   ["Таймлайн","Виберіть кліп або номер такту. Мишею можна пересунути цілу секцію партії по доріжці. З Ctrl створюється копія. Щоб зациклити секцію, виберіть «Секція» на панелі аранжування. Потягніть розділювач між доріжками й редактором, щоб змінити їх висоту."],
@@ -9,28 +9,28 @@ const tips = [
 
 export function HelpDialog() {
   const hosted = useStudioSelector(snapshot => snapshot.hosted, snapshot => snapshot.hosted);
-  const storage = bridge.tr(hosted ? "Локальний сервер · SQLite" : "Автономно · сховище браузера");
-  const footer = bridge.tr("Версія 0.18 ·") + " " + storage +
-    bridge.tr(". Для перенесення на інший пристрій експортуйте JSON.");
+  const storage = studio.tr(hosted ? "Локальний сервер · SQLite" : "Автономно · сховище браузера");
+  const footer = studio.tr("Версія 0.18 ·") + " " + storage +
+    studio.tr(". Для перенесення на інший пристрій експортуйте JSON.");
   const shortcuts = [
-    [bridge.tr("Пробіл"), bridge.tr("Грати / пауза")],
-    ["L", bridge.tr("Цикл")],
-    ["C", bridge.tr("Розрізати кліп за тактом")],
-    ["Shift M", bridge.tr("Вимкнути або увімкнути кліп")],
-    ["M", bridge.tr("Метроном")],
-    ["Ctrl Z / Ctrl Shift Z", bridge.tr("Скасувати / повторити")],
-    ["Ctrl S", bridge.tr("Зберегти JSON на диск")],
-    ["Delete", bridge.tr("Видалити вибрані ноти")],
-    ["Ctrl D", bridge.tr("Подвоїти ноти")],
-    ["← → ↑ ↓", bridge.tr("Час та висота вибраних нот")],
-    ["Esc", bridge.tr("Вийти з великої панелі")],
+    [studio.tr("Пробіл"), studio.tr("Грати / пауза")],
+    ["L", studio.tr("Цикл")],
+    ["C", studio.tr("Розрізати кліп за тактом")],
+    ["Shift M", studio.tr("Вимкнути або увімкнути кліп")],
+    ["M", studio.tr("Метроном")],
+    ["Ctrl Z / Ctrl Shift Z", studio.tr("Скасувати / повторити")],
+    ["Ctrl S", studio.tr("Зберегти JSON на диск")],
+    ["Delete", studio.tr("Видалити вибрані ноти")],
+    ["Ctrl D", studio.tr("Подвоїти ноти")],
+    ["← → ↑ ↓", studio.tr("Час та висота вибраних нот")],
+    ["Esc", studio.tr("Вийти з великої панелі")],
   ];
   return (
     <div className="v tips">
       {tips.map(([title, description]) => (
         <Fragment key={title}>
-          <b>{bridge.tr(title)}</b>
-          <p>{bridge.tr(description)}</p>
+          <b>{studio.tr(title)}</b>
+          <p>{studio.tr(description)}</p>
         </Fragment>
       ))}
       <div className="shortcuts">

@@ -1,10 +1,10 @@
 ﻿import { useRef, type CSSProperties } from 'react';
 import { StudioIcon } from '../StudioIcon';
 import { nativeChange } from '../nativeChange';
-import { bridge, useStudioSelector } from '../bridge';
+import { studio, useStudioSelector } from '../studio';
 import type { Track } from '../../src/core/project.d.ts';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 // Preview the level on input. Commit once on the native change event.
 function slider(index: number, field: 'vol' | 'pan', value: number) {

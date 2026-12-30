@@ -1,5 +1,5 @@
 import type { CSSProperties, FormEvent } from 'react';
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import type { PartsView } from '../producer';
 import { IconButton } from '../StudioIcon';
 import { OutcomeReport } from './OutcomeReport';
@@ -7,7 +7,7 @@ import { PartEngine } from './ProducerSelector';
 import { ProducerTalk } from './ProducerTalk';
 import { MidiPreview } from './TimelineTracks';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 function Options({ options, pending }: { options: NonNullable<PartsView['options']>; pending: boolean }) {
   return <div className="bubble v" id="partOptions" role="group" tabIndex={-1} aria-label={tr("Варіанти партії")}

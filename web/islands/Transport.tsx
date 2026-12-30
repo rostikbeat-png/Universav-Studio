@@ -1,10 +1,10 @@
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import { nativeChange, show } from '../nativeChange';
 import { StudioIcon } from '../StudioIcon';
 import { ProjectIdentity } from './ProjectIdentity';
 import { PlaybackButtons } from './PlaybackButtons';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 export function Transport() {
   const { bpm, tone, tones, producerVisible } = actions.transportView();

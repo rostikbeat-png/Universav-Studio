@@ -1,9 +1,9 @@
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import { StudioIcon } from '../StudioIcon';
 import { nativeChange } from '../nativeChange';
 import type { Lane } from '../timeline';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 function LaneSlider({ index, field, lane }: { index: number; field: 'vol' | 'pan'; lane: Lane }) {
   const pan = field === 'pan';

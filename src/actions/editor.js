@@ -1,0 +1,172 @@
+import { vocalTool } from '../analysis.js';
+import { clipBuf, preview } from '../audio.js';
+import { setPanel, smallScreen, trackOptions } from '../desktop.js';
+import { arrangeSlices, audition, channel, clipEdit, current, fxChange, fxMove, fxPreset, guard,
+  hitPad, hookIdea, pads, sliceAudio, syncClip } from '../editor.js';
+import { tr } from '../i18n.js';
+import { commit, latency, rec } from '../io.js';
+import { limiterCompare } from '../limiter-compare.js';
+import { $, bank, colors, copy, fx, fxnames, icons, instruments, kit, kitNames, limiter, num, pool,
+  range, sectionLabel, soundName, ton, uniq, waveforms } from '../music.js';
+import { bars, pitch, scale, secAt } from '../offline-core.ts';
+import { applyNote, commitNotes, drawRoll, editPick, editor, noteH, noteSettings, quantize, rollA,
+  rollB, rollDown, selection, setForce, setLength, togglePad, visibleBarCount } from '../roll.js';
+import { layerMenu, processLayers } from '../separate.js';
+import { vstPanel } from '../session.js';
+import { documentStore, editorNavigation, editorSelection, editorSettings, gridSettings } from '../state.js';
+import { fail, focusTrack, goBar } from '../ui.js';
+
+const gridView = () => ({
+  notes:current().notes, picked:editorSelection.picked, pitches:range(128).map(k => pitch(k)), start:rollA,
+});
+
+const editorControls = {
+  rollView: () => ({
+    ...gridView(),
+    fingerprint:[documentStore.project.id, editorSelection.track, rollA, rollB].join('-'), end:rollB, height:noteH,
+    small:smallScreen(), tone:ton(documentStore.project), key:documentStore.project.key, scale:scale[documentStore.project.mode],
+  }),
+  drumView: () => ({
+    ...gridView(),
+    mapped:Object.keys(current().map).map(Number), colors,
+  }),
+  audition: n => audition(n).catch(fail),
+  rollDown: (event, velocity) => rollDown(event, velocity),
+  togglePad: (pitch, step, index, shift) => togglePad(pitch, step, index, shift),
+  noteToolsView() {
+    const picked = selection().length, focus = current().notes[editorSelection.note];
+    return {
+      drum:current().inst === 'drum', from:rollA / 16, to:rollB / 16, end:bars(documentStore.project),
+      count:visibleBarCount(), small:smallScreen(), snap: gridSettings.snap, swing:documentStore.project.swing,
+      label:focus ? pitch(focus.n) : '', picked,
+      force:focus ? Math.round(focus.v * 127) : editorSettings.velocity, length:focus?.d || editorSettings.duration,
+    };
+  },
+  rollSpan(value) { gridSettings.spanBars = value; drawRoll(); },
+  rollSnap(value) { gridSettings.snap = value; },
+  quantize: () => quantize(),
+  setSwing: value => commitNotes(tr('Свінг'), () => documentStore.project.swing = value),
+  setForce: value => setForce(value),
+  setLength: value => setLength(value),
+  noteSettings: () => noteSettings(),
+  noteSettingsView: () => ({
+    note:current().notes[editorSelection.note], pitches:range(128).map(k => pitch(k)), end:bars(documentStore.project) * 16,
+  }),
+  applyNote: () => applyNote(),
+  editNotes(mode, close) {
+    if (close) $('modal').close();
+    editPick(mode === 'copy' ? 'copy' : undefined);
+  },
+  audioView() {
+    const t = current(), n = t.notes[editorSelection.clip], clip = bank[n?.src] ? n : null;
+    return {
+      recording:rec?.state === 'recording', latency, index:editorSelection.clip, clip, takes:t.takes.length,
+      clips:clip ? t.notes.map(a => soundName(bank[a.src]) + tr(" · такт ") + (1 + Math.floor(a.s / 16))) : [],
+      fadeIn:num(n?.fadeIn, 0, 30, .003), fadeOut:num(n?.fadeOut, 0, 30, .006),
+    };
+  },
+  selectClip: index => focusTrack(editorSelection.track, Math.floor(current().notes[index].s / 16), index),
+  layerMenu: () => layerMenu(),
+  processLayers: (mode, progress) => processLayers(mode, progress).catch(fail),
+  previewClip: () => clipBuf(current().notes[editorSelection.clip], documentStore.project).then(preview).catch(fail),
+  clipEdit(key, value) {
+    if (key === 's') value = num(value, 0, bars(documentStore.project)*16-1);
+    if (key === 'd') value = num(value, .1, 1024);
+    clipEdit(key, value);
+  },
+  syncClip: () => syncClip(),
+  removeClip() {
+    if (guard()) commit(tr('Кліп'), () => {
+      current().notes.splice(editorSelection.clip, 1);
+      editorSelection.clip = 0;
+    });
+  },
+  selectTake(index) {
+    if (guard()) commit(tr('Вибір дубля'), () => current().notes[editorSelection.clip] = copy(current().takes[index]));
+  },
+  vocalTool: correct => vocalTool(correct).catch(fail),
+  sliceAudio: count => sliceAudio(count).catch(fail),
+  slicesView: () => ({ count:editorSettings.slices.length - 1, order:editorSettings.sliceOrder }),
+  hitPad: index => hitPad(index).catch(fail),
+  splitAt(time) {
+    if (time > 0 && time < editorSettings.slices.at(-1)) {
+      editorSettings.slices = uniq([...editorSettings.slices, time]).sort((a,b) => a-b);
+      editorSettings.sliceOrder = [];
+      pads();
+    }
+  },
+  clearSlices() { editorSettings.sliceOrder = []; pads(); },
+  arrangeSlices: () => arrangeSlices(),
+  effectsView() {
+    const t = current(), z = secAt(documentStore.project, editorNavigation.bar);
+    return {
+      track:editorSettings.masterEdit ? null : t, name:t.name, section:sectionLabel(z), start:z.start,
+      rack:channel().rack, names:fxnames, kitNames, waveforms,
+      instruments:t.kind === 0 || t.kind === 5 ? { drum:instruments.drum }
+        : { synth:instruments.synth, fm:instruments.fm, sample:instruments.sample },
+      sampleName:t.inst === 'sample' ? soundName(bank[t.sample]) : '',
+    };
+  },
+  fxChannel(master) { editorSettings.masterEdit = master; editor(); },
+  fxPreset: index => fxPreset(index),
+  setInstrument(key, value) {
+    fxChange(t => {
+      t[key] = value;
+      if (t.inst === 'sample') t.sample ??= pool('Піаніно')[0].id;
+    });
+  },
+  chooseKit(index) {
+    fxChange(t => {
+      t.map = kit(index);
+      t.mix = [.24,.34,.65,.94,.67,.32][index];
+      documentStore.project.kit = index;
+    });
+  },
+  renameTrack() {
+    if (!guard()) return;
+    const name = prompt(tr('Назва'), current().name);
+    if (name) commit(tr('Назва доріжки'), () => current().name = name.slice(0,60));
+  },
+  instrumentParam: (key, value) => fxChange(t => t[key] = value),
+  sectionVolume: (start, value) => fxChange(t => t.auto[start] = value),
+  toggleEffect: index => fxChange(t => t.rack[index].on = !t.rack[index].on),
+  moveEffect: (index, direction) => fxMove(index, direction),
+  effectValue(index, value, band) {
+    fxChange(t => {
+      const effect = t.rack[index];
+      if (band === undefined) effect.v = value;
+      else {
+        effect.gains ??= Array(8).fill(0);
+        effect.gains[band] = value;
+      }
+    });
+  },
+  addEffect(id) {
+    if (Object.hasOwn(fxnames, id))
+      fxChange(t => t.rack.push(id === 'limit' ? limiter() : fx(id, id === 'eq' ? 2 : .28)));
+  },
+  limiterView: () => limiterCompare.view(),
+  listenLimiter: key => limiterCompare.listen(key),
+  stopLimiter: () => limiterCompare.stop(),
+  chooseLimiter: smooth => limiterCompare.choose(smooth),
+  compareLimiter: index => limiterCompare.open(index),
+  showVst: () => vstPanel(editorSelection.track),
+  editorView() {
+    const { inst, kind, name } = current();
+    return { pane: editorNavigation.pane, name, icon:icons[kind], inst, expanded:editorNavigation.panelState === 'bottom' };
+  },
+  openPane(key) { editorNavigation.pane = key; editor(); },
+  trackOptions: () => trackOptions(),
+  expandEditor: () => setPanel('bottom'),
+  lyricsView() {
+    const start = secAt(documentStore.project, editorNavigation.bar).start;
+    return {
+      start, words:documentStore.project.lyrics[start] ?? "",
+      sections:documentStore.project.sections.map(s => ({start:s.start, label:sectionLabel(s) + " · " + (s.start + 1)})),
+    };
+  },
+  editorBar: index => goBar(index),
+  hookIdea: () => hookIdea(),
+};
+
+export { editorControls };

@@ -128,15 +128,15 @@ Small and independent pieces first.
   - [x] Typed undo/redo history, indexed restore, offline snapshots and shared edit publication
   - [x] Typed document, revision and active session lifecycle, including approved AI replacements
   - [x] Track, clip and note selection with bounds checks after restore
-  - [x] Typed navigation state for tab, pane, bar, scope and panelState, with compatibility aliases for legacy scripts
-  - [ ] Remaining legacy readers of p and rev
+  - [x] Typed navigation state for tab, pane, bar, scope and panelState, accessed directly through editorNavigation
+  - [x] Replaced the remaining document and revision aliases
     - [x] Critical document stamps and staleness checks in audio analysis, CoProducer and mastering
     - [x] Offline save and creation stamps, producer actions, account revision checks and async session/VST/import checks
     - [x] Session project identity, rename/trash, journal and export reads
     - [x] Undo/restore, recording/import and hosted account identity reads use the document store where compatibility aliases are not required
-    - [x] Export actions and keyboard project export use the document store; legacy import and audio-engine identity stay compatibility-bound
+    - [x] Export actions and keyboard project export use the document store; imports and the live audio engine use the same document reference
     - [x] The alias `rev` is gone, everything reads `documentStore.revision`
-    - [ ] The read alias `p` stays (about 350 readers in 22 files). It is only a short name for `documentStore.project`, so it goes when the files become modules with imports, not before
+    - [x] All application readers use documentStore.project. The test driver alone exposes the old shorthand.
   - [ ] Replace full redraws and retire the temporary bridge
     - [x] Typed selector subscriptions for in-place document snapshots and narrow non-audio islands
     - [x] Small React panels, including project-home filters/cards/history, use narrow bridge subscriptions
@@ -147,7 +147,7 @@ Small and independent pieces first.
       - [x] Zoom, clip tools and picked notes leave both side panels alone; track, bar and cycle keep the sound list (`render('view')`, `render('place')`)
       - [x] An edit keeps the sound browser, its filter and its scroll position (`soundStock` in `desk.js`)
       - [x] The producer panel is still created anew by `drawProducer()`, and this stays: a consent is never kept for another request, and the redraw takes 2 ms in a project with 60 tracks (measured on 29 December 2026)
-    - [ ] Bridge/render retirement deferred until Phase 5 because islands remain; owner selected islands through Phase 5
+    - [x] React imports the view store and eight groups of actions without a global bridge.
 - [x] **4.13** Panels and dialogs that are still HTML strings. One line = one step.
   - [x] Track options, new track, song structure
   - [x] Fragment, loop range, project notes
@@ -167,7 +167,7 @@ Small and independent pieces first.
   - [x] `vite.offline.config.mjs` uses Vite for HTML/CSS/React and emits the self-contained offline page.
   - [x] Vite resolves the first core import through `src/offline-core.ts` (project timing and clip regions). The built session tests section identity and copying notes to the project end.
   - [x] Vite bundles all 30 browser TypeScript sources and the shared mix plan. No stripping types or deleting imports in the build.
-  - [ ] Move the JavaScript callers off the compatibility bindings.
+  - [x] All application scripts, UI components and the ZIP codec now build together from src/main.js. The worker is an isolated entry.
 - [ ] **5.2** `dist/Studio.html` is no longer in Git (8 MB for every change). Users get it from GitHub Releases, and Docker builds it in its own stage (ask).
 
 ## Phase 6. Stable release

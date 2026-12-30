@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react';
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import { StudioIcon } from '../StudioIcon';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 // Everybody can give away a copy. The owner of a project on the server also chooses its editors.
 export function ShareDialog() {

@@ -1,3 +1,4 @@
+import { testPage, testFile } from './studio-fixture.mjs';
 import { CHROME_PATH as chromeExe } from './chrome.mjs';
 import { spawn } from 'node:child_process';
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
@@ -24,7 +25,7 @@ import {checkOnlineHosted,checkOnlineOffline} from './online-browser.mjs';
 const dir = mkdtempSync(resolve('tests/chrome-'));
 const file = resolve(dir,'browser.sqlite');
 let requests = [];
-const app = studio({file,env:{STUDIO_AI_OWNER_EMAIL:owner},provider:async input=>{
+const app = studio({standalone:testPage(),file,env:{STUDIO_AI_OWNER_EMAIL:owner},provider:async input=>{
   requests.push(input.model);
   return JSON.stringify(plan);
 }});
@@ -286,7 +287,7 @@ try {
   assert.deepEqual(requests,[model,model]);
   console.log('PASS Chrome CoProducer selector, consent, escaped prompt, reject, approve, undo/redo');
   const qfile=resolve(dir,'qwen.sqlite');
-  const qapp=studio({file:qfile,env:{STUDIO_AI_OWNER_EMAIL:owner},provider:Object.assign(
+  const qapp=studio({standalone:testPage(),file:qfile,env:{STUDIO_AI_OWNER_EMAIL:owner},provider:Object.assign(
     async input=>JSON.stringify(input.original?blueprint:plan),{installed:async()=>['qwen3:1.7b']})});
   qapp.listen(0,'127.0.0.1');
   await once(qapp,'listening');
@@ -333,7 +334,7 @@ try {
     STUDIO_OPENAI_API_KEY:'fake-only',STUDIO_OPENAI_MODELS:'gpt-6.2-sol',
     STUDIO_OPENAI_ACCESS:'verified-google',STUDIO_OPENAI_GLOBAL_DAILY_LIMIT:'4'};
   let sent=0;
-  const gapp=studio({file:gfile,env,daily:20,provider:openai(env,async(_url,options)=>{
+  const gapp=studio({standalone:testPage(),file:gfile,env,daily:20,provider:openai(env,async(_url,options)=>{
     sent++;
     const body=JSON.parse(options.body);
     assert.ok(!options.body.includes('Secret'),'a quoted name stays in the browser');
@@ -376,7 +377,7 @@ try {
   const fenv={STUDIO_AI_PROVIDER:'free',STUDIO_FREE_ACCESS:'verified-google',STUDIO_FREE_GLOBAL_DAILY_LIMIT:'10',
     STUDIO_AI_PORT:'11555',STUDIO_OPENROUTER_API_KEY:'synthetic-only',STUDIO_AI_OWNER_EMAIL:owner};
   let freeCalls=0;
-  const fapp=studio({file:ffile,env:fenv,provider:freeEngine(fenv,async(url,o)=>{
+  const fapp=studio({standalone:testPage(),file:ffile,env:fenv,provider:freeEngine(fenv,async(url,o)=>{
     freeCalls++;
     assert.equal(url,'https://openrouter.ai/api/v1/chat/completions');
     const req=JSON.parse(o.body), kind=req.response_format.json_schema.name;
@@ -404,7 +405,7 @@ try {
     await checkFreeGuestUI(E,wait);
     assert.equal(freeCalls,4);
   }finally{fapp.close(); fapp.closeAllConnections();await once(fapp,'close');}
-  await send('Page.navigate',{url:pathToFileURL(resolve('dist/Studio.html')).href});
+  await send('Page.navigate',{url:pathToFileURL(testFile(dir)).href});
   await wait(`location.protocol==='file:' && $('newLocal') && !$('play')`);
   await E(`$('newLocal').click()`);
   await wait(`$('play')`);

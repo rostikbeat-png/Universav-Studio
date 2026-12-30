@@ -1,3 +1,4 @@
+import { testFile } from './studio-fixture.mjs';
 import { CHROME_PATH as chromeExe } from './chrome.mjs';
 import {spawn} from 'node:child_process';
 import {mkdtempSync,rmSync} from 'node:fs';
@@ -11,7 +12,7 @@ function send(method,params={}){return new Promise((ok,no)=>{const id=++seq,time
 async function E(expression){const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}
 try{
  const {targetId}=await send('Target.createTarget',{url:'about:blank'});sessionId=(await send('Target.attachToTarget',{targetId,flatten:true})).sessionId;
- await send('Runtime.enable');await send('Page.navigate',{url:pathToFileURL(resolve('dist/Studio.html')).href});
+ await send('Runtime.enable');await send('Page.navigate',{url:pathToFileURL(testFile(dir)).href});
  for(let j=0;j<100&&!await E('typeof applyTrapSound==="function"').catch(()=>false);j++)await new Promise(r=>setTimeout(r,150));
  const result=await E(`(async()=>{
   const x=blankProject(2);x.bpm=120;x.tracks.forEach(t=>{t.notes=[];t.mute=false;t.solo=false;t.rack=[]});

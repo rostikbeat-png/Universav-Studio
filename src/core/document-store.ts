@@ -7,7 +7,7 @@ type DocumentHistory = ReturnType<typeof import('./edit-history.ts').createEditH
 // publishes a different document through the same revision boundary.
 export function createDocumentStore(
   history: DocumentHistory,
-  publish: (project: StudioDocument, revision: number) => void,
+  publish?: (project: StudioDocument, revision: number) => void,
 ) {
   let project: StudioDocument | undefined;
   let revision = -1;
@@ -16,7 +16,7 @@ export function createDocumentStore(
   function install(next: StudioDocument) {
     project = next;
     revision++;
-    publish(project, revision);
+    publish?.(project, revision);
   }
 
   return {
@@ -48,7 +48,7 @@ export function createDocumentStore(
       } catch (error) {
         if (target === project) {
           project = structuredClone(before);
-          publish(project, revision);
+          publish?.(project, revision);
         }
         throw error;
       }

@@ -1,7 +1,7 @@
 import { useRef } from 'react';
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 export function SlicePads() {
   const { count, order } = actions.slicesView();

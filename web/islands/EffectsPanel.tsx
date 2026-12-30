@@ -1,10 +1,10 @@
 import { useRef } from 'react';
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import type { EffectsView, InstrumentParam } from '../editor';
 import { EditorSlider } from '../EditorSlider';
 import { show } from '../nativeChange';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 function Instrument({ view }: { view: EffectsView }) {
   const { track, instruments, kitNames, waveforms, sampleName, section, start } = view;

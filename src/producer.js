@@ -1,13 +1,26 @@
-function limits(x, sc = scope) {
-  let z = secAt(x, bar);
+import { coProducer } from './coproducer.js';
+import { drawProducer } from './desktop.js';
+import { language, tr } from './i18n.js';
+import { commit, creationStamp, saveGeneratedProject } from './io.js';
+import { bank, bpms, clamp, compose, copy, create, credits, distinct, dnaNames, fingerprint,
+  formNames, fxnames, grooveNames, harmNames, instruments, moods, num, palette, schemeNames,
+  sectionLabel, seed, soundName, styleNames, ton, uniq } from './music.js';
+import { bars, followSections, noteChanges, parseRequest, pitch, rand, ruleEdits, secAt, sections,
+  timbre, transpose } from './offline-core.ts';
+import { documentStore, editHistory, editorNavigation, editorSelection, hosted, sessionState,
+  viewport } from './state.js';
+import { fail, notify } from './ui.js';
+
+function limits(x, sc = editorNavigation.scope) {
+  let z = secAt(x, editorNavigation.bar);
   return sc === "bar"
-    ? [bar * 16, bar * 16 + 16]
+    ? [editorNavigation.bar * 16, editorNavigation.bar * 16 + 16]
     : sc === "section"
       ? [z.start * 16, (z.start + z.bars) * 16]
       : [0, bars(x) * 16];
 }
-const savedPrints = () => projects.map((o) => o.print || fingerprint(o.x));
-function describe(x, old = p) {
+const savedPrints = () => sessionState.projects.map((o) => o.print || fingerprint(o.x));
+function describe(x, old = documentStore.project) {
   let layers = x.tracks
     .slice(0, 6)
     .filter((t, i) => timbre(t) !== timbre(old.tracks[i]))
@@ -50,27 +63,27 @@ function describe(x, old = p) {
 }
 function newBeat(style, s, variation, params = {}) {
   let x = create(style, s, variation, params);
-  if (variation && p && p.style === style) {
-    if (x.bpm === p.bpm && !params.bpm) x.bpm += 2;
-    if (x.key === p.key && params.key == null) x.key = (x.key + 5) % 12;
-    if (x.scheme === p.scheme) {
+  if (variation && documentStore.project && documentStore.project.style === style) {
+    if (x.bpm === documentStore.project.bpm && !params.bpm) x.bpm += 2;
+    if (x.key === documentStore.project.key && params.key == null) x.key = (x.key + 5) % 12;
+    if (x.scheme === documentStore.project.scheme) {
       x.scheme = (x.scheme + 1) % 7;
       x.sections = sections(x.scheme, bars(x));
     }
-    if (x.harm === p.harm) x.harm = (x.harm + 1) % 6;
+    if (x.harm === documentStore.project.harm) x.harm = (x.harm + 1) % 6;
     compose(x, x.seed);
   }
   return distinct(x, savedPrints());
 }
 function localPlan(q, s = seed()) {
-  let x = copy(p),
+  let x = copy(documentStore.project),
     r = rand(s),
     [a, b] = limits(x),
     { fresh, style, bpm, key, length, seconds } = parseRequest(q);
   if (fresh) {
-    let params = { ...key, dna: copy(p.dna) };
+    let params = { ...key, dna: copy(documentStore.project.dna) };
     if (bpm) params.bpm = num(bpm, 40, 240);
-    if (style < 0) style = p.style;
+    if (style < 0) style = documentStore.project.style;
     if (seconds != null || length != null)
       params.len = clamp(
         length ?? Math.round((seconds * (bpm || bpms[style])) / 240),
@@ -90,7 +103,7 @@ function localPlan(q, s = seed()) {
     tr,
     isPiano: (t) => bank[t.sample]?.cat === "Піаніно",
   });
-  if (scope === "all" && !p.tracks.some((t) => t.lock)) {
+  if (editorNavigation.scope === "all" && !documentStore.project.tracks.some((t) => t.lock)) {
     if (bpm) {
       x.bpm = num(bpm, 40, 240);
       actions.push(x.bpm + " BPM");
@@ -108,29 +121,29 @@ function localPlan(q, s = seed()) {
 }
 const config = Object.freeze({on:false});
 let busy = false;
-const diff = (y) => noteChanges(y.fresh ? [] : p.tracks, y.x.tracks);
-async function ask(q = draft) {
+const diff = (y) => noteChanges(y.fresh ? [] : documentStore.project.tracks, y.x.tracks);
+async function ask(q = sessionState.draft) {
   if (coProducer.mixer()) return notify(tr("Виберіть продюсера за правилами для цієї дії"));
   if (busy) return;
   if (!q.trim()) {
     notify(tr("Введіть завдання"));
     return;
   }
-  draft = q;
-  proposal = null;
+  sessionState.draft = q;
+  sessionState.proposal = null;
   busy = true;
   let version = documentStore.revision;
-  message = "";
+  sessionState.message = "";
   drawProducer();
   try {
     const y = localPlan(q);
     if (version !== documentStore.revision) throw Error(tr("Проєкт змінився, повторіть команду."));
     y.changes = diff(y);
-    if (!y.changes && !y.fresh && y.x.bpm === p.bpm && ton(y.x) === ton(p))
+    if (!y.changes && !y.fresh && y.x.bpm === documentStore.project.bpm && ton(y.x) === ton(documentStore.project))
       throw Error(tr("У цій області немає змін. Спробуйте іншу секцію."));
-    proposal = { ...y, version };
+    sessionState.proposal = { ...y, version };
   } catch (e) {
-    message += " " + e.message;
+    sessionState.message += " " + e.message;
   } finally {
     busy = false;
     drawProducer();
@@ -138,48 +151,48 @@ async function ask(q = draft) {
 }
 // The producer with built-in rules: what its panel shows.
 function localProducerView() {
-  const y = proposal, s = secAt(p, bar);
+  const y = sessionState.proposal, s = secAt(documentStore.project, editorNavigation.bar);
   return {
-    hosted, busy, message, warning:message.includes(tr("Перехід")), undo:!!editHistory.past.length,
+    hosted, busy, message: sessionState.message, warning:sessionState.message.includes(tr("Перехід")), undo:!!editHistory.past.length,
     plan:y && {
       fresh:!!y.fresh, again:!!y.fresh && !config.on, text:y.msg, changes:y.changes,
       title:tr("План ·") + " " + (y.fresh ? tr("новий проєкт") : tr("такти ") + (1 + y.a / 16) + "–" + y.b / 16),
     },
-    seed:p.seed, dna:p.dna.map((value, i) => ({name:dnaNames[i], value})), about:describe(p), credits:credits(y?.x || p),
-    draft, scope, scopes:[
+    seed:documentStore.project.seed, dna:documentStore.project.dna.map((value, i) => ({name:dnaNames[i], value})), about:describe(documentStore.project), credits:credits(y?.x || documentStore.project),
+    draft: sessionState.draft, scope: editorNavigation.scope, scopes:[
       ["all", tr("Увесь проєкт")],
       ["section", sectionLabel(s) + " · " + (s.start + 1) + "–" + (s.start + s.bars)],
-      ["bar", tr("Такт ") + (bar + 1)],
+      ["bar", tr("Такт ") + (editorNavigation.bar + 1)],
     ],
   };
 }
 async function approve() {
-  mobileOpen = false;
-  let y = proposal;
+  viewport.mobileOpen = false;
+  let y = sessionState.proposal;
   if (!y || y.version !== documentStore.revision) return;
   let report = y.msg + "\n" + y.changes;
-  message = (message ? message + "\n" : "") + tr("Готово · ") + report;
-  draft = "";
-  proposal = null;
+  sessionState.message = (sessionState.message ? sessionState.message + "\n" : "") + tr("Готово · ") + report;
+  sessionState.draft = "";
+  sessionState.proposal = null;
   if (y.fresh) {
     y.x.log.push(report);
     try{
       const result=await saveGeneratedProject(y.x,creationStamp());
-      if(result.opened){message=tr("Готово · ")+report;drawProducer();}
+      if(result.opened){sessionState.message=tr("Готово · ")+report;drawProducer();}
       else notify(language==="en"?"New track saved in Projects.":"Новий трек збережено у проєктах.");
-    }catch(e){message=e.message;drawProducer();fail(e);}
+    }catch(e){sessionState.message=e.message;drawProducer();fail(e);}
   } else {
     editorSelection.note = null;
     commit(report, () => {}, false, y.x);
   }
 }
 function dimension(k) {
-  let x = copy(p),
+  let x = copy(documentStore.project),
     s = seed();
   if (k === "sounds") palette(x, s);
   else if (k === "scheme") {
     let old = x.sections;
-    x.scheme = (p.scheme + 1) % 7;
+    x.scheme = (documentStore.project.scheme + 1) % 7;
     x.sections = sections(x.scheme, bars(x));
     followSections(x, old);
   } else {
@@ -190,25 +203,25 @@ function dimension(k) {
     for (let i of [1, 3])
       if (!x.tracks[i].lock) x.tracks[i].notes = y.tracks[i].notes;
   }
-  proposal = { x, a: 0, b: bars(x) * 16, msg: describe(x), version: documentStore.revision };
-  proposal.changes = diff(proposal);
-  message = "";
+  sessionState.proposal = { x, a: 0, b: bars(x) * 16, msg: describe(x), version: documentStore.revision };
+  sessionState.proposal.changes = diff(sessionState.proposal);
+  sessionState.message = "";
   drawProducer();
 }
 function veena() {
   return (
     tr("Створи оригінальну композицію у стилі ") +
-    styleNames[p.style] +
+    styleNames[documentStore.project.style] +
     ", " +
-    p.bpm +
+    documentStore.project.bpm +
     " BPM, " +
-    ton(p) +
+    ton(documentStore.project) +
     ", 4/4. " +
-    bars(p) +
+    bars(documentStore.project) +
     tr(" тактів. ") +
-    moods[p.style] +
+    moods[documentStore.project.style] +
     ".\n" +
-    p.sections
+    documentStore.project.sections
       .map(
         (z) =>
           z.start +
@@ -218,21 +231,21 @@ function veena() {
           " " +
           sectionLabel(z) +
           " " +
-          (p.lyrics[z.start] || ""),
+          (documentStore.project.lyrics[z.start] || ""),
       )
       .join("\n") +
     tr("\nГрув ") +
-    grooveNames[p.groove] +
+    grooveNames[documentStore.project.groove] +
     ", swing " +
-    Math.round(p.swing * 100) +
+    Math.round(documentStore.project.swing * 100) +
     tr("%. Гармонія ") +
-    harmNames[p.harm] +
+    harmNames[documentStore.project.harm] +
     tr(", форма ") +
-    formNames[p.form] +
+    formNames[documentStore.project.form] +
     ". " +
-    p.dna.map((v, i) => dnaNames[i] + " " + v + "%").join(", ") +
+    documentStore.project.dna.map((v, i) => dnaNames[i] + " " + v + "%").join(", ") +
     ".\n" +
-    p.tracks
+    documentStore.project.tracks
       .map(
         (t) =>
           t.name +
@@ -255,6 +268,8 @@ function veena() {
       )
       .join("\n") +
     tr("\nЗалиш місце під вокал. Варіюй закінчення фраз і швидкість нот. Узгодь бас із бочкою. Зроби переходи та фінальну розв’язку, запропонуй варіанти, перевір піки й баланс. Не копіюй сторонніх мелодій.\n") +
-    draft
+    sessionState.draft
   );
 }
+
+export { approve, ask, busy, describe, dimension, limits, localProducerView, savedPrints, veena };

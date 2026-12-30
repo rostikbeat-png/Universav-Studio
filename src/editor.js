@@ -1,7 +1,15 @@
-let velocity = 90,
-  duration = 2,
-  masterEdit = false;
-const current = () => p.tracks[editorSelection.track],
+import { cache, clipBuf, context, decode, live, playing, preview, voice } from './audio.js';
+import { dbText, render, resumeRange } from './desktop.js';
+import { tr } from './i18n.js';
+import { commit } from './io.js';
+import { $, bank, fx, instruments, kit, limiter, num, pool, seed, track } from './music.js';
+import { bars, copySectionToEnd, moveSectionBack, pick, pitch, rand, secAt, unit } from './offline-core.ts';
+import { limits } from './producer.js';
+import { commitNotes, pickOnly, resetPick, showPane } from './roll.js';
+import { documentStore, editorNavigation, editorSelection, editorSettings } from './state.js';
+import { fail, modal, notify, refreshGain } from './ui.js';
+
+const current = () => documentStore.project.tracks[editorSelection.track],
   guard = () => {
     if (current().lock) {
       notify(tr("Спершу зніміть замок доріжки"));
@@ -13,10 +21,10 @@ function addTrack() {
   modal(tr("Нова доріжка"), '<studio-new-track style="display:contents"></studio-new-track>');
 }
 function newTrack(i, name) {
-  if (p.tracks.length >= 80) return notify(tr("Досягнуто 80 доріжок"));
-  tab = "studio";
+  if (documentStore.project.tracks.length >= 80) return notify(tr("Досягнуто 80 доріжок"));
+  editorNavigation.tab = "studio";
   resetPick();
-  masterEdit = false;
+  editorSettings.masterEdit = false;
   editorSelection.clip = 0;
   $("modal").close();
   commit(tr("Додано доріжку"), () => {
@@ -30,8 +38,8 @@ function newTrack(i, name) {
       t.mix = 0.6;
     }
     if (i === "sample") t.sample = pool("Піаніно")[0].id;
-    editorSelection.track = p.tracks.push(t) - 1;
-    pane = i === "audio" ? "audio" : "notes";
+    editorSelection.track = documentStore.project.tracks.push(t) - 1;
+    editorNavigation.pane = i === "audio" ? "audio" : "notes";
     editorSelection.note = null;
   });
   $("arr").scrollTop = $("arr").scrollHeight;
@@ -40,12 +48,12 @@ function editSections() {
   modal(tr("Структура композиції"), '<studio-sections style="display:contents"></studio-sections>');
 }
 function addSection() {
-  if (bars(p) >= 509) return;
-  commit(tr("Нова секція"), () => p.sections.push({ id: "v", start: bars(p), bars: 4 }));
+  if (bars(documentStore.project) >= 509) return;
+  commit(tr("Нова секція"), () => documentStore.project.sections.push({ id: "v", start: bars(documentStore.project), bars: 4 }));
   editSections();
 }
 function structureOk() {
-  if (p.tracks.some((t) => t.lock)) {
+  if (documentStore.project.tracks.some((t) => t.lock)) {
     $("err").textContent = tr("Спочатку розблокуйте доріжки");
     return false;
   }
@@ -53,12 +61,12 @@ function structureOk() {
 }
 function moveSection(i) {
   if (!structureOk()) return;
-  commit(tr("Переміщення секції"), () => moveSectionBack(p, i));
+  commit(tr("Переміщення секції"), () => moveSectionBack(documentStore.project, i));
   editSections();
 }
 function repeatSection(i) {
-  if (!structureOk() || bars(p) + p.sections[i].bars > 512) return;
-  commit(tr("Копія секції в кінці"), () => copySectionToEnd(p, i));
+  if (!structureOk() || bars(documentStore.project) + documentStore.project.sections[i].bars > 512) return;
+  commit(tr("Копія секції в кінці"), () => copySectionToEnd(documentStore.project, i));
   editSections();
 }
 async function audition(n) {
@@ -72,8 +80,8 @@ async function audition(n) {
     { n, d: 3, v: 0.62, s: 0 },
     c.currentTime + 0.01,
     c.destination,
-    unit(p),
-    p,
+    unit(documentStore.project),
+    documentStore.project,
     [],
   );
 }
@@ -89,14 +97,14 @@ function noteClick(n, s, i = -1) {
     current().notes.push({
       s,
       n,
-      d: current().inst === "drum" ? 1 : Math.min(duration, bars(p) * 16 - s),
-      v: velocity / 127,
+      d: current().inst === "drum" ? 1 : Math.min(editorSettings.duration, bars(documentStore.project) * 16 - s),
+      v: editorSettings.velocity / 127,
     }),
   );
   if (!playing) audition(n).catch(fail);
 }
 function adjust(i, k, v) {
-  let t = i < 0 ? p.master : p.tracks[i];
+  let t = i < 0 ? documentStore.project.master : documentStore.project.tracks[i];
   if (t.lock) {
     notify(tr("Доріжку заблоковано"));
     render("view");
@@ -105,11 +113,11 @@ function adjust(i, k, v) {
   commit(t.name || tr("Майстер"), () => (t[k] = v), true);
   if (["vol","pan"].includes(k) && $(k+i)) { $(k+i).value = v; $(k+i).title = k === "vol" ? tr("Гучність")+" · "+dbText(v) : tr("Панорама")+" · "+Math.round(v*100)+"%"; }
   refreshGain();
-  if (i < 0 && live?.x === p) live.bus.master.vol.gain.value = v;
+  if (i < 0 && live?.x === documentStore.project) live.bus.master.vol.gain.value = v;
 }
-const channel = () => (masterEdit ? p.master : current());
+const channel = () => (editorSettings.masterEdit ? documentStore.project.master : current());
 function fxChange(fn) {
-  if (!masterEdit && !guard()) return;
+  if (!editorSettings.masterEdit && !guard()) return;
   let run = playing;
   commit(tr("Ланцюг ефектів"), () => fn(channel()));
   if (run) resumeRange();
@@ -127,7 +135,7 @@ function fxPreset(k) {
       [fx("eq", -4), fx("crush", 0.6), fx("chorus", 0.3), fx("drive", 0.14)],
       [fx("phaser", 0.4), fx("delay", 0.28), fx("verb", 0.5)],
     ][k];
-    if (masterEdit) t.rack.push(limiter());
+    if (editorSettings.masterEdit) t.rack.push(limiter());
   });
 }
 function fxPanel() {
@@ -139,7 +147,7 @@ function lyricsPanel() {
 function hookIdea() {
   let r = rand(seed()),
     a = pick(
-      p.dna[0] > 50
+      documentStore.project.dna[0] > 50
         ? [tr("Місто спить"), tr("Сліди на склі"), tr("Темна вода"), tr("Згасли вікна")]
         : [tr("Лови цей ритм"), tr("Сонце в долонях"), tr("Крок за кроком")],
       r,
@@ -148,24 +156,22 @@ function hookIdea() {
       [tr("ми ще тут"), tr("я не зупинюсь"), tr("час іде по колу"), tr("залиш мені звук")],
       r,
     ),
-    z = secAt(p, bar);
+    z = secAt(documentStore.project, editorNavigation.bar);
   commit(
     tr("Ідея хука"),
     () =>
-      (p.lyrics[z.start] = (
-        (p.lyrics[z.start] || "") +
+      (documentStore.project.lyrics[z.start] = (
+        (documentStore.project.lyrics[z.start] || "") +
         "\n" +
         a +
         ", " +
         b +
         "\n" +
-        (p.bpm > 125 ? a + " — " + a.toLowerCase() : b + ", " + b)
+        (documentStore.project.bpm > 125 ? a + " — " + a.toLowerCase() : b + ", " + b)
       ).trim()),
   );
 }
-let slices = [],
-  sliceOrder = [],
-  sliceId = "";
+let sliceId = "";
 function audioPanel() {
   // The waveform and the slices belong to one clip, so this pane is always new.
   showPane('<studio-audio-panel style="display:contents"></studio-audio-panel>', false);
@@ -187,7 +193,7 @@ function syncClip() {
   commit(tr("Синхронізація"), () => {
     n.sync = true;
     n.d = num(len, 0.25, 1024);
-    if (e.n != null) n.shift = ((p.key - (e.n % 12) + 18) % 12) - 6;
+    if (e.n != null) n.shift = ((documentStore.project.key - (e.n % 12) + 18) % 12) - 6;
   });
 }
 async function sliceAudio(count) {
@@ -196,26 +202,26 @@ async function sliceAudio(count) {
   if (!host?.isConnected) return;
   sliceId = id;
   const a = b.getChannelData(0);
-  slices = [0];
+  editorSettings.slices = [0];
   if (count)
-    for (let i = 1; i < count; i++) slices.push((i * b.duration) / count);
+    for (let i = 1; i < count; i++) editorSettings.slices.push((i * b.duration) / count);
   else {
     let last = 0.005;
-    for (let i = 0; i < a.length && slices.length < 32; i += 512) {
+    for (let i = 0; i < a.length && editorSettings.slices.length < 32; i += 512) {
       let m = 0;
       for (let j = i; j < Math.min(i + 512, a.length); j++)
         m += Math.abs(a[j]) / 512;
       if (
         m > 0.015 &&
         m > last * 2.15 &&
-        i / b.sampleRate - slices.at(-1) > 0.105
+        i / b.sampleRate - editorSettings.slices.at(-1) > 0.105
       )
-        slices.push(i / b.sampleRate);
+        editorSettings.slices.push(i / b.sampleRate);
       last = 0.66 * last + 0.34 * m;
     }
   }
-  slices.push(b.duration);
-  sliceOrder = [];
+  editorSettings.slices.push(b.duration);
+  editorSettings.sliceOrder = [];
   pads();
 }
 function pads() {
@@ -223,32 +229,32 @@ function pads() {
   if (host) host.innerHTML = '<studio-slice-pads style="display:contents"></studio-slice-pads>';
 }
 async function hitPad(i) {
-  sliceOrder.push(i);
+  editorSettings.sliceOrder.push(i);
   pads();
   preview(
-    await clipBuf({ src: sliceId, from: slices[i], to: slices[i + 1] }, p),
+    await clipBuf({ src: sliceId, from: editorSettings.slices[i], to: editorSettings.slices[i + 1] }, documentStore.project),
   );
 }
 function arrangeSlices() {
   commit(tr("Нарізка"), () => {
     let t = track(7, tr("Нарізка"), "audio"),
-      s = bar * 16;
-    for (let i of sliceOrder) {
-      let d = (slices[i + 1] - slices[i]) / unit(p);
+      s = editorNavigation.bar * 16;
+    for (let i of editorSettings.sliceOrder) {
+      let d = (editorSettings.slices[i + 1] - editorSettings.slices[i]) / unit(documentStore.project);
       t.notes.push({
         n: 60,
         v: 0.9,
         s,
         d,
         src: sliceId,
-        from: slices[i],
-        to: slices[i + 1],
+        from: editorSettings.slices[i],
+        to: editorSettings.slices[i + 1],
       });
       s += d;
     }
     if (s > 8192) throw Error(tr("Задовга черга"));
-    p.sections.at(-1).bars += Math.max(0, Math.ceil(s / 16) - bars(p));
-    editorSelection.track = p.tracks.push(t) - 1;
+    documentStore.project.sections.at(-1).bars += Math.max(0, Math.ceil(s / 16) - bars(documentStore.project));
+    editorSelection.track = documentStore.project.tracks.push(t) - 1;
     editorSelection.clip = 0;
   });
 }
@@ -258,7 +264,7 @@ function clipTools() {
 }
 function copyFragment(range, cut) {
   if (cut && !guard()) return;
-  let [a, b] = limits(p, range),
+  let [a, b] = limits(documentStore.project, range),
     t = current(),
     inside = (n) => n.s >= a && n.s < b;
   let notes = t.notes.filter(inside).map((n) => ({ ...n, s: n.s - a }));
@@ -278,9 +284,9 @@ function copyFragment(range, cut) {
 function pasteFragment() {
   if (!guard()) return;
   let t = current(),
-    a = bar * 16,
+    a = editorNavigation.bar * 16,
     k = clipboardNotes;
-  if (k.audio !== (t.inst === "audio") || a + k.d > bars(p) * 16) {
+  if (k.audio !== (t.inst === "audio") || a + k.d > bars(documentStore.project) * 16) {
     $("err").textContent = tr("Потрібні сумісна доріжка та достатньо тактів");
     return;
   }
@@ -293,3 +299,8 @@ function pasteFragment() {
   });
   $("modal").close();
 }
+
+export { addSection, addTrack, adjust, arrangeSlices, audioPanel, audition, channel, clipEdit,
+  clipTools, clipboardNotes, copyFragment, current, editSections, fxChange, fxMove, fxPanel, fxPreset,
+  guard, hitPad, hookIdea, lyricsPanel, moveSection, newTrack, noteClick, pads, pasteFragment,
+  repeatSection, sliceAudio, syncClip };

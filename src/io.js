@@ -1,3 +1,26 @@
+import { archiveCodec } from './archive.js';
+import { localDesk } from './account.js';
+import { b64, bytes, context, decode, decoded, live, play, playing, stop } from './audio.js';
+import { stopSound } from './desk.js';
+import { drawProducer, render, transportUI, updateUndo } from './desktop.js';
+import { current } from './editor.js';
+import { english } from './english.js';
+import { language, locale, tr } from './i18n.js';
+import { $, bank, blankProject, copy, defaultRoles, fx, fxnames, idsOf, instruments, kit, num,
+  projectBase, schemeNames, sectionNames, soundProfiles, styleNames, track, uid, waveforms } from './music.js';
+import { PROBE_STEP, audioWav, bars, blockStart, codecDelay, createProjectRows, finishProjectImport,
+  grooves, parseMidi, prepareProjectImport, progress, projectAssetIds, projectWithAssets, rowStamp,
+  sameStart, scale, takeLead, unit, validMasterProcessing } from './offline-core.ts';
+import { onlineMeta } from './online.js';
+import { producerTalk } from './producer-talk.js';
+import { busy } from './producer.js';
+import { resetPick } from './roll.js';
+import { resetSessionView, txt } from './session.js';
+import { browserState, documentStore, editHistory, editorNavigation, editorSelection, editorSettings,
+  homeState, hosted, layoutState, libraryFilters, playbackState, sessionState, soundSource, viewport } from './state.js';
+import { fail, focusTrack, navTo, notify } from './ui.js';
+import { notifyViews } from './view-store.js';
+
 function download(name, data, type = "application/octet-stream") {
   let a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([data], { type }));
@@ -30,50 +53,15 @@ function scheduleProjectWorker(item) {
 function readMidi(bytes) {
   return parseMidi(bytes, tr);
 }
-const hosted = document.documentElement.hasAttribute("data-local");
-const editorSelection = createEditorSelection();
-const editHistory = createEditHistory();
-const editorNavigation = createEditorNavigation();
-for (const name of ["tab", "pane", "bar", "scope", "panelState"]) {
-  Object.defineProperty(globalThis, name, {
-    configurable: true,
-    get: () => editorNavigation[name],
-    set: value => { editorNavigation[name] = value; },
-  });
-}
-// A temporary read alias for legacy scripts. Only the store publishes it. The revision is documentStore.revision.
-const documentStore = createDocumentStore(editHistory, project => {
-  p = project;
-});
 let db,
-  projects = [],
-  p,
   offlineWrites = new Set(),
   offlineQueue = new Map(),
   offlineWriting = null,
   offlineCopies = new Map(),
   saveNotice = null,
-  offlineFailures = new Set(),
-  draft = "",
-  proposal = null,
-  saveState = "Збереження…",
-  message = "";
+  offlineFailures = new Set();
 // Told which steps of the history undo and redo moved, see producer-talk.js.
-let recalled = null;
-const pref = (k, d) => {
-    if (hosted || k === "config") return d;
-    try {
-      return JSON.parse(localStorage.getItem("us2." + k)) ?? d;
-    } catch {
-      return d;
-    }
-  },
-  remember = (k, v) => {
-    if (hosted || k === "config") return;
-    try {
-      localStorage.setItem("us2." + k, JSON.stringify(v));
-    } catch {}
-  };
+
 function request(q) {
   return new Promise((ok, no) => {
     q.onsuccess = () => ok(q.result);
@@ -103,15 +91,15 @@ async function init() {
       );
     db = await request(q);
     for (let e of await request(store("audio").getAll())) bank[e.id] = e;
-    projects = await request(store("music").getAll());
-    archived=projects.filter(o=>o.removed);projects=projects.filter(o=>!o.removed);
+    sessionState.projects = await request(store("music").getAll());
+    homeState.archived=sessionState.projects.filter(o=>o.removed);sessionState.projects=sessionState.projects.filter(o=>!o.removed);
   } catch {
-    saveState = "Тільки в пам’яті";
+    sessionState.saveState = "Тільки в пам’яті";
   }
-  projects.sort((a,b)=>(b.updated||0)-(a.updated||0));
+  sessionState.projects.sort((a,b)=>(b.updated||0)-(a.updated||0));
   documentStore.close(blankProject());
-  tab = "projects";
-  saveState = "Чернетка · до першої зміни";
+  editorNavigation.tab = "projects";
+  sessionState.saveState = "Чернетка · до першої зміни";
   editorSelection.track = 3;
   render();
   checkStorage();
@@ -129,7 +117,7 @@ function save() {
   if (hosted) return localDesk.schedule();
   const item = activeRow();
   listRow(item);
-  saveState = "Збереження…";
+  sessionState.saveState = "Збереження…";
   scheduleProjectWorker(item);
   offlineQueue.set(item.id, item);
   if (!offlineWriting) {
@@ -144,9 +132,9 @@ function activeRow() {
   return {id:project.id, ...editHistory.forSave(project), updated:Date.now(), stamp:uid()};
 }
 function listRow(row) {
-  projects = projects.filter(o => o.id !== row.id);
-  archived = archived.filter(o => o.id !== row.id);
-  (row.removed ? archived : projects).unshift(row);
+  sessionState.projects = sessionState.projects.filter(o => o.id !== row.id);
+  homeState.archived = homeState.archived.filter(o => o.id !== row.id);
+  (row.removed ? homeState.archived : sessionState.projects).unshift(row);
 }
 // One write at a time. Only the latest state of each project waits for its turn.
 async function writeOffline() {
@@ -200,7 +188,7 @@ async function keepBothOffline(item, other) {
   listRow(mine);
   offlineQueue.set(id, mine);
   offlineCopies.set(id, {original:other.x.name, removed:!!other.removed});
-  if (tab === "projects") render();
+  if (editorNavigation.tab === "projects") render();
 }
 // Recordings added in another tab are in the database, but not in the memory of this one.
 async function loadRowAudio(rows) {
@@ -213,7 +201,7 @@ async function loadRowAudio(rows) {
 // Changes the stored version of a project from the list and keeps the list current.
 async function changeRow(id, edit) {
   await Promise.all([...offlineWrites]);
-  const item = [...projects, ...archived].find(o => o.id === id);
+  const item = [...sessionState.projects, ...homeState.archived].find(o => o.id === id);
   const next = await projectRows.update(id, stored => {
     const current = !stored || rowStamp(stored) === rowStamp(item) || projectRows.based(stored) ? item : stored;
     return {...edit(current), stamp:uid()};
@@ -223,32 +211,32 @@ async function changeRow(id, edit) {
   return next;
 }
 function editorIdle() {
-  return !playing && rec?.state !== "recording" && tab === "studio" && !$("modal").open &&
+  return !playing && rec?.state !== "recording" && editorNavigation.tab === "studio" && !$("modal").open &&
     !document.querySelector("input:focus,select:focus,textarea:focus,[contenteditable]:focus") &&
-    !document.hidden && !busy && !proposal && !document.querySelector(".moving");
+    !document.hidden && !busy && !sessionState.proposal && !document.querySelector(".moving");
 }
 function adoptVersion(project, history = []) {
-  const selected = editorSelection.track, position = bar;
+  const selected = editorSelection.track, position = editorNavigation.bar;
   switchTo(project, history, false);
-  focusTrack(Math.min(selected, p.tracks.length - 1), Math.min(position, bars(p) - 1));
+  focusTrack(Math.min(selected, documentStore.project.tracks.length - 1), Math.min(position, bars(documentStore.project) - 1));
   notify(txt("Отримано зміни з іншої сесії", "Updated from another session"));
 }
 // Shows what other tabs saved. Never touches a document with unsaved work.
 async function syncOffline() {
   if (hosted || !db || offlineWriting) return;
-  if (tab === "projects") {
+  if (editorNavigation.tab === "projects") {
     const rows = await request(store("music").getAll());
-    if (offlineWriting || tab !== "projects" || $("modal").open) return;
-    const known = new Map([...projects, ...archived].map(row => [row.id, row]));
+    if (offlineWriting || editorNavigation.tab !== "projects" || $("modal").open) return;
+    const known = new Map([...sessionState.projects, ...homeState.archived].map(row => [row.id, row]));
     if (rows.length === known.size && rows.every(row => known.has(row.id) && rowStamp(row) === rowStamp(known.get(row.id)))) return;
     await loadRowAudio(rows);
     if (offlineWriting) return;
     const fresh = rows.map(row => offlineFailures.has(row.id) ? known.get(row.id) : row);
     fresh.push(...[...known.values()].filter(row => offlineFailures.has(row.id) && !rows.some(o => o.id === row.id)));
     fresh.sort((a, b) => (b.updated || 0) - (a.updated || 0));
-    projects = fresh.filter(row => !row.removed);
-    archived = fresh.filter(row => row.removed);
-    if (tab === "projects") render();
+    sessionState.projects = fresh.filter(row => !row.removed);
+    homeState.archived = fresh.filter(row => row.removed);
+    if (editorNavigation.tab === "projects") render();
     return;
   }
   const project = documentStore.project, stamp = documentStore.revision;
@@ -300,11 +288,11 @@ function storageText() {
     : txt("Браузер може очистити це сховище, якщо бракуватиме місця. Регулярно експортуйте JSON.", "The browser may clear this storage when space is low. Export JSON regularly.");
 }
 function status(s) {
-  saveState = s;
+  sessionState.saveState = s;
   if ($("save")) $("save").textContent = tr(s);
 }
 function creationStamp(){const project=documentStore.project;return {id:project.id,rev:documentStore.revision,state:JSON.stringify(project),user:hosted?localDesk.profile()?.id:null};}
-function creationCurrent(s){const project=documentStore.project;return !!s&&documentStore.active&&tab==="studio"&&rec?.state!=="recording"&&s.id===project.id&&s.rev===documentStore.revision&&s.state===JSON.stringify(project)&&s.user===(hosted?localDesk.profile()?.id:null);}
+function creationCurrent(s){const project=documentStore.project;return !!s&&documentStore.active&&editorNavigation.tab==="studio"&&rec?.state!=="recording"&&s.id===project.id&&s.rev===documentStore.revision&&s.state===JSON.stringify(project)&&s.user===(hosted?localDesk.profile()?.id:null);}
 function requireCreationSource(s){
   if(!creationCurrent(s))throw Error(tr("Проєкт змінився. Підготуйте новий план."));
 }
@@ -319,29 +307,29 @@ async function saveGeneratedProject(x,source){
   listRow(item);
   const result={id:x.id,name:x.name,opened:false};
   if(creationCurrent(source)){
-    message="";saveState="Збережено";
+    sessionState.message="";sessionState.saveState="Збережено";
     switchTo(x,[],false);result.opened=true;
-  }else if(tab==="projects")render();
+  }else if(editorNavigation.tab==="projects")render();
   return result;
 }
 function resetEditorView() {
-  drawer = mobileOpen = false;
+  browserState.drawer = viewport.mobileOpen = false;
   stopSound();
-  armedTrack=null;
+  sessionState.armedTrack=null;
   resetSessionView();
-  zoom = 1;
-  panelState = "both";
-  loopMode = "project";
+  viewport.zoom = 1;
+  editorNavigation.panelState = "both";
+  layoutState.loopMode = "project";
   resetPick();
   stop();
-  masterEdit = false;
-  bar = cursor = 0;
-  proposal = null;
+  editorSettings.masterEdit = false;
+  editorNavigation.bar = playbackState.cursor = 0;
+  sessionState.proposal = null;
   editorSelection.reset(3);
   producerTalk.forget();
-  tab = "studio";
-  pane = "notes";
-  scope = "all";
+  editorNavigation.tab = "studio";
+  editorNavigation.pane = "notes";
+  editorNavigation.scope = "all";
 }
 function closeProject() {
   resetEditorView();
@@ -369,7 +357,7 @@ function commit(label, fn, keep = false, replacement) {
 // Once a revision has been published, neither persistence nor rendering can
 // roll back just the document and leave history pointing at another version.
 function publishEdit(keep) {
-  proposal = null;
+  sessionState.proposal = null;
   if (editorSelection.note === null) resetPick();
   try {
     save();
@@ -382,8 +370,8 @@ function publishEdit(keep) {
     if (!keep) render();
     else {
       updateUndo();
-      studioBridge.notify();
-      if (document.querySelector("#talk .bubble") && !message) drawProducer();
+      notifyViews();
+      if (document.querySelector("#talk .bubble") && !sessionState.message) drawProducer();
     }
   } catch (e) {
     fail(e);
@@ -392,11 +380,11 @@ function publishEdit(keep) {
 function recall(i, redo = false) {
   const steps = redo ? editHistory.future.slice(-1) : editHistory.past.slice(i ?? -1);
   if (!documentStore.restore(i, redo)) return;
-  recalled?.(steps, redo);
+  sessionState.recalled?.(steps, redo);
   stop(false);
   const project=documentStore.project;
-  bar = Math.min(bar, bars(project) - 1);
-  cursor = bar * 16;
+  editorNavigation.bar = Math.min(editorNavigation.bar, bars(project) - 1);
+  playbackState.cursor = editorNavigation.bar * 16;
   editorSelection.afterRestore(project.tracks);
   publishEdit(false);
 }
@@ -488,9 +476,9 @@ async function importFiles(input) {
   if(rec?.state==="recording")return notify(tr("Завершіть запис"));
   if(hosted)await localDesk.flush();
   // Imports initiated from the home screen never modify the last open project.
-  if(tab==="projects" && files.some(f=>!/\.(json|midi?)$/i.test(f.name))){
-    message="";
-    saveState="Чернетка · до першої зміни";
+  if(editorNavigation.tab==="projects" && files.some(f=>!/\.(json|midi?)$/i.test(f.name))){
+    sessionState.message="";
+    sessionState.saveState="Чернетка · до першої зміни";
     switchTo(blankProject(),[],false);
   }
   let count = 0,
@@ -507,7 +495,7 @@ async function importFiles(input) {
     }
     if (/\.zip$/i.test(f.name)) {
       let size = 0;
-      let items = fflate.unzipSync(data, {
+      let items = archiveCodec.unzipSync(data, {
         filter: (f) =>
           /\.(mp3|wav|flac|ogg|m4a)$/i.test(f.name) &&
           (size += f.originalSize) < 180e6,
@@ -519,11 +507,11 @@ async function importFiles(input) {
         } catch {
           skips++;
         }
-      tab = "library";
-      soundMode="local";
-      query = loopMood = "";
-      cat = "Власні";
-      favOnly = false;
+      editorNavigation.tab = "library";
+      soundSource.soundMode="local";
+      libraryFilters.query = libraryFilters.loopMood = "";
+      libraryFilters.cat = "Власні";
+      libraryFilters.favOnly = false;
       render();
       continue;
     }
@@ -533,17 +521,20 @@ async function importFiles(input) {
     }
     let e = await addAsset(f.name, data);
     count++;
-    if (tab === "library") {
-      soundMode="local";
-      query = loopMood = "";
-      cat = "Власні";
-      favOnly = false;
+    if (editorNavigation.tab === "library") {
+      soundSource.soundMode="local";
+      libraryFilters.query = libraryFilters.loopMood = "";
+      libraryFilters.cat = "Власні";
+      libraryFilters.favOnly = false;
       render();
     } else await place(e.id);
   }
   if (count || skips) notify(tr("Додано ") + count + tr(" · пропущено ") + skips);
 }
-let rec, stream, latency, armedTrack, arming = false;
+let rec,
+  stream,
+  latency,
+  arming = false;
 async function record() {
   if (rec?.state === "recording") {
     rec.stop();
@@ -595,11 +586,11 @@ async function startRecording() {
   if (!navigator.mediaDevices?.getUserMedia)
     throw Error(tr("Для мікрофона відкрийте localhost або HTTPS"));
   const project=documentStore.project;
-  const target=project.tracks.includes(armedTrack)?armedTrack:
+  const target=project.tracks.includes(sessionState.armedTrack)?sessionState.armedTrack:
     project.tracks[editorSelection.track]?.inst==="audio"?project.tracks[editorSelection.track]:project.tracks.find(t=>t.kind===6&&t.inst==="audio");
   if(target?.lock) return notify(tr("Доріжку заблоковано"));
   let id = project.id,
-    at = bar * 16;
+    at = editorNavigation.bar * 16;
   stream = await navigator.mediaDevices.getUserMedia({
     audio: {
       echoCancellation: false,
@@ -643,7 +634,7 @@ async function startRecording() {
       recorder.start();
     }
     render();
-    play(p, at).then(() => {
+    play(documentStore.project, at).then(() => {
       if (live?.x === project) beat = heardAt(c, live.when + live.bus.delay);
     }).catch(fail);
   } catch (e) {
@@ -651,7 +642,7 @@ async function startRecording() {
     throw e;
   }
 }
-async function place(id, s = bar * 16, take = false, options = {}, target=current(), valid=()=>true) {
+async function place(id, s = editorNavigation.bar * 16, take = false, options = {}, target=current(), valid=()=>true) {
   const project=documentStore.project;
   let e = bank[id],
     b = await decode(id),
@@ -668,28 +659,34 @@ async function place(id, s = bar * 16, take = false, options = {}, target=curren
   if (project!==documentStore.project||!valid()) return;
   if (target?.lock) return notify(tr("Доріжку заблоковано"));
   commit(tr("Аудіо · ") + e.name, () => {
-    editorSelection.track = p.tracks.indexOf(target);
-    if (editorSelection.track < 0 || p.tracks[editorSelection.track].inst !== "audio" || p.tracks[editorSelection.track].lock) {
-      if (p.tracks.length>=80) throw Error(tr("Досягнуто 80 доріжок"));
-      editorSelection.track = p.tracks.length;
-      p.tracks.push(track(take ? 6 : 7, take ? tr("Вокал") : tr(e.cat || "Аудіо"), "audio"));
+    editorSelection.track = documentStore.project.tracks.indexOf(target);
+    if (editorSelection.track < 0 || documentStore.project.tracks[editorSelection.track].inst !== "audio" || documentStore.project.tracks[editorSelection.track].lock) {
+      if (documentStore.project.tracks.length>=80) throw Error(tr("Досягнуто 80 доріжок"));
+      editorSelection.track = documentStore.project.tracks.length;
+      documentStore.project.tracks.push(track(take ? 6 : 7, take ? tr("Вокал") : tr(e.cat || "Аудіо"), "audio"));
     }
-    let t = p.tracks[editorSelection.track];
+    let t = documentStore.project.tracks[editorSelection.track];
     if (take) {
       for (const old of t.notes.filter(a=>a.s===s))
         if (!t.takes.some(a=>a.src===old.src)) t.takes.push(copy(old));
       t.takes.push(copy(n));
       t.notes = t.notes.filter((a) => a.s !== s);
     }
-    if (n.s + n.d > bars(p) * 16) {
+    if (n.s + n.d > bars(documentStore.project) * 16) {
       let len = Math.ceil((n.s + n.d) / 16);
       if (len > 512) throw Error(tr("Довше ніж 512 тактів"));
-      p.sections.at(-1).bars += len - bars(p);
+      documentStore.project.sections.at(-1).bars += len - bars(documentStore.project);
     }
     editorSelection.clip = t.notes.push(n) - 1;
-    tab = "studio";
-    pane = "audio";
+    editorNavigation.tab = "studio";
+    editorNavigation.pane = "audio";
     editorSelection.note = null;
   });
   if ($("arr")) document.querySelectorAll(".trackPick")[editorSelection.track]?.scrollIntoView({block:"nearest"});
 }
+
+export { addAsset, adoptVersion, changeRow, closeProject, commit, conflictName, creationCurrent,
+  creationStamp, db, download, editorIdle, importFiles, init, latency, offlineFailures,
+  paintSaveNotice, place, projectData, projectFile, projectRows, put, rec, recall, record,
+  refreshIdentity, request, requireCreationSource, save, saveGeneratedProject, saveNotice,
+  showSaveNotice, status, storageText, store, switchTo, syncOffline };

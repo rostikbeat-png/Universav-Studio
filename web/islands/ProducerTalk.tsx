@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import type { TalkView } from '../producer';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 function ShareHistory({ talk, pending }: { talk: TalkView; pending: boolean }) {
   const [share, setShare] = useState(false);

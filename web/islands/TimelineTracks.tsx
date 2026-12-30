@@ -1,12 +1,12 @@
 import type { CSSProperties, MouseEvent, ReactElement } from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import { StudioIcon } from '../StudioIcon';
 import type { Lane, TimelineView } from '../timeline';
 import { TrackLabel } from './TrackLabel';
 import { position } from './TimelineRuler';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 function fraction(e: MouseEvent<HTMLElement>) {
   return e.detail ? Math.max(0, Math.min(.9999, e.nativeEvent.offsetX / e.currentTarget.clientWidth)) : 0;

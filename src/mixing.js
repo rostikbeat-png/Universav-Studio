@@ -1,7 +1,15 @@
+import { live } from './audio.js';
+import { dbText, render } from './desktop.js';
+import { tr } from './i18n.js';
+import { $, clamp } from './music.js';
+import { showPane } from './roll.js';
+import { documentStore, editorNavigation, layoutState } from './state.js';
+import { notifyViews } from './view-store.js';
+
 function showMixer() {
-  tab = "studio";
-  pane = "mix";
-  if (panelState === "top") panelState = "both";
+  editorNavigation.tab = "studio";
+  editorNavigation.pane = "mix";
+  if (editorNavigation.panelState === "top") editorNavigation.panelState = "both";
   render();
 }
 function levelWidth(v) {
@@ -20,13 +28,13 @@ function measure(a) {
 function showMaster(l, r) {
   let v = Math.max(l, r);
   if (v >= 0.999 || measure(live?.bus.master.meter) >= 0.999)
-    peakHold = performance.now() + 1200;
+    layoutState.peakHold = performance.now() + 1200;
   $("peak").textContent =
-    peakHold > performance.now() ? tr("Пік до захисту!") : dbText(v);
-  $("peak").classList.toggle("over", peakHold > performance.now());
+    layoutState.peakHold > performance.now() ? tr("Пік до захисту!") : dbText(v);
+  $("peak").classList.toggle("over", layoutState.peakHold > performance.now());
   $("level").style.width = levelWidth(l);
   $("levelR").style.width = levelWidth(r);
-  for (let i = -1; i < p.tracks.length; i++) {
+  for (let i = -1; i < documentStore.project.tracks.length; i++) {
     let level = i < 0 ? v : measure(live?.bus.strips[i]?.meter);
     for (let id of ["meter", "mixLevel"]) {
       let el = $(id + i);
@@ -38,6 +46,8 @@ function showMaster(l, r) {
   }
 }
 function mixPanel() {
-  studioBridge.notify();
+  notifyViews();
   showPane('<studio-mixer style="display:contents"></studio-mixer>');
 }
+
+export { measure, mixPanel, showMaster, showMixer };

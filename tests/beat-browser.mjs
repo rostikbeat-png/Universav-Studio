@@ -1,5 +1,6 @@
+import { testPage } from './studio-fixture.mjs';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { E, check as report, send, withStudio } from './sound-page.mjs';
@@ -69,7 +70,7 @@ try {
       await is("[!!$('mixApprove'),!!$('beatForm'),$('mixApprove').className]", [true, false, 'primary']);
     });
     const page = resolve(dir, 'hosted.html');
-    writeFileSync(page, readFileSync(resolve('dist/Studio.html'), 'utf8').replace(/<html/, '<html data-local').replace('<script', `<script>${server}</script><script`));
+    writeFileSync(page, testPage().replace(/<html/, '<html data-local').replace('<script', `<script>${server}</script><script`));
     await send('Page.navigate', { url: pathToFileURL(page).href });
     await wait("typeof hosted!=='undefined'&&hosted&&$('newLocal')");
     await E(helpers);

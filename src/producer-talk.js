@@ -1,4 +1,15 @@
-"use strict";
+import { localDesk } from './account.js';
+import { coProducer } from './coproducer.js';
+import { midiRegions } from './desk.js';
+import { cycleRange } from './desktop.js';
+import { current } from './editor.js';
+import { language, tr } from './i18n.js';
+import { clamp, sectionLabel } from './music.js';
+import { bars, containsBar, secAt, talkContext, talkLimits, talkMoved } from './offline-core.ts';
+import { customCycle } from './session.js';
+import { documentStore, editHistory, editorNavigation, editorSelection, hosted, layoutState,
+  playbackState, sessionState } from './state.js';
+
 // The conversation with a model about the open project: the last requests, what became of them and the chosen place.
 // It lives in the memory of the page, for one user and one project. It is never saved, and nothing is sent from here.
 // The words, the size and the numbers of what goes along are in core/producer-talk.ts.
@@ -14,11 +25,11 @@ const producerTalk = (() => {
   // The bars of the clip under the position in the editor.
   function selectedClip(lane) {
     if(lane.inst!=="audio") {
-      const r=midiRegions(lane).find(r=>containsBar(r,bar));
+      const r=midiRegions(lane).find(r=>containsBar(r,editorNavigation.bar));
       return r&&{from:r.start+1,to:r.start+r.bars};
     }
     const n=lane.notes[editorSelection.clip], from=n&&Math.floor(n.s/16)+1;
-    return n&&from<=bars(p)?{from,to:clamp(Math.ceil((n.s+n.d)/16),from,bars(p))}:null;
+    return n&&from<=bars(documentStore.project)?{from,to:clamp(Math.ceil((n.s+n.d)/16),from,bars(documentStore.project))}:null;
   }
   // The places follow the selection in the editor. Faders move whole tracks, and the form of a part has its own bars.
   function places(task) {
@@ -28,11 +39,11 @@ const producerTalk = (() => {
     const list=[{id:"all",label:t("Уся пісня","The whole song")},
       {id:"track",label:tr("Доріжка")+" "+track+" · "+lane.name,locked,place:number,target:{track}}];
     if(task==="mix")return list;
-    const z=secAt(p,bar), section={from:z.start+1,to:z.start+z.bars}, here={from:bar+1,to:bar+1}, clip=selectedClip(lane);
+    const z=secAt(documentStore.project,editorNavigation.bar), section={from:z.start+1,to:z.start+z.bars}, here={from:editorNavigation.bar+1,to:editorNavigation.bar+1}, clip=selectedClip(lane);
     list.push({id:"section",label:(z.title||sectionLabel(z))+" · "+span(section),place:span(section),target:section},
-      {id:"bar",label:tr("Такт ")+(bar+1),place:span(here),target:here});
+      {id:"bar",label:tr("Такт ")+(editorNavigation.bar+1),place:span(here),target:here});
     if(clip)list.push({id:"clip",label:t("Вибраний кліп · ","Selected clip · ")+number+", "+span(clip),locked,place:number+", "+span(clip),target:{track,...clip}});
-    if(loop&&loopMode==="range"&&customCycle) {
+    if(playbackState.loop&&layoutState.loopMode==="range"&&customCycle) {
       const [a,b]=cycleRange(), range={from:a/16+1,to:b/16};
       list.push({id:"loop",label:t("Цикл · ","Loop · ")+span(range),place:span(range),target:range});
     }
@@ -42,7 +53,7 @@ const producerTalk = (() => {
   function view(task,model,data) {
     sync();
     const list=places(task), chosen=list.find(x=>x.id===aim&&!x.locked)??list[0];
-    const offer=talkContext(p,memos,chosen?.target??null,task), sent=offer?.previous??[], known=memos.slice(memos.length-sent.length);
+    const offer=talkContext(documentStore.project,memos,chosen?.target??null,task), sent=offer?.previous??[], known=memos.slice(memos.length-sent.length);
     // Keep the source in memory only. A different service gets no history by default,
     // including on later requests while the proposed history still mixes services.
     const service=coProducer.talkService(model), separate=known.some(m=>m.service!==service);
@@ -78,7 +89,9 @@ const producerTalk = (() => {
   function settle(memo,state,changes=memo?.changes) {
     if(memo)Object.assign(memo,{state,changes,edit:state==="applied"?editHistory.past.at(-1):undefined});
   }
-  recalled=(steps,redo)=>talkMoved(memos,steps,(redo?editHistory.past:editHistory.future).at(-1),redo);
+  sessionState.recalled=(steps,redo)=>talkMoved(memos,steps,(redo?editHistory.past:editHistory.future).at(-1),redo);
 
   return {view,shown,remember,settle,forget,aimAt:id=>{sync();aim=id;}};
 })();
+
+export { producerTalk };

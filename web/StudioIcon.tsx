@@ -1,11 +1,11 @@
 import { memo } from 'react';
-import { bridge } from './bridge';
+import { studio } from './studio';
 
-type IconName = Parameters<typeof bridge.actions.mountIcon>[1];
+type IconName = Parameters<typeof studio.actions.mountIcon>[1];
 
 export const StudioIcon = memo(function StudioIcon({ name, size }: { name: IconName; size?: number }) {
   return <i style={{ display: 'contents' }} ref={node => {
-    if (node) bridge.actions.mountIcon(node, name, size);
+    if (node) studio.actions.mountIcon(node, name, size);
   }} />;
 });
 

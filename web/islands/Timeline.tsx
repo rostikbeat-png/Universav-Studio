@@ -1,10 +1,10 @@
 import type { CSSProperties } from 'react';
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import { TimelineRuler } from './TimelineRuler';
 import { TimelineTools } from './TimelineTools';
 import { TimelineTracks } from './TimelineTracks';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 export function Timeline() {
   const view = actions.timelineTracks();

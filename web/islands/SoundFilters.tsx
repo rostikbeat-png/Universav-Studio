@@ -1,7 +1,7 @@
-import { bridge, useStudioSelector } from '../bridge';
+import { studio, useStudioSelector } from '../studio';
 import { IconButton } from '../StudioIcon';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 export function LibraryHead() {
   return <div className="row spread">

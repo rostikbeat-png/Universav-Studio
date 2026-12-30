@@ -1,7 +1,7 @@
 import { useRef } from 'react';
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 // Copy, cut and paste a bar or a section of the selected track.
 export function FragmentDialog() {

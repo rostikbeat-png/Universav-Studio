@@ -1,4 +1,4 @@
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import { IconButton, StudioIcon } from '../StudioIcon';
 import { LocalProducer, LocalTask } from './LocalProducer';
 import { ProducerParts } from './ProducerParts';
@@ -6,7 +6,7 @@ import { ProducerPlan } from './ProducerPlan';
 import { ProducerSelector } from './ProducerSelector';
 import { ProducerTools } from './ProducerTools';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 const bodies = { parts: ProducerParts, tools: ProducerTools, plan: ProducerPlan, local: LocalProducer };
 
 export function ProducerPanel() {

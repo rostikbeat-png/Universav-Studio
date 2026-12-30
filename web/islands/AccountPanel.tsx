@@ -1,7 +1,7 @@
-import { bridge } from '../bridge';
+import { studio } from '../studio';
 import { AccountStorage } from './AccountStorage';
 
-const { actions, tr } = bridge;
+const { actions, tr } = studio;
 
 export function AccountPanel() {
   const { name, email, listState, pending } = actions.accountView();
