@@ -1,6 +1,6 @@
 # Universal Studio 0.18: technical handoff
 
-State of 29 December 2026. **To continue the work, read section 4 first: it lists local progress and the remaining work.** Step statuses live in [migration-plan.md](../ai-context/migration-plan.md), the structure of the code in [architecture.md](../ai-context/architecture.md). If this file and the code disagree, trust the code.
+State of 30 December 2026. **To continue the work, read section 4 first.** Step statuses live in [migration-plan.md](../ai-context/migration-plan.md), the structure of the code in [architecture.md](../ai-context/architecture.md). If this file and the code disagree, trust the code.
 
 ## 1. Where the project stands
 
@@ -11,7 +11,7 @@ Browser DAW with an AI CoProducer. The same code gives an offline page (`dist/St
 | Server TypeScript (phase 2) | Done. Compiled to ESM by `tsc` |
 | Pure browser logic in TypeScript (phase 3) | Done. `src/core/`, `src/separate-signal.ts` |
 | React panels (phase 4) | 4.0 to 4.11 and 4.13 done, 4.12 open |
-| AI producer (phase A) | A.1, A.2, A.4 to A.9a and A.11 done. About twenty real Groq requests worked, nobody has judged the music by ear (A.3). A.9 tested locally with fake providers |
+| AI producer (phase A) | A.1, A.2, A.4 to A.9e and A.11 done. About twenty real Groq requests worked before the whole beat existed. The owner tried a beat: two artists differ, the model seems weak. A.3 stays open |
 | Vite build (5.1) | Done. See the limits below |
 | Docker | Works in CI and on the computer of the owner. Loopback port, non-root user |
 | Release (5.2, phase 6) | 6.1 to 6.4a done, 6.5 and 5.2 open. No tags, no GitHub Releases |
@@ -20,25 +20,25 @@ React is a display layer today. State belongs to the typed stores (`document-sto
 
 What is left of the legacy architecture:
 
-- `render()` in `src/desktop.js` rebuilds the page through `innerHTML` after most edits. Only the header, the transport, the timeline and the open editor pane stay while the panels are the same. `render('view')` and `render('place')` also leave side panels alone.
+- `render()` in `src/desktop.js` rebuilds the page through `innerHTML` after most edits. The header, the transport, the timeline, the open editor pane and the sound list stay. `render('view')` and `render('place')` also leave side panels alone.
 - `src/bridge.js` connects React with the global scope.
-- `p` and `rev` are read aliases for the document store. The audio engine compares documents by identity, so do not remove the aliases only for appearance.
-- about 8,400 lines in `src/*.js` share one scope. The plugin in `vite.offline.config.mjs` joins them as text and removes `export` with a regular expression. Vite itself bundles only HTML, CSS and React. The step depends on `stripTypeScriptTypes`, an experimental Node function.
+- `p` is a read alias for `documentStore.project` with about 350 readers. The audio engine compares documents by identity, so do not remove the alias only for appearance.
+- about 9,100 lines in `src/*.js` (1,050 of them the English dictionary) share one scope. The plugin in `vite.offline.config.mjs` joins them as text and removes `export` with a regular expression. Vite itself bundles only HTML, CSS and React. The step depends on `stripTypeScriptTypes`, an experimental Node function.
 
 Apple sign-in was removed on purpose. Do not restore it without a request.
 
 ## 2. What was checked
 
-Results for the commit `8bb4f51`, without the unfinished changes of section 4.
+Results for the code of `e4a332a`.
 
 | Check | Result |
 | --- | --- |
-| `npm ci` and `npm run build` in a clean clone | Same bytes as the committed `dist/Studio.html`, with LF and with CRLF sources. Before this commit the result depended on the line endings of `offline/index.html`, so CI on Linux would have rejected `e807e29` |
-| `npm test` | `RESULT: all 49 checks green` |
-| `test:unit`, `test:server`, `test:audio` | 32/32, 17/17, 5/5 |
-| `test:browser` | Every block prints PASS |
-| `npm audit` | 0 vulnerabilities |
-| GitHub Actions, including Docker | Green for `8790494`. For `9e552d3` six jobs were green and `tests (browser)` failed: after a clip was dragged, a click elsewhere in the next moment was swallowed. Fixed in `9999e39`, not pushed when this was written |
+| `npm test` | `RESULT: all 59 checks green` |
+| `test:unit`, `npm run typecheck` | 34/34, no errors |
+| `tests/browser.mjs` | Every block prints PASS when it runs alone. Under load it stopped once, see task 1 in section 4 |
+| `tests/sound-finder-browser.mjs` | PASS |
+| `test:server` | 20/20 for `d2990f8`. The server has not changed since |
+| GitHub Actions, including Docker | Green for `d2990f8`. `e4a332a` has not been pushed |
 
 Local runs used Node 26. CI uses Node 24.
 
@@ -53,7 +53,7 @@ P0: none found.
 ### P1, before a release
 
 1. **Personal data in public Git history.** The current files are clean, the old commits are not. The owner decides about rewriting history.
-2. **Fixed locally in 6.4a. Work could be lost when a server project was edited while its newer version loaded** (step 6.4a). `open()` in `src/account.js` saves first, then loads, and does not look again whether something was edited in between. It needs one project in two tabs, or a shared one: tab 1 saves version 2, tab 2 still shows version 1 and opens the project from the list.
+2. **Fixed in 6.4a. Work could be lost when a server project was edited while its newer version loaded** (step 6.4a). `open()` in `src/account.js` saves first, then loads, and does not look again whether something was edited in between. It needs one project in two tabs, or a shared one: tab 1 saves version 2, tab 2 still shows version 1 and opens the project from the list.
    - An edit that still waits in `pending` when the loading ends is saved as version 1 plus the edit, but with the number of version 2. The server accepts it and the work of tab 1 is overwritten. The page says "saved".
    - An edit whose sound is still being uploaded gets a conflict. `resolveConflict()` then copies the document on the screen, which is already version 2. The edit is in neither project, although the notice says that both were saved.
 
@@ -117,9 +117,9 @@ Closed in step 6.1: overwriting between two tabs, server saves without a retry, 
 - A server project that was moved to the trash or is no longer shared cannot be saved from an open tab. The tab shows "Unsaved · export JSON" and keeps the change until it is closed.
 - The version before step 6.4 opens a project with stored audio without its sound and refuses to save, rename or copy it. Nothing is lost: the current version reads the audio again (checked on a test database). So copy the database before the first start of a version with 6.4.
 - Close all tabs of the studio before that update. A page that stays open takes over a project with stored audio by itself, cannot save it any more, and its JSON export has no audio. The project on the server is unharmed.
-- Fixed locally. Duplicate audio parts count once per account in active projects and once separately in the trash. The 128 MiB limits and per-project sizes are unchanged. Tested using copies of a ten-minute WAV and a separate over-limit request.
-- Fixed locally. If two undo operations restore different sounds during one save, the browser invalidates each missing part and retries with backoff after one immediate resend. A definite 410 response is not treated as an unanswered write.
-- Fixed locally. Idle refresh uses the same one-time retry as opening a project if another tab removes audio mid-download. Local edits still block adoption of a remote version.
+- Fixed. Duplicate audio parts count once per account in active projects and once separately in the trash. The 128 MiB limits and per-project sizes are unchanged. Tested using copies of a ten-minute WAV and a separate over-limit request.
+- Fixed. If two undo operations restore different sounds during one save, the browser invalidates each missing part and retries with backoff after one immediate resend. A definite 410 response is not treated as an unanswered write.
+- Fixed. Idle refresh uses the same one-time retry as opening a project if another tab removes audio mid-download. Local edits still block adoption of a remote version.
 - The project worker gets a full copy of the project after offline saves (now only in idle time) and nobody reads the answer (plan step 0.6, owner decides).
 - `dist/Studio.html` is 8 MB in every commit that changes it (plan step 5.2, owner decides).
 
@@ -132,7 +132,7 @@ Closed in step 6.1: overwriting between two tabs, server saves without a retry, 
 - An edit during recording restarts playback, so the rest of that take is late by the gap.
 - **Words inside words.** The rules of the producer match a style inside another word: "зміни мелодію у попередньому такті" contains "поп", "average" contains "rage", so an edit request makes a new song. `parseKey` reads only Latin note names, "до мінор" gives no key.
 - After a failed save of sound details the new tags stay visible until a reload.
-- Fixed locally. Startup removes stale audio references left by an older server after it emptied the trash. Active projects, recoverable projects and recent uploads are covered by a restart test.
+- Fixed. Startup removes stale audio references left by an older server after it emptied the trash. Active projects, recoverable projects and recent uploads are covered by a restart test.
 - Unused `impulse`, `ir` and `limiter` in `src/audio.js`.
 - Old `tests/sound-chrome-*` folders can stay on disk after interrupted runs. Git ignores them.
 
@@ -141,7 +141,7 @@ Closed in step 6.1: overwriting between two tabs, server saves without a retry, 
 - Real requests to Groq (2026-12-28, both GPT-OSS models, about twenty) work for a new track, parts, mix and commands. Nobody has judged the music by ear. Gemini and OpenRouter have not been tried.
 - Groq does not hold a model to the schema: it checks the answer afterwards. `server/plan-repair.ts` and `repairActions()` fix small slips, then the strict check runs as before. Actions that cannot be done are dropped and named in the preview.
 - Any wish passes, also "in the style of" an artist (the owner's decision). `server/brief.ts` stops only links, addresses and file names. The instructions ask for the style and new notes, but nothing checks that a melody does not resemble a known one.
-- "Create track" makes a plan (genre, tempo, key, length, energy), and the built-in generator writes the notes. So two artists of one genre sound close. The model writes notes only in "Write a part".
+- After the plan of "Create track" the user chooses who writes the notes: the model (steps A.9a to A.9e) or the built-in generator. With the generator two artists of one genre sound close.
 - The free Groq plan may allow about 8000 tokens a minute. The answer of a part reserves 4096, so a second part within a minute can be refused.
 - The model sees one phrase of at most 4 bars. In a longer range the phrase repeats, and later chords are not taken into account.
 - One key of the site serves all users: 30 Groq requests a day by default, 8 a day per account. The terms of the free plans for serving other people were not checked. AI stays off when `STUDIO_HTTPS_ORIGIN` is set.
@@ -159,64 +159,43 @@ The tests use a simulated microphone that reports its true delay. Drivers often 
 
 ## 4. Continue here
 
-### Progress on 29 December 2026
+### Progress up to 30 December 2026
 
-Task 1 passed the standalone browser suite including offline sharing and the second-tab notice in both languages, type checking, saving tests and the 49-check verifier. The timeout did not recur. No change to unload confirmation was needed.
+Everything up to `d2990f8` is on GitHub. `e4a332a` and later commits are local: `git log origin/0.18..HEAD` shows them. Nothing is left half done.
 
-Task 2 and its four follow-ups are complete locally. The account limit remains 128 MiB.
+- Step 6.4a, step 4.13 and step A.9 (the conversation) are complete.
+- Step 4.12: the header, the transport, the timeline, the lower editor and the sound list stay in the page after an edit. The alias `rev` is gone. The producer panel is created anew on purpose: a consent is never kept for another request, and the redraw takes 2 ms.
+- Steps A.9a to A.9e: the model writes a whole beat, see below.
 
-Task 3 (A.9) is complete locally. Commands, mix and parts share up to four turns. If any proposed turn comes from another service, sending the history requires an extra opt-in for this request. Without it only the current request and its selected place go along with the usual project data. The history is never saved in the project. See [GROQ-SETUP.md](GROQ-SETUP.md).
-
-Task 4 has started. Limiter comparison and mastering are now React dialogs. Audio layers are complete. The producer panel and its head are React too, step 4.13 is complete. Manual JSON exchange for assistant plans has been removed. Ordinary project files, AI model selection and saving stay unchanged. Keep running just one heavy command at a time. The notes about branches and the original failures below describe the initial handoff.
-
-### What is where (initial handoff)
-
-Branch `0.18`, pull request #1. GitHub has `8790494`. `8bb4f51` (step 6.4) exists only on the computer of the owner, and two pieces of unfinished work are not in any commit:
-
-| Folder | What | State |
-| --- | --- | --- |
-| The main folder: the changed files that `git status` shows, and the new `tests/account-dialogs.mjs`, `web/LanguageButton.tsx`, `web/SoundArt.tsx`, `web/islands/AccountDialogs.tsx` | Five windows of step 4.13 | Written, the main browser test has not passed yet. Task 1 |
-| `.claude/worktrees/agent-abfebe4e7bc0f3d84`, branch `worktree-agent-abfebe4e7bc0f3d84`, based on `8790494` | The conversation with the AI producer, step A.9 | Written, one check fails, several suites were not run. Task 3 |
-
-Never run `git clean`, `git reset --hard`, `git checkout .` or `git stash` here: there is no other copy of this work. Do not commit the folder `.claude/`. The other three folders in it hold no changes.
-
-### Tasks, in this order
+### Next tasks, in this order
 
 One task or sub-item = one local commit after its checks.
 
-**Task 1. Finish five windows of step 4.13.** Sharing, VST3, the notice about a second tab, the sign-in page and the paid report are React now: `web/islands/AccountDialogs.tsx`, `web/islands/SignIn.tsx`, actions in `src/bridge.js`, texts in `src/english.js`. The new `tests/account-dialogs.mjs` runs inside `tests/browser.mjs`.
+**Task 1. A main browser test that does not stop under load.** `tests/browser.mjs` stopped with `timeout Runtime.evaluate` after the second line "PASS React guide in both languages" on 29 December, and again on 30 December while three other suites ran beside it. Alone it passes in 37 seconds. The cause is not proven. First let the test print the expression of the request that timed out (`STUDIO_TEST_TRACE` shows only the messages of Chrome), then repeat the load. One suspect is a page dialog that nobody answers: `beforeunload` in `src/io.js` asks for a confirmation while an offline save is running. The event `Page.javascriptDialogOpening` would prove it. Do not only raise the timeout, and keep the question of the page.
 
-- Proven: with the page of `8bb4f51` the whole `tests/browser.mjs` passes. With the new page the type check passes, and so do the sign-in page, sharing, VST3 and the paid report in both languages.
-- Not proven: the only run that got further stopped with `timeout Runtime.evaluate` after the second line "PASS React guide in both languages". Everything after it has not run on the new page, also sharing without a server and the notice about a second tab.
+**Task 2. Real modules instead of joined text** (the rest of step 4.12, needed for the end of `render()`, `src/bridge.js` and the alias `p`). The plugin in `vite.offline.config.mjs` joins `src/core/*.ts` and `src/*.js` into one script. A rough count of names shows where to start: `icons.js`, `music.js`, `i18n.js` and `mixing.js` use at most three other files, `io.js`, `coproducer.js` and `bridge.js` use 15 to 23. Circular use is common, for example `music.js` and `i18n.js`.
 
-1. Repeat `npm run build && node tests/browser.mjs` alone. It takes about 80 seconds. The run that stopped had low priority and shared the computer with another test.
-2. If it stops again: the likely cause, read in the code and not proven, is the reload in `checkOffline()` in `tests/studio08.mjs`. The page asks for a confirmation while an offline save is running (`beforeunload` in `src/io.js`), the test never answers, so Chrome stays silent. The event `Page.javascriptDialogOpening` proves it. Then let the test wait for `offlineWrites.size===0` before the reload. The question of the page stays.
-3. Run `npm run typecheck`, `npm run test:saving` and `npm test`. Tick "Sharing, VST3" and "Save conflict notice, sign-in frame, paid arrangement dialog" in the plan.
+1. Write down the plan of the first slice and show it to the owner, because it changes the build.
+2. Let Vite bundle `src/core/*.ts` with their real imports first. They have no globals of the page. Then the regular expressions for `import` and `export` can go for them.
+3. Then one legacy file at a time, from the leaves inwards.
 
-**Task 2. No lost edits during loading (step 6.4a).** The problem is no. 2 under P1 in section 3. First write a test with two tabs in `tests/saving-browser.mjs`: tab 1 saves version 2, tab 2 opens the project from the list with a delayed answer and edits it meanwhile, once with a note and once with a new sound. It must fail today. Then change `open()` in `src/account.js`. This order kept all work in a trial copy:
+Traps: the browser tests read names such as `p`, `documentStore` and `$` from the global scope of the page, so do two inline `onclick` handlers in `src/ui.js` and `src/desktop.js`, and the audio engine compares documents by identity. The page must stay one file that opens from the disk. `account.js` runs last. This order is a recommendation, nobody has tried it yet.
 
-```js
-let loaded;
-do { await flush(); loaded = await load(id); } while (pending.size || writing);
-```
+**Task 3. Rules of the producer.** "Words inside words" under P3 in section 3: an edit request can start a new song. Write the failing examples in both languages first.
 
-After that the three smaller problems of step 6.4 under P2 and the one under P3 (leftover audio), each with its own test.
+### The beat of a model (A.9a to A.9e)
 
-**Task 3. Finish the conversation (step A.9).** The requests `actions`, `mix` and `parts` accept an optional `context`: up to four earlier requests with their outcomes, and the chosen place (track, section, bar, clip, loop). New files: `server/talk-protocol.ts` checks it, `src/core/producer-talk.ts` decides what is sent and what the next steps are, `src/producer-talk.js` keeps the memory in the page and never saves it, `web/islands/ProducerTalk.tsx` shows it. Buttons with the next step only fill in the form, they never send.
+`POST /api/beat` takes the approved plan, one of three steps and the parts written before. It reads and saves no project, so it has no approval token: the browser keeps the beat in memory and saves a new project only when the user decides. A phrase has four bars, one for the calm sections and one for the drop or chorus.
 
-Verified on the combined code. The browser test checks English across all three forms, without excluding the applied status. It also checks the opt-in, the actual request and approval payloads and the reset of consent. The two-account API test now checks all three routes before billing or provider dispatch. The unit, server, parts and main browser suites and the verifier passed. Inspected screenshots at 1440 and 390 pixels. No real service was called.
+- `server/beat-protocol.ts` holds the instructions and the schema, `src/producer-beat.js` the steps in the page, `web/islands/ProducerBeat.tsx` the window. If two artists still sound close, change `beatInstructions` first.
+- Every part also has a `tone` (a named sound of `src/core/beat-sounds.ts`), a `fill` (one bar that leads to the next section) and a `bridge` word.
+- `server/reference.ts` reads one article of the English Wikipedia when the user agrees. At most 8 requests a minute for all accounts, and it obeys `Retry-After`. The text is untrusted data.
+- A beat costs 4 credits with its plan, the site allows 8 a day for an account, so two beats a day. A closed tab loses a beat that was not saved.
+- Groq allows about 8000 tokens a minute on the free plan and an answer has at most 4096. Check the size of a request before you add a field.
 
-Keep select(), prepare() and engineView() in src/coproducer.js independent of producerTalk for tests/engine-groups.mjs. The 6500-character limit remains an estimate.
+Not checked: a beat of a real model by ear. Known: some recordings in `src/pack.json` have a note that is an octave or more off (for example `v415`, `v416`, `v492`). Beats do not use them, old projects do, so they were left as they are.
 
-**Task 4. The rest of step 4.13.** Follow the checklist in the migration plan. Follow `.agents/skills/migrate-ui-to-react/SKILL.md`: the test comes first and passes on the old code, then the same test passes on the new one. Texts go word for word to `tr()` and `src/english.js`. If a Ukrainian text already has another English one there, keep the pair where it is.
-
-- Limiter comparison is complete in `web/islands/LimiterCompare.tsx`. Mastering is complete in `web/islands/Mastering.tsx`. The component sends five numeric parameters for refinement and application. Rendering, metrics, playback and project checks stay in `src/mastering.js`. Reopening the dialog ignores the previous queued close. Tests: `tests/limiter-browser.mjs`, `tests/mastering-browser.mjs`.
-- `web/islands/AudioLayers.tsx` controls the three actions and progress. `src/separate.js` checks the open dialog, document, revision, track and clip before publishing a result. `tests/audio-layers-browser.mjs` checks the stereo double, four tracks, ZIP export, undo and cancellation.
-- The right column is complete: `web/islands/ProducerPanel.tsx` (head, tools, place, model list, one of four parts) and `web/islands/LocalProducer.tsx` (rules without a model). `tests/producer-panel-browser.mjs` passed on the old and the new page. Positions, colors, fonts and texts were equal in 34 states at 1440 and 390 pixels.
-
-**Task 5. The model writes a whole beat. Done on 29 December 2026 with fake providers** (step A.9a in the plan). `POST /api/beat` takes the approved plan, one of three steps and the parts written before. It reads and saves no project, so it has no approval token: the browser keeps the beat in memory and saves a new project only when the user decides. A phrase has four bars, one for the calm sections and one for the drop or chorus. Limits: the site allows 8 credits a day, so two beats a day; a closed tab loses a beat that was not saved. Open: real requests to Groq and the judgement of the owner by ear. If two artists still sound close, change `beatInstructions` in `server/beat-protocol.ts` first.
-
-**Task 5 went on the same day** (steps A.9b, A.9c and A.9d): the model writes a bar that leads to the next section, chooses named sounds of the studio library for every part, and gets a few sentences of Wikipedia about the artist. Checked with fake providers, the lookup also by hand on real articles. Not checked: a real beat of a model by ear. Known: some recordings in `src/pack.json` have a note that is an octave or more off (for example `v415`, `v416`, `v492`), beats do not use them, old projects do, so they were left as they are.
+Keep `select()`, `prepare()` and `engineView()` in `src/coproducer.js` independent of `producerTalk` for `tests/engine-groups.mjs`.
 
 ### Only with a clear yes of the owner
 
@@ -224,13 +203,13 @@ Keep select(), prepare() and engineView() in src/coproducer.js independent of pr
 - An update of the studio in Docker on the computer of the owner. It runs `d2990f8` and holds real projects: copy its database first and close all its tabs.
 - A higher limit than 128 MiB for an account (`capacity` in `server/projects.ts`).
 - Every step marked **ask** in the plan: Git history (0.4), the project worker (0.6), the database and the old scripts (1.4, 1.5), `dist/Studio.html` (5.2), opening the site (A.12), the subscription (A.13).
-- Deleting the 52 old folders `tests/sound-chrome-*` (252 MB, ignored by Git).
+- Deleting the 60 old folders `tests/sound-chrome-*` (304 MB, ignored by Git).
 
 The owner also tries the AI in the page and judges the music by ear (A.3).
 
 ### The computer
 
-The owner uses it at the same time. Run one heavy command at a time and stop at once when asked. `npm test` takes about two minutes. `test:speed`, `timing-browser` and `limiter-browser` measure time and need a quiet computer. Some files of the working copy have CRLF, keep the line endings as they are.
+The owner uses it at the same time. Run one heavy command at a time and stop at once when asked. `npm test` takes a few minutes, because the tests that measure time and the one that writes much to the disk run alone. `test:speed`, `timing-browser` and `limiter-browser` measure time and need a quiet computer. Some files of the working copy have CRLF, keep the line endings as they are.
 
 ## 5. Rules that are easy to break
 
