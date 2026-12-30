@@ -128,7 +128,7 @@ await withStudio(async () => {
 
   await check('A/B: listen, keep, switch, undo, two languages', async () => {
     const r = await E(`(async()=>{const seen={};
-      const x=song([1,2,3].map(()=>audio('l',[0,8,16].map(s=>clip(loud,s)))),[fx('limit',.92)]);switchTo(x,[],false);tab='studio';masterEdit=true;pane='fx';bar=0;render();
+      const x=song([1,2,3].map(()=>audio('l',[0,8,16].map(s=>clip(loud,s)))),[fx('limit',.92)]);switchTo(x,[],false);tab='studio';masterEdit=true;pane='fx';bar=0;refreshProject();
       const open=async()=>{await new Promise(r=>setTimeout(r,60));await until(()=>document.querySelector('.compareLimiter'));document.querySelector('.compareLimiter').click();await until(()=>document.querySelector('[data-limiter=b]'))};
       const loops=[],create=AudioContext.prototype.createBufferSource;AudioContext.prototype.createBufferSource=function(){const s=create.call(this);loops.push(s);return s};
       for(const lang of ['en','uk']){language=lang;await open();seen[lang]=$('limiterContent').textContent;

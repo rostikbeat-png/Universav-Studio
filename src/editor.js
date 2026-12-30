@@ -1,5 +1,6 @@
+import { refreshViewport } from './workspace.js';
 import { cache, clipBuf, context, decode, live, playing, preview, voice } from './audio.js';
-import { dbText, render, resumeRange } from './desktop.js';
+import { dbText, resumeRange } from './desktop.js';
 import { tr } from './i18n.js';
 import { commit } from './io.js';
 import { $, bank, fx, instruments, kit, limiter, num, pool, seed, track } from './music.js';
@@ -89,7 +90,7 @@ function noteClick(n, s, i = -1) {
   if (!guard()) return;
   if (i >= 0) {
     pickOnly(i);
-    render("view");
+    refreshViewport();
     return;
   }
   pickOnly(current().notes.length);
@@ -107,7 +108,7 @@ function adjust(i, k, v) {
   let t = i < 0 ? documentStore.project.master : documentStore.project.tracks[i];
   if (t.lock) {
     notify(tr("Доріжку заблоковано"));
-    render("view");
+    refreshViewport();
     return;
   }
   commit(t.name || tr("Майстер"), () => (t[k] = v), true);

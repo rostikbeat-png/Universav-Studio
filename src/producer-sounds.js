@@ -1,9 +1,9 @@
+import { refreshProject } from './workspace.js';
 import { localDesk } from './account.js';
 import { audioTools } from './audio-tools.js';
 import { bytes, decode, previewNode, previewPart, stop } from './audio.js';
 import { coProducer } from './coproducer.js';
 import { hearSound, stopSound } from './desk.js';
-import { render } from './desktop.js';
 import { current, guard, sliceAudio } from './editor.js';
 import { tr } from './i18n.js';
 import { place } from './io.js';
@@ -220,7 +220,7 @@ const producerSounds = (() => {
     editorSettings.masterEdit = false;
     viewport.mobileOpen = false;
     if (editorNavigation.panelState === 'top') editorNavigation.panelState = 'both';
-    render();
+    refreshProject();
     await sliceAudio(even ? count : 0);
     const box = $('pads')?.closest('details');
     if (box) { box.open = true; box.scrollIntoView({ block:'nearest' }); }

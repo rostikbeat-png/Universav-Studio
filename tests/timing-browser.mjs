@@ -128,7 +128,7 @@ await withStudio(async () => {
     };
     window.takes=async(rack,starts,input)=>{
       const c=context();await c.resume();
-      switchTo(song([audio('Source',[4,8,12,20,24,28].map(s=>clip(pulse,s)),rack)]),[],false);tab='studio';render();
+      switchTo(song([audio('Source',[4,8,12,20,24,28].map(s=>clip(pulse,s)),rack)]),[],false);tab='studio';refreshProject();
       const devices=navigator.mediaDevices.getUserMedia,begin=MediaRecorder.prototype.start,out=[],queue=[...starts];let repeats=0;
       try{
         while(queue.length){

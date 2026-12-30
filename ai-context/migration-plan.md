@@ -124,7 +124,7 @@ Small and independent pieces first.
   - [x] Arrangement tools, clip actions and zoom
   - [x] Track labels, mixer controls, effect shortcuts and recording arm
   - [x] MIDI and audio clips, waveforms, drag and drop, mute and split
-- [ ] **4.12** State from `io.js` moves to a typed store. Remove `render()`, `bridge.js` and the last global names.
+- [x] **4.12** State from `io.js` moves to a typed store. Remove `render()`, `bridge.js` and the last global names.
   - [x] Typed undo/redo history, indexed restore, offline snapshots and shared edit publication
   - [x] Typed document, revision and active session lifecycle, including approved AI replacements
   - [x] Track, clip and note selection with bounds checks after restore
@@ -137,14 +137,15 @@ Small and independent pieces first.
     - [x] Export actions and keyboard project export use the document store; imports and the live audio engine use the same document reference
     - [x] The alias `rev` is gone, everything reads `documentStore.revision`
     - [x] All application readers use documentStore.project. The test driver alone exposes the old shorthand.
-  - [ ] Replace full redraws and retire the temporary bridge
+  - [x] Replace full redraws and retire the temporary bridge
+    - [x] `src/workspace.js` updates the project, selection or viewport separately. The shell remounts on structural changes.
     - [x] Typed selector subscriptions for in-place document snapshots and narrow non-audio islands
-    - [x] Small React panels, including project-home filters/cards/history, use narrow bridge subscriptions
+    - [x] Small React panels, including project-home filters/cards/history, use narrow view store subscriptions
     - [x] Audit of all callers of render(): `ai-context/render-audit.md`
     - [x] Phased replacement of full render(). The owner approved the order on 29 December 2026, details in `ai-context/render-audit.md`
       - [x] The transport stays in the page after an edit
       - [x] The lower editor stays in the page after an edit (`showPane` in `roll.js`; the audio pane is always new)
-      - [x] Zoom, clip tools and picked notes leave both side panels alone; track, bar and cycle keep the sound list (`render('view')`, `render('place')`)
+      - [x] Zoom, clip tools and picked notes leave both side panels alone; track, bar and cycle keep the sound list (`refreshViewport()`, `refreshSelection()`)
       - [x] An edit keeps the sound browser, its filter and its scroll position (`soundStock` in `desk.js`)
       - [x] The producer panel is still created anew by `drawProducer()`, and this stays: a consent is never kept for another request, and the redraw takes 2 ms in a project with 60 tracks (measured on 29 December 2026)
     - [x] React imports the view store and eight groups of actions without a global bridge.
@@ -181,7 +182,7 @@ Order from the audit of 28 December 2026. 6.1 and 6.2 protect user work, so they
 - [x] **6.2a Smooth limiter**: look-ahead limiter for new projects, the hard clip stays in old ones until the user switches in the A/B dialog.
   Check: `tests/limiter-browser.mjs` in `npm run test:audio`: ceiling, distortion, dynamics, timing, old files, A/B. It limits sample peaks. Do not call it true-peak.
 - [x] **6.3 Speed**: the timeline is updated in place, undo and offline saves share unchanged tracks.
-  Check: `npm run test:speed` (part of `test:browser`): one edit takes under 50 ms with 24 tracks and 11,500 notes. The first CI run (28 December 2026) passed with 36.2, 4.7 and 38.4 ms. Eight local runs gave the same medians within 3 ms, twice slower hardware misses the limit (numbers in `docs/HANDOFF.md`). Since 29 December 2026 the test also covers 60 tracks and 59,000 notes. Do not raise the limit. The other panels still go through `render()`, see 4.12.
+  Check: `npm run test:speed` (part of `test:browser`): one edit takes under 50 ms with 24 tracks and 11,500 notes. The first CI run (28 December 2026) passed with 36.2, 4.7 and 38.4 ms. Eight local runs gave the same medians within 3 ms, twice slower hardware misses the limit (numbers in `docs/HANDOFF.md`). Since 29 December 2026 the test also covers 60 tracks and 59,000 notes. Do not raise the limit. See 4.12 for panel updates.
 - [x] **6.3a Import without `rack`**: a missing `rack` takes the defaults of the studio, as a file without `master` always did: the hard limiter for the master, no effects for a track. A damaged list is refused with the name of the track.
   Check: `tests/session.mjs` covers missing, `null` and damaged `rack` for the master and for a track. Old files give the same project as before.
 - [x] **6.4 Audio storage on the server** outside the project JSON. Parts of 3 MiB in the tables `audio` and `audio_use`, only new sounds are sent. Old projects move with their next save, nothing is converted at the start.

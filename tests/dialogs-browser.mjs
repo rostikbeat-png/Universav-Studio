@@ -187,7 +187,7 @@ async function checkSessionDialogs(E, send, wait, is) {
   await is(stored, [true, false], 'deleted from the database');
   await E('showBin()');
   await is("[text().includes('Кошик порожній'),buttons().length]", [true, 0]);
-  await E("$('modal').close();changeRow('t-one',row=>({...row,removed:1})).then(()=>projectRows.purge('t-one')).then(()=>{archived=oldTrash;render()})");
+  await E("$('modal').close();changeRow('t-one',row=>({...row,removed:1})).then(()=>projectRows.purge('t-one')).then(()=>{archived=oldTrash;refreshProject()})");
   await is(stored, [false, false]);
 
   // Sound details: the library is read-only, own sounds have tags, a root note and a tempo

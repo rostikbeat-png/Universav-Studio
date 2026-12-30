@@ -99,8 +99,8 @@ async function wait(condition) {
 }
 async function checkHelp() {
   const initial = await E('language');
-  await E(`window.helpSubscriptions=0;window.originalSubscribe=studioBridge.subscribe;
-    studioBridge.subscribe=fn=>{
+  await E(`window.helpSubscriptions=0;window.originalSubscribe=studio.subscribe;
+    studio.subscribe=fn=>{
       const remove=originalSubscribe(fn);helpSubscriptions++;
       return ()=>{helpSubscriptions--;remove()};
     };`);
@@ -108,7 +108,7 @@ async function checkHelp() {
     for (const lang of ['uk','en']) {
       if (await E('language')!==lang) await E('toggleLanguage()');
       for (let i=0;i<2;i++) {
-        await E("render()");
+        await E("refreshProject()");
         await wait("helpSubscriptions>=0");
         await E("helpSubscriptionsBaseline=helpSubscriptions;document.querySelector('.helpBtn').click()");
         await wait("document.querySelectorAll('studio-help-dialog .shortcuts kbd').length===11 && helpSubscriptions===helpSubscriptionsBaseline+1");
@@ -121,7 +121,7 @@ async function checkHelp() {
       }
     }
   } finally {
-    await E("studioBridge.subscribe=originalSubscribe;delete window.originalSubscribe;delete window.helpSubscriptions");
+    await E("studio.subscribe=originalSubscribe;delete window.originalSubscribe;delete window.helpSubscriptions");
     if (await E('language')!==initial) await E('toggleLanguage()');
   }
   console.log('PASS React guide in both languages, reopen and unsubscribe');
@@ -413,7 +413,7 @@ try {
   await checkHelp();
   for (const [w,h] of [[320,640],[390,844],[740,768],[1051,780],[1280,720],[1440,950]]) {
     await size(w,h);
-    const off = await E(`render(); Array.from(document.querySelectorAll('header,.transport,#app,.workspace,.desk,.readout,.transportCore,.editorTop')).filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>[el.className,el.scrollWidth-el.clientWidth])`);
+    const off = await E(`refreshProject(); Array.from(document.querySelectorAll('header,.transport,#app,.workspace,.desk,.readout,.transportCore,.editorTop')).filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>[el.className,el.scrollWidth-el.clientWidth])`);
     assert.deepEqual(off,[],`overflow ${w}: ${JSON.stringify(off)}`);
   }
   assert.ok(await E(`readMidi(midi(p)).out.length>0 && $('roll')!==null`));

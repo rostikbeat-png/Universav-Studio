@@ -1,5 +1,6 @@
+import { refreshProject } from './workspace.js';
 import { decode, preview, silencePreview } from './audio.js';
-import { compact, layoutPanels, render, transportUI } from './desktop.js';
+import { compact, layoutPanels, transportUI } from './desktop.js';
 import { current, guard, newTrack } from './editor.js';
 import { english } from './english.js';
 import { tr } from './i18n.js';
@@ -25,7 +26,7 @@ function toggleBrowser() {
   if (compact()) browserState.drawer = !browserState.drawer;
   else remember("browser8", browserVisible = !browserVisible);
   stopSound();
-  render();
+  refreshProject();
 }
 function resizeSide(e, left) {
   const handle = e.currentTarget;

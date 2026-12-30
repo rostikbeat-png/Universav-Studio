@@ -143,9 +143,9 @@ export async function checkOfflineDialogs(E) {
   await is("[heading(),buttons(),$('modal').innerText.includes('Import the file on another computer. Shared editing requires the local server.')]", ['Share project', ['Project with audio · JSON'], true]);
   await E("$('modal').close();toggleLanguage()");
   await is("lines($('saveNotice'))[1]", 'Обидві версії збережено. Зміни з іншої вкладки: «A» (у кошику). Зміни з цієї вкладки: «B».');
-  await E("render();$('saveNotice').querySelector('button').click()");
+  await E("refreshProject();$('saveNotice').querySelector('button').click()");
   await is("[!!$('saveNotice'),saveNotice]", [false, null]);
-  await E('render()');
+  await E('refreshProject()');
   await is("!!$('saveNotice')", false, 'a closed notice stays closed');
   if (initial !== 'uk') await E('toggleLanguage()');
   console.log('PASS offline sharing and the notice about a second tab in both languages');

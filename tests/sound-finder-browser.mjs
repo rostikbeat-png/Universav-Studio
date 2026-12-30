@@ -54,7 +54,7 @@ await withStudio(async () => {
     };
     const x=blankProject(8);x.bpm=120;
     x.tracks.push({...track(7,'Записи','audio'),rack:[],notes:Object.values(found).map((src,i)=>({n:60,v:1,s:i*16,d:[40,16,16,8,16][i],src}))});
-    switchTo(x,[],false);focusTrack(2,2);side=true;render();coProducer.showStudio();
+    switchTo(x,[],false);focusTrack(2,2);side=true;refreshProject();coProducer.showStudio();
     window.card=(i=0)=>document.querySelectorAll('#find-cards article')[i];
     window.buttons=(i=0)=>[...card(i).querySelectorAll('button')];
     window.add=(i=0)=>card(i).querySelector('.remoteClip');
@@ -116,7 +116,7 @@ await withStudio(async () => {
     await is('[p.tracks.length,p.tracks[2].inst,p.tracks[2].sample]', [8, 'sample', id]);
     await E('recall()');
     assert.equal(await E('JSON.stringify(p.tracks)'), whole);
-    await E('current().lock=true;render();add().click();current().lock=false;render()');
+    await E('current().lock=true;refreshProject();add().click();current().lock=false;refreshProject()');
     await is(`[editHistory.past.length,p.tracks.length]`, [steps, 8], 'a locked track is refused');
   });
 

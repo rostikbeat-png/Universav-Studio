@@ -1,6 +1,7 @@
+import { refreshProject } from '../workspace.js';
 import { previewPart, stop } from '../audio.js';
 import { coProducer } from '../coproducer.js';
-import { drawProducer, render } from '../desktop.js';
+import { drawProducer } from '../desktop.js';
 import { current } from '../editor.js';
 import { tr } from '../i18n.js';
 import { commit, recall } from '../io.js';
@@ -19,7 +20,7 @@ const producerControls = {
     remote:coProducer.mixer() && !coProducer.local(), hosted, body:coProducer.body(),
     track:editorSelection.track + 1, name:current().name, bar:editorNavigation.bar + 1, bars:bars(documentStore.project), tone:ton(documentStore.project), bpm:documentStore.project.bpm,
   }),
-  swapSides() { homeState.leftProducer = !homeState.leftProducer; render(); },
+  swapSides() { homeState.leftProducer = !homeState.leftProducer; refreshProject(); },
   openHistory: () => timelineHistory(),
   localProducer: () => localProducerView(),
   askProducer: text => ask(text),

@@ -37,7 +37,7 @@ export async function checkDesk(E,send,wait,size) {
   await shot('blank-1366');
   for(const [w,h] of [[1366,768],[1920,1080]]) {
     await size(w,h);
-    const dims=await E(`render();[$('arr').clientWidth,$('arr').clientHeight,$('roll').clientHeight,$('label0').offsetWidth,
+    const dims=await E(`refreshProject();[$('arr').clientWidth,$('arr').clientHeight,$('roll').clientHeight,$('label0').offsetWidth,
       document.querySelectorAll('.label:not(#label0)').length,document.querySelector('.racktop .rail').scrollWidth-document.querySelector('.racktop .rail').clientWidth]`);
     console.log(w,'arrangement w/h, roll h, header w, tracks, tools overflow',dims);
     assert.ok(dims[0]>=w*.56 && dims[1]>=330 && dims[2]>=100);
@@ -60,7 +60,7 @@ export async function checkDesk(E,send,wait,size) {
   }
   // Inline gain/pan are real model controls, survive a redraw and undo together with track edits.
   const gain=await E('p.tracks[0].vol');
-  await E(`$('vol0').value='.63';$('vol0').dispatchEvent(new Event('change'));$('pan0').value='-.25';$('pan0').dispatchEvent(new Event('change'));render()`);
+  await E(`$('vol0').value='.63';$('vol0').dispatchEvent(new Event('change'));$('pan0').value='-.25';$('pan0').dispatchEvent(new Event('change'));refreshProject()`);
   assert.deepEqual(await E('[p.tracks[0].vol,p.tracks[0].pan,+$("vol0").value,+$("pan0").value]'),[.63,-.25,.63,-.25]);
   await E('recall();recall()');
   assert.deepEqual(await E('[p.tracks[0].vol,p.tracks[0].pan]'),[gain,0]);
@@ -96,10 +96,10 @@ export async function checkDesk(E,send,wait,size) {
         t.notes.push({n:i===0?36:i===5?42:60+i,s:b*16+3,d:4,v:.62});
     }
   });focusTrack(6,0);place(PACK[0].id)`);
-  await E(`focusTrack(3,0);$('arr').scrollTop=0;render()`);
+  await E(`focusTrack(3,0);$('arr').scrollTop=0;refreshProject()`);
   await shot('fixture-1920');
   await size(1366,768);
-  await E(`render()`);
+  await E(`refreshProject()`);
   assert.ok(await E(`(()=>{const n=document.querySelector('.mnote').getBoundingClientRect(),
     g=$('roll').getBoundingClientRect(), bottom=document.querySelector('.vLane').getBoundingClientRect();
     return n.top>=g.top && n.bottom<=bottom.top+1})()`),'pitch stays visible after resizing from 1920 to 1366');
@@ -111,7 +111,7 @@ export async function checkDesk(E,send,wait,size) {
   await shot('collapsed-1366');
   await E(`setPanel('top');toggleBrowser();producerToggle();window.snapshot08=JSON.stringify(p)`);
   await size(390,844);
-  await E(`render()`);
+  await E(`refreshProject()`);
   await shot('mobile-390');
   await click('#browserToggle');
   assert.ok(await E(`drawer && $('browser').offsetWidth>200`));
@@ -282,7 +282,7 @@ export async function checkProjectHome(E,send,wait){
       panel.querySelector('#logout') && panel.querySelector('.homeAccount small').textContent===localDesk.profile().email;
   })()`),'account identity, owned storage and credits');
   assert.ok(await E(`(()=>{
-    const actions=studioBridge.actions, original=actions.accountView, rescue=actions.rescueProject;
+    const actions=studio.actions, original=actions.accountView, rescue=actions.rescueProject;
     const calls=[], panel=document.createElement('studio-account-panel');
     try {
       actions.accountView=()=>({...original(), listState:'error',

@@ -1,7 +1,8 @@
+import { refreshProject } from './workspace.js';
 import { archiveCodec } from './archive.js';
 import { localDesk } from './account.js';
 import { bounce, stop } from './audio.js';
-import { render, waveCards } from './desktop.js';
+import { waveCards } from './desktop.js';
 import { current } from './editor.js';
 import { english } from './english.js';
 import { locale, tr } from './i18n.js';
@@ -106,7 +107,7 @@ async function tagAsset(id, tags, root, speed) {
   await put("audio", e);
   if (hosted) save();
   $("modal").close();
-  if($("list"))results(0);else render();
+  if($("list"))results(0);else refreshProject();
 }
 function assign(id, target=current(), pad) {
   if(!documentStore.project.tracks.includes(target)||target.lock) return notify(tr("Спершу зніміть замок доріжки"));

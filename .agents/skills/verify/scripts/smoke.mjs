@@ -101,7 +101,8 @@ try {
   if (url) await check('login page', '', `document.readyState==='complete' && document.getElementById('access') && document.getElementById('language')`);
   else {
     await check('isolated production page', '', `document.readyState==='complete' && document.getElementById('newLocal') &&
-      typeof p==='undefined' && typeof documentStore==='undefined' && typeof studioBridge==='undefined' && typeof render==='undefined'`);
+      typeof p==='undefined' && typeof documentStore==='undefined' && typeof studioBridge==='undefined' && typeof render==='undefined' &&
+      typeof studio==='undefined' && typeof refreshProject==='undefined' && typeof fflate==='undefined'`);
     await check('production editor', "document.getElementById('newLocal').click()", "document.getElementById('arr') && document.getElementById('editor')");
     await wait("document.getElementById('save')?.textContent==='Збережено'");
     await send('Page.navigate', {url:pathToFileURL(testFile(dir)).href});
@@ -110,7 +111,7 @@ try {
     await check('commit', `commit('smoke',()=>{p.bpm=117})`, `p.bpm===117 && editHistory.past.length===1`);
     await check('undo', `recall()`, `p.bpm!==117 && editHistory.future.length===1`);
     for (const pane of ['notes', 'fx', 'mix'])
-      await check('pane ' + pane, `pane='${pane}';render()`, `$('body') && $('body').innerHTML.length>100`);
+      await check('pane ' + pane, `pane='${pane}';refreshProject()`, `$('body') && $('body').innerHTML.length>100`);
     for (const page of ['library', 'reference', 'projects', 'studio'])
       await check('page ' + page, `navTo('${page}')`, `tab==='${page}' && $('main').innerHTML.length>100`);
     for (const dialog of ['exportsPanel', 'helpPanel', 'editSections', 'trackOptions'])
@@ -120,9 +121,9 @@ try {
     await check('Ukrainian', `toggleLanguage()`, `language==='uk' && $('arr')`);
     await check('save and reload format', `window.back=await fromJSON(JSON.parse(projectFile(p)))`, `back.tracks.length===p.tracks.length`);
     await size(390, 844);
-    await check('mobile width', `render()`, `document.body.scrollWidth<=390`);
+    await check('mobile width', `refreshProject()`, `document.body.scrollWidth<=390`);
     await size(1440, 950);
-    await check('desktop again', `render()`, `$('arr')`);
+    await check('desktop again', `refreshProject()`, `$('arr')`);
   }
   step = 'eval';
   if (arg('eval')) console.log(JSON.stringify(await E(arg('eval')), null, 1));

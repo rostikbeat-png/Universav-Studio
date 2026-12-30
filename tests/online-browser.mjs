@@ -12,7 +12,7 @@ export async function checkOnlineHosted(E,wait,size) {
     const wav=audioWav(b),fixture={saved,model,wav,calls:[],hold:null,pending:false,fail:false};
     window.onlineFixture=fixture;
     localDesk.schedule=()=>{}; // verify UI mutation/exports without writes to the shared test session
-    documentStore.open(blankProject());editorSelection.track=3;bar=0;tab='studio';soundMode='local';render();
+    documentStore.open(blankProject());editorSelection.track=3;bar=0;tab='studio';soundMode='local';refreshProject();
     window.fetch=async (url,options)=>{
       if(!['/api/sounds/search','/api/sounds/audio'].includes(url))return saved.fetch(url,options);
       const body=JSON.parse(options.body);fixture.calls.push({url,body,method:options.method,headers:options.headers});
@@ -88,7 +88,7 @@ export async function checkOnlineHosted(E,wait,size) {
     await wait('!onlineImporting');
     assert.equal(await E('projectData(p).assets.length'),1);
     // The producer panel: a local search sends nothing, only its own button asks the catalogue.
-    await E(`navTo('studio');side=true;render();coProducer.showStudio();coProducer.chooseStudio('find-sound');onlineFixture.calls.length=0;
+    await E(`navTo('studio');side=true;refreshProject();coProducer.showStudio();coProducer.chooseStudio('find-sound');onlineFixture.calls.length=0;
       $('find-text').value='тихе піаніно';$('find-text').dispatchEvent(new Event('input',{bubbles:true}));$('find-send').click()`);
     await wait(`$('find-cards') && !$('find-send').disabled`);
     assert.equal(await E('onlineFixture.calls.length'),0);
@@ -104,7 +104,7 @@ export async function checkOnlineHosted(E,wait,size) {
     await E(`(()=>{const s=onlineFixture.saved;stop();const ids=Object.keys(bank).filter(id=>!s.bankIds.has(id));for(const id of ids){delete bank[id];decoded.delete(id)}
       documentStore.open(s.p,s.history,s.future);
       ({sel:editorSelection.track,bar,tab,pane,focused:editorSelection.note,clipIndex:editorSelection.clip,masterEdit,saveState,soundMode,onlineSource,language}=s);
-      Object.assign(onlineStates,s.onlineStates);localDesk.schedule=s.schedule;window.fetch=s.fetch;document.documentElement.lang=language;render();delete window.onlineFixture;delete window.fixtureTrack;})()`);
+      Object.assign(onlineStates,s.onlineStates);localDesk.schedule=s.schedule;window.fetch=s.fetch;document.documentElement.lang=language;refreshProject();delete window.onlineFixture;delete window.fixtureTrack;})()`);
   }
 }
 export async function checkOnlineOffline(E) {

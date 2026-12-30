@@ -1,7 +1,7 @@
+import { refreshProject } from './workspace.js';
 import { localDesk } from './account.js';
 import { context, decoded, preview, previewNode } from './audio.js';
 import { previewTicket, stopSound } from './desk.js';
-import { render } from './desktop.js';
 import { current, guard } from './editor.js';
 import { tr } from './i18n.js';
 import { addAsset, place, projectData } from './io.js';
@@ -43,7 +43,7 @@ function setSoundMode(mode) {
   if(mode===soundSource.soundMode)return;
   stopSound();
   soundSource.soundMode=mode==="online"?"online":"local";
-  render();
+  refreshProject();
 }
 function onlinePanel(rail) {
   const tag = rail ? 'studio-online-rail' : 'studio-online';
@@ -51,7 +51,7 @@ function onlinePanel(rail) {
 }
 function selectOnlineSource(source) {
   if(!Object.hasOwn(onlineSources,source)||source===onlineSource)return;
-  stopSound();onlineSource=source;render();
+  stopSound();onlineSource=source;refreshProject();
 }
 function quickOnlineSearch(q){
   if(onlineState().busy)return;

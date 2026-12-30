@@ -1,24 +1,18 @@
-import { referencePanel } from './analysis.js';
+import { refreshProject, refreshSelection, refreshViewport } from './workspace.js';
 import { audible, decode, live, play, playing } from './audio.js';
 import { coProducer } from './coproducer.js';
-import { browserVisible, browserWidth, midiRegions, paintBrowser, producerWidth, resizeSide,
-  soundPlace, soundStock, toggleBrowser } from './desk.js';
-import { language, tr } from './i18n.js';
-import { commit, paintSaveNotice, rec } from './io.js';
+import { browserVisible, browserWidth, midiRegions, producerWidth } from './desk.js';
+import { tr } from './i18n.js';
+import { commit, rec } from './io.js';
 import { showMaster } from './mixing.js';
 import { $, bank, clamp, colors, copy, fxnames, icons, instruments, kitNames, soundName } from './music.js';
 import { bars, projectCycleRange, secAt, unit } from './offline-core.ts';
-import { homeMasthead, library, projectPanel } from './panels.js';
-import { autoScroll, editor, noteH, resetPick, rollA, rollB } from './roll.js';
+import { editor, resetPick, rollA, rollB } from './roll.js';
 import { customCycle } from './session.js';
-import { browserState, documentStore, editHistory, editorNavigation, editorSelection, homeState,
-  layoutState, playbackState, pref, remember, sessionState, viewport } from './state.js';
-import { fail, icon, modal, notify, producerToggle, revealBar, side, waveSvg } from './ui.js';
-import { notifyViews } from './view-store.js';
+import { browserState, documentStore, editHistory, editorNavigation, editorSelection, layoutState, playbackState, remember, sessionState, viewport } from './state.js';
+import { fail, icon, modal, notify, waveSvg } from './ui.js';
 
 let modeButton = false,
-  previousRollHeight = 0,
-  studioFrame = "",
   compact = () => innerWidth <= 1050,
   smallScreen = () => innerWidth < 740;
 const markers = {
@@ -52,99 +46,6 @@ function masthead() {
 function transport() {
   return '<studio-transport style="display:contents"></studio-transport>';
 }
-// What changed says which side panels stay as they are:
-// "view" only the look of the timeline or the editor, for example zoom or the selected notes,
-// "place" the selected track, bar, clip or cycle: the producer works on it, the sound list does not change.
-// Without it everything can be different, for example after an edit. The sound list then stays while the library is the same.
-function render(changed) {
-  paintSaveNotice();
-  if (!["studio","library","projects","reference"].includes(editorNavigation.tab)) editorNavigation.tab="studio";
-  if(editorNavigation.tab==="projects" || !documentStore.active){
-    editorNavigation.tab="projects";
-    $("app").innerHTML=homeMasthead()+'<main class="homePage page" id="main"></main>';
-    projectPanel();
-    notifyViews();
-    return;
-  }
-  // Finish a half typed value first. Otherwise its edit would run while the page is being replaced
-  // below, and render again in the middle of it.
-  if (document.activeElement?.closest("#app")) document.activeElement.blur();
-  const browserScroll=$("sounds")?.scrollTop||0;
-  let lastroll = $("roll")?.dataset.fingerprint,
-    scr = $("arr"),
-    sx = scr?.scrollLeft || 0,
-    sy = scr?.scrollTop || 0,
-    oldNoteH = noteH,
-    rollTop = $("roll")?.scrollTop,
-    rollLeft = $("roll")?.scrollLeft || 0,
-    oldMix = $("mix") ? $("body").scrollLeft : 0,
-    oldAside = $("talk")?.scrollTop || 0;
-  let modalSide = viewport.mobileOpen && compact(), studio=editorNavigation.tab==="studio";
-  const left=studio && (compact()?browserState.drawer:browserVisible);
-  const frame = `<div class="workspace ${homeState.leftProducer?"flip":""} ${side && studio ? "" : "hidden"}">
-      ${left?`<div id="browser"></div><div class="grip leftGrip"></div>`:""}
-      <main class="${studio ? "desk" : "page"}" id="main"></main>
-      ${modalSide || (compact() && left) ? `<button class="shade" aria-label="${tr("Закрити панель")}"></button>` : ""}
-      ${studio&&side?`<div class="grip"></div>`:""}
-      <aside id="aside" class="${modalSide ? "open" : ""}"></aside></div>`;
-  // While the panels stay the same, the timeline stays in the page and updates only what changed.
-  // Rebuilding it for every edit is the slowest part in a large project.
-  const key = [documentStore.project.id, language, frame].join("|"),
-    timeline = studio && key === studioFrame ? document.querySelector("#main > studio-timeline") : null,
-    kept = !!timeline && !!scr;
-  studioFrame = studio ? key : "";
-  if (kept) document.querySelector("#app > studio-transport").refresh();
-  else {
-    $("app").innerHTML = masthead() + transport() + frame;
-    for (const grip of $("app").querySelectorAll(".workspace > .grip")) {
-      grip.onpointerdown = event => resizeSide(event, grip.classList.contains("leftGrip"));
-    }
-    const shade = $("app").querySelector(".workspace > .shade");
-    if (shade) shade.onclick = modalSide ? producerToggle : toggleBrowser;
-  }
-  updateUndo();
-  // Sizes and side panels come first: reading a scroll position then needs one layout, not three.
-  layoutPanels();
-  if (!kept || changed !== "view") drawProducer();
-  if (editorNavigation.tab === "studio") {
-    // The list has its own filter, page and scroll position. It is made again only when a sound came or went.
-    if(left && kept && (changed || $("browser").dataset.stock===soundStock())) $("browser").querySelector(".destination").textContent=soundPlace();
-    else if(left) {paintBrowser();$("sounds").scrollTop=browserScroll;}
-    if (kept) refreshTimeline(timeline);
-    else arrange();
-    editor();
-    $("arr").scrollLeft = sx;
-    $("arr").scrollTop = sy;
-    if (viewport.scrollToBar) {
-      revealBar();
-      viewport.scrollToBar = false;
-    }
-    if ($("roll")) {
-      let prev = $("roll").dataset;
-      if (lastroll === prev.fingerprint) {
-        // Keep the pitch at the center when viewport or note-row height changes.
-        const h = $("roll").clientHeight;
-        $("roll").scrollTop = previousRollHeight && h && rollTop != null
-          ? (rollTop + (previousRollHeight - 24) / 2) * noteH / oldNoteH - (h - 24) / 2
-          : autoScroll();
-        $("roll").scrollLeft = rollLeft;
-      } else {
-        $("roll").scrollTop = autoScroll();
-        $("roll").scrollLeft =
-          ((editorNavigation.bar - rollA / 16) / (rollB - rollA)) * 16 * $("field").clientWidth;
-      }
-    }
-    previousRollHeight = $("roll")?.clientHeight || 0;
-    if ($("mix")) $("body").scrollLeft = oldMix;
-  } else if (editorNavigation.tab === "library") library();
-  else if (editorNavigation.tab === "projects") projectPanel();
-  else referencePanel();
-  if ($("talk") && !(kept && changed === "view")) $("talk").scrollTop = oldAside;
-  transportUI();
-  let active = document.querySelector("nav .active");
-  if (active) active.scrollIntoView({ block: "nearest", inline: "nearest" });
-  notifyViews();
-}
 function layoutPanels() {
   let m = $("main");
   if (!m?.classList.contains("desk")) return;
@@ -157,7 +58,7 @@ function layoutPanels() {
 }
 function setPanel(v) {
   editorNavigation.panelState = editorNavigation.panelState === v ? "both" : v;
-  render();
+  refreshProject();
 }
 function splitter(e) {
   if (editorNavigation.panelState !== "both") return;
@@ -177,21 +78,21 @@ function splitter(e) {
 window.addEventListener("resize", () => {
   if (!documentStore.project) return;
   if (!compact()) viewport.mobileOpen = browserState.drawer = false;
-  if ($("main")?.classList.contains("desk") && !!$("browser")!==(compact()?browserState.drawer:browserVisible)) return render();
+  if ($("main")?.classList.contains("desk") && !!$("browser")!==(compact()?browserState.drawer:browserVisible)) return refreshProject();
   layoutPanels();
-  if ($("roll")) render();
+  if ($("roll")) refreshProject();
   transportUI();
 });
 function fitTimeline() {
   const w=$("arr").clientWidth-$("label0").offsetWidth;
   viewport.zoom=clamp(w/(bars(documentStore.project)*76),.005,1);
   $("arr").scrollLeft = 0;
-  render("view");
+  refreshViewport();
 }
 function zoomTime(f) {
   viewport.zoom = clamp(viewport.zoom * f, 0.05, 6);
   viewport.scrollToBar = true;
-  render("view");
+  refreshViewport();
 }
 function buttonState(k, on) {
   const button = $(k);
@@ -256,7 +157,7 @@ function setCycle(mode) {
   layoutState.loopMode = mode;
   playbackState.loop = true;
   if (playing) resumeRange();
-  render("place");
+  refreshSelection();
 }
 function toggleLoop() {
   playbackState.loop = !playbackState.loop;
@@ -430,7 +331,7 @@ function moveTimelineClip(e, i, j) {
       )
     ) {
       notify(tr("Тут уже є звук. Вибери вільне місце."));
-      render("view");
+      refreshViewport();
       return;
     }
     commit(duplicate ? tr("Копія кліпу") : tr("Перенесення кліпу"), () => {
@@ -489,7 +390,7 @@ function miniature(x) {
     .join("")}</svg>`;
 }
 
-export { clearLane, cloneTrack, compact, cycleRange, dbText, dialogTrack, drawProducer, fitTimeline,
-  helpPanel, layoutPanels, markers, moveTimelineClip, rename, render, resumeRange, setCycle, setPanel,
+export { arrange, masthead, refreshTimeline, transport, clearLane, cloneTrack, compact, cycleRange, dbText, dialogTrack, drawProducer, fitTimeline,
+  helpPanel, layoutPanels, markers, moveTimelineClip, rename, resumeRange, setCycle, setPanel,
   setTrackName, smallScreen, splitter, timelineLane, timerLabel, toggleLoop, trackOptions,
   transportUI, updateUndo, waveCards, zoomTime };

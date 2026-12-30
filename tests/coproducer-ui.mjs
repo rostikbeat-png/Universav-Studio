@@ -92,7 +92,7 @@ export async function checkCoProducerTools(E,wait) {
   assert.ok(await E("Array.from($('studio-scope').options).map(o=>o.value).join('|')==='clip|track|section|mix'"));
   await choose(E,"pitch");assert.ok(await E("!!$('studio-send')"));
   if(await E("audioTools.supports('mid-side')")){await choose(E,"mid-side");assert.ok(await E("$('studio-op').value==='mid-side'"));}
-  await E("coProducer.select('');Object.assign(window,{});{const s=JSON.parse("+JSON.stringify(selection)+");editorSelection.track=s.sel;bar=s.bar;pane=s.pane;editorSelection.note=s.focused;editorSelection.clip=s.clipIndex;masterEdit=s.masterEdit;render();}");
+  await E("coProducer.select('');Object.assign(window,{});{const s=JSON.parse("+JSON.stringify(selection)+");editorSelection.track=s.sel;bar=s.bar;pane=s.pane;editorSelection.note=s.focused;editorSelection.clip=s.clipIndex;masterEdit=s.masterEdit;refreshProject();}");
   assert.equal(await E("JSON.stringify(p)"),before);
   console.log("PASS CoProducer studio controls, local batch preview/reject/apply/undo, stale, locked range, silent original-part fixture, analysis/export actions");
 }

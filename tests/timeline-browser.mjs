@@ -5,7 +5,7 @@ export async function checkTimeline(E, send, wait, size) {
   await E(`switchTo(blankProject(16)); panelState='top'; zoom=1; clipMode='';
     p.tracks[0].notes=[{n:36,s:0,d:1,v:.7},{n:38,s:16,d:1,v:.6}];
     p.tracks[6].notes=[{src:pool('Піаніно')[0].id,n:60,s:0,d:12,v:.7}];
-    customCycle=[2,4]; loop=true; loopMode='range'; render()`);
+    customCycle=[2,4]; loop=true; loopMode='range'; refreshProject()`);
   assert.deepEqual(await E("Array.from(document.querySelectorAll('#ribbon .inRange'), b=>b.textContent)"),['2','3','4']);
   const mouse = (type,x,y,extra={}) => send('Input.dispatchMouseEvent',{
     type,x,y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1,...extra,
@@ -61,7 +61,7 @@ export async function checkTimeline(E, send, wait, size) {
     for (const type of ['mousePressed','mouseReleased']) await mouse(type,x,y);
   };
   // The button changes by itself, no redraw of the page follows.
-  await E(`autoFollow=true;render();
+  await E(`autoFollow=true;refreshProject();
     window.followButton=[...document.querySelectorAll('.rail button')].find(b=>b.title===tr('Слідкувати за курсором')||b.ariaLabel===tr('Слідкувати за курсором'));
     followButton.dataset.test='follow';0`);
   for (const on of [false,true,false,true]) {
@@ -69,8 +69,8 @@ export async function checkTimeline(E, send, wait, size) {
     assert.deepEqual(await E("[autoFollow,followButton.isConnected,followButton.classList.contains('on')]"),[on,true,on],'the follow button shows its state');
   }
   // Something redraws the page while a tempo is half typed: the value is kept and nothing breaks.
-  for (const [redraw,label] of [['render()','Темп'],["commit('Async',()=>{p.tracks[1].vol=.33})",'Async'],['toggleBrowser()','Темп']]) {
-    await E("switchTo(p,[],false);p.bpm=120;render()");
+  for (const [redraw,label] of [['refreshProject()','Темп'],["commit('Async',()=>{p.tracks[1].vol=.33})",'Async'],['toggleBrowser()','Темп']]) {
+    await E("switchTo(p,[],false);p.bpm=120;refreshProject()");
     await click('#bpm');
     await E("$('bpm').select()");
     for (const text of '97') await send('Input.dispatchKeyEvent',{type:'char',text,unmodifiedText:text,key:text});
@@ -78,7 +78,7 @@ export async function checkTimeline(E, send, wait, size) {
     assert.deepEqual(await E(`(()=>{let error='';try{${redraw}}catch(e){error=e.message}
       return [error,p.bpm,$('bpm').value,document.querySelectorAll('#app > studio-transport').length,editHistory.past.some(e=>e.label===tr('${label}'))]})()`),['',97,'97',1,true],redraw);
   }
-  await E("p.tracks[6].lock=true;render()");
+  await E("p.tracks[6].lock=true;refreshProject()");
   await gesture(6,1);
   assert.equal(await E('p.tracks[6].notes[0].s'),0,'locked audio stays put');
   console.log('PASS timeline range, MIDI and audio drag, clip mute, split, undo and lock, one selection after a drag, follow button, half typed tempo');

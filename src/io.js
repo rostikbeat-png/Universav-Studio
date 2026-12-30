@@ -1,8 +1,9 @@
+import { refreshProject } from './workspace.js';
 import { archiveCodec } from './archive.js';
 import { localDesk } from './account.js';
 import { b64, bytes, context, decode, decoded, live, play, playing, stop } from './audio.js';
 import { stopSound } from './desk.js';
-import { drawProducer, render, transportUI, updateUndo } from './desktop.js';
+import { drawProducer, transportUI, updateUndo } from './desktop.js';
 import { current } from './editor.js';
 import { english } from './english.js';
 import { language, locale, tr } from './i18n.js';
@@ -101,7 +102,7 @@ async function init() {
   editorNavigation.tab = "projects";
   sessionState.saveState = "Чернетка · до першої зміни";
   editorSelection.track = 3;
-  render();
+  refreshProject();
   checkStorage();
 }
 if (typeof window!=="undefined") {
@@ -188,7 +189,7 @@ async function keepBothOffline(item, other) {
   listRow(mine);
   offlineQueue.set(id, mine);
   offlineCopies.set(id, {original:other.x.name, removed:!!other.removed});
-  if (editorNavigation.tab === "projects") render();
+  if (editorNavigation.tab === "projects") refreshProject();
 }
 // Recordings added in another tab are in the database, but not in the memory of this one.
 async function loadRowAudio(rows) {
@@ -236,7 +237,7 @@ async function syncOffline() {
     fresh.sort((a, b) => (b.updated || 0) - (a.updated || 0));
     sessionState.projects = fresh.filter(row => !row.removed);
     homeState.archived = fresh.filter(row => row.removed);
-    if (editorNavigation.tab === "projects") render();
+    if (editorNavigation.tab === "projects") refreshProject();
     return;
   }
   const project = documentStore.project, stamp = documentStore.revision;
@@ -309,7 +310,7 @@ async function saveGeneratedProject(x,source){
   if(creationCurrent(source)){
     sessionState.message="";sessionState.saveState="Збережено";
     switchTo(x,[],false);result.opened=true;
-  }else if(editorNavigation.tab==="projects")render();
+  }else if(editorNavigation.tab==="projects")refreshProject();
   return result;
 }
 function resetEditorView() {
@@ -340,7 +341,7 @@ function switchTo(x, h = [], persist = true) {
   resetEditorView();
   documentStore.open(x, h);
   if (persist) save();
-  render();
+  refreshProject();
 }
 function commit(label, fn, keep = false, replacement) {
   if (!keep) stop(false);
@@ -367,7 +368,7 @@ function publishEdit(keep) {
     fail(e);
   }
   try {
-    if (!keep) render();
+    if (!keep) refreshProject();
     else {
       updateUndo();
       notifyViews();
@@ -512,7 +513,7 @@ async function importFiles(input) {
       libraryFilters.query = libraryFilters.loopMood = "";
       libraryFilters.cat = "Власні";
       libraryFilters.favOnly = false;
-      render();
+      refreshProject();
       continue;
     }
     if(/\.(mp4|mov|webm)$/i.test(f.name)){
@@ -526,7 +527,7 @@ async function importFiles(input) {
       libraryFilters.query = libraryFilters.loopMood = "";
       libraryFilters.cat = "Власні";
       libraryFilters.favOnly = false;
-      render();
+      refreshProject();
     } else await place(e.id);
   }
   if (count || skips) notify(tr("Додано ") + count + tr(" · пропущено ") + skips);
@@ -610,7 +611,7 @@ async function startRecording() {
     rec.onstop = async () => {
       stream.getTracks().forEach((t) => t.stop());
       stop();
-      render();
+      refreshProject();
       try {
         const file = new Uint8Array(await new Blob(data).arrayBuffer());
         let e = await addAsset(
@@ -633,7 +634,7 @@ async function startRecording() {
       starts.push(performance.now() / 1000);
       recorder.start();
     }
-    render();
+    refreshProject();
     play(documentStore.project, at).then(() => {
       if (live?.x === project) beat = heardAt(c, live.when + live.bus.delay);
     }).catch(fail);

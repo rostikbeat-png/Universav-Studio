@@ -10,9 +10,9 @@ Browser DAW with an AI CoProducer. The same code gives an offline page (`dist/St
 | --- | --- |
 | Server TypeScript (phase 2) | Done. Compiled to ESM by `tsc` |
 | Pure browser logic in TypeScript (phase 3) | Done. `src/core/`, `src/separate-signal.ts` |
-| React panels (phase 4) | 4.0 to 4.11 and 4.13 done, 4.12 open |
+| React panels (phase 4) | 4.0 through 4.13 done, including the module and workspace migration |
 | AI producer (phase A) | A.1, A.2, A.4 to A.9e and A.11 done. About twenty real Groq requests worked before the whole beat existed. The owner tried a beat: two artists differ, the model seems weak. A.3 stays open |
-| Vite build (5.1) | Done. See the limits below |
+| Vite build (5.1) | Done. Private bundle with a separate project worker |
 | Docker | Works in CI and on the computer of the owner. Loopback port, non-root user |
 | Release (5.2, phase 6) | 6.1 to 6.4a done, 6.5 and 5.2 open. No tags, no GitHub Releases |
 
@@ -154,19 +154,19 @@ The tests use a simulated microphone that reports its true delay. Drivers often 
 
 ### Progress up to 30 December 2026
 
-Everything up to `d2990f8` is on GitHub. `e4a332a` and later commits are local: `git log origin/0.18..HEAD` shows them. Nothing is left half done.
+Run `git log origin/0.18..HEAD` for local work and `git status -sb` for uncommitted changes. The module migration started after `e180b5e`.
 
 - Step 6.4a, step 4.13 and step A.9 (the conversation) are complete.
-- Step 4.12: the header, the transport, the timeline, the lower editor and the sound list stay in the page after an edit. The alias `rev` is gone. The producer panel is created anew on purpose: a consent is never kept for another request, and the redraw takes 2 ms.
+- Step 4.12 complete. `src/workspace.js` separates project, selection and viewport updates. The header, the transport, the timeline, the lower editor and the sound list stay in the page after an edit. The alias `rev` is gone. The producer panel is created anew on purpose: a consent is never kept for another request, and the redraw takes 2 ms.
 - Steps A.9a to A.9e: the model writes a whole beat, see below.
 
-### Next tasks, in this order
+### Completed tasks
 
 One task or sub-item = one local commit after its checks.
 
 **Task 1 complete locally.** On 30 December, delaying the offline Undo write by 1.5 s reproduced the hang after the second guide check. Chrome reported `Page.javascriptDialogOpening` of type `beforeunload` with one write pending. The next `Runtime.evaluate` checking the new document timed out. The test now waits for writes, checks for failures and compares the reopened project ID and mix. It exercises one delayed write on every run. The confirmation in `src/io.js` and the timeout are unchanged. `node tests/browser.mjs` passed alone and with three small unit suites and the 1.5 s delay.
 
-**Task 2. Module graph complete locally.** Vite follows all ES imports from `src/main.js`. The worker remains separate. Only `tests/studio-fixture.mjs` installs the prior test names on a disposable page. Production startup reads no test settings. Keep the main browser, saving, sound, editor and timing tests green when changing this boundary.
+**Task 2 complete locally.** Vite follows all ES imports from `src/main.js`. The worker remains separate. Only `tests/studio-fixture.mjs` installs the prior test names on a disposable page. Production startup reads no test settings. Keep the main browser, saving, sound, editor and timing tests green when changing this boundary.
 
 **Task 3 complete locally.** Genre names are matched as whole words in Ukrainian and English. The producer no longer treats "попередньому" as pop or "average" as rage. `tests/producer-plan.mjs` covers false matches and all 15 genres. `tests/producer-panel-browser.mjs` checks that the proposals edit the current project without applying anything. As before, the scope control selects the bars to edit.
 

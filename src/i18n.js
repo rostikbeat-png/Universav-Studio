@@ -1,4 +1,4 @@
-import { render } from './desktop.js';
+import { refreshProject } from './workspace.js';
 import { english } from './english.js';
 import { $ } from './music.js';
 import { filterHome } from './session.js';
@@ -34,7 +34,7 @@ function toggleLanguage() {
     document.querySelector("studio-sign-in").refresh();
   } else {
     const search = $("projectSearch")?.value;
-    render();
+    refreshProject();
     if (search && $("projectSearch")) {
       $("projectSearch").value = search;
       filterHome(search);

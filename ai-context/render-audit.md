@@ -1,4 +1,8 @@
-# Who calls `render()`
+# Workspace updates
+
+Step 4.12 is complete. The tables below record the original audit. In the current code, `src/workspace.js` handles project changes with `refreshProject()`, track and bar changes with `refreshSelection()`, and zoom and note selection with `refreshViewport()`. The latter two reuse the shell and timeline. Tests compare in-place updates with a fresh mount in `tests/editor-browser.mjs` and `tests/speed-browser.mjs`.
+
+## Original callers of `render()`
 
 Audit of 28 December 2026 for step 4.12. `render()` in `src/desktop.js` is called from about 40 places in `src/`. They fall into five groups. The header, the timeline (step 6.3), the transport and the open pane of the lower editor (29 December 2026) stay in the page when the open panels are the same. The sound browser stays too, until a sound comes to the library or leaves it (`soundStock` in `desk.js`). The producer panel is created again after an edit, but not for zoom, clip tools, arming or picked notes. The audio pane is also always new, because its waveform and slices belong to one clip.
 

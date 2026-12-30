@@ -12,7 +12,7 @@ const ctx=createContext({HTMLElement:class{},customElements:{define(){}},console
  localStorage:{getItem:()=>null},window:{addEventListener(){}},location:{protocol:'file:'},innerWidth:1366,innerHeight:768,clearInterval,setTimeout,clearTimeout,URL,Blob});
 const run=src=>runInContext(src,ctx);
 run(instrument(code,false));
-run(`documentStore.open(blankProject(16));editorSelection.track=3;tab="studio";save=()=>{};render=()=>{};stop=()=>{};fail=e=>{throw e};
+run(`documentStore.open(blankProject(16));editorSelection.track=3;tab="studio";save=()=>{};refreshProject=()=>{};stop=()=>{};fail=e=>{throw e};
 p.tracks[3].notes=[{n:70,s:0,d:6,v:.7},{n:72,s:16,d:4,v:.62}];
 p.tracks[3].rack=[{id:'eq8',v:1,on:true,gains:[1,0,3,-2,0,2,1,-1]}];p.memo='моя нотатка';p.name='<test>';p.sections[0].title='Verse';
 projects=[{x:p,id:p.id,updated:Date.now()}];`);
@@ -26,9 +26,9 @@ assert.ok(run(`(()=>{
 })()`),'copying a section appends its notes at the old end of the project');
 assert.ok(run("shelf().includes('<studio-project-cards') && shelfMap(shelfRows[0]).name==='<test>' && shelfMap(shelfRows[0]).lanes[3][1].includes('1')"));
 run(`const root={innerHTML:""};document.getElementById=k=>['main','body','aside'].includes(k)?root:null;`);
-assert.ok(run("studioBridge.actions.effectsView().rack[0].gains.join() === '1,0,3,-2,0,2,1,-1'"));
-assert.ok(run("studioBridge.actions.timelineTools().total===16 && studioBridge.actions.regionTools().exists"));
-assert.ok(run("studioBridge.actions.timelineTracks().lanes[3].effects[0]==='8-Band EQ'"));
+assert.ok(run("studio.actions.effectsView().rack[0].gains.join() === '1,0,3,-2,0,2,1,-1'"));
+assert.ok(run("studio.actions.timelineTools().total===16 && studio.actions.regionTools().exists"));
+assert.ok(run("studio.actions.timelineTracks().lanes[3].effects[0]==='8-Band EQ'"));
 for(const expr of ['(arrange(),root.innerHTML)','(fxPanel(),root.innerHTML)','masthead()','homeMasthead()','homeHero()','transport()','shelf()','(drawProducer(),root.innerHTML)']){
   for(const lang of ['en','uk']){
     run(`language='${lang}'`);

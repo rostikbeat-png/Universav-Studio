@@ -18,7 +18,7 @@ goBar flip focusTrack promptPanel current addTrack newTrack editSections auditio
 adjust channel fxMove fxPreset fxPanel hookIdea clipEdit pads clipboardNotes clipTools
 library results info homeMasthead snapshot openProject blank duplicate exportsPanel renderFile
 stems toggleBrowser stopSound midiRegions studioFrame two updateUndo rename helpPanel
-masthead transport render setPanel splitter fitTimeline zoomTime transportUI setCycle
+masthead transport refreshProject setPanel splitter fitTimeline zoomTime transportUI setCycle
 toggleLoop cycleRange trackOptions arrange drawProducer rollA rollB resetPick selection
 editor pickOnly quantize editPick commitNotes showMixer measure audioTools mastering limiterCompare
 producerActions coProducer producerBeat producerParts onlineSource onlineImporting onlineStates
@@ -57,7 +57,7 @@ export function instrument(html, start = true) {
   return html.replace(marker, () => `
     Object.defineProperties(globalThis, {
       p: { get:()=>documentStore.project },
-      studioBridge: { value:studio },
+      studio: { value:studio },
       fflate: { value:archiveCodec },
       tr: { value:studio.tr },
       ${expose}

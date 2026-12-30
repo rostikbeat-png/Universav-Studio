@@ -47,7 +47,7 @@ export async function checkCreation(E,wait) {
     assert.ok(await E("document.querySelector('.creationTabs button').getAttribute('aria-pressed')==='true' && $('mixPrompt').value==='low intro atmosphere; high main bass; calm outro chords' && $('create-tempo').value==='80' && document.querySelector('.energyPreview').children.length===5"));
     await E("$('language').click()");
     // Exercise a UI click and a second approval before the first save resolves.
-    await E("$('mixApprove').click();studioBridge.actions.approvePlan()");
+    await E("$('mixApprove').click();studio.actions.approvePlan()");
     await wait("document.querySelector('.postCreate') && $('producerStatus').textContent.includes('CoProducer silent fixture 09')");
     const after=await E(state);
     assert.deepEqual(after[1],before[1],"Local approval keeps quota");

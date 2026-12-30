@@ -1,5 +1,6 @@
+import { refreshProject } from './workspace.js';
 import { live } from './audio.js';
-import { dbText, render } from './desktop.js';
+import { dbText } from './desktop.js';
 import { tr } from './i18n.js';
 import { $, clamp } from './music.js';
 import { showPane } from './roll.js';
@@ -10,7 +11,7 @@ function showMixer() {
   editorNavigation.tab = "studio";
   editorNavigation.pane = "mix";
   if (editorNavigation.panelState === "top") editorNavigation.panelState = "both";
-  render();
+  refreshProject();
 }
 function levelWidth(v) {
   return (

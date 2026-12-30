@@ -99,7 +99,7 @@ export async function checkMastering(E){
   await E("$('modal').close()");
   console.log('PASS mastering silence, full output sample peak, A/B, reject, one stage repeat, bypass/undo, stale revision');
  }finally{
-   await E("(()=>{mastering.cancel();if($('modal').open)$('modal').close();const a="+JSON.stringify(JSON.parse(prior))+";documentStore.open(a.p,a.history);editorSelection.track=a.sel;bar=a.bar;pane=a.pane;editorSelection.note=a.focused;editorSelection.clip=a.clipIndex;render()})()");
+   await E("(()=>{mastering.cancel();if($('modal').open)$('modal').close();const a="+JSON.stringify(JSON.parse(prior))+";documentStore.open(a.p,a.history);editorSelection.track=a.sel;bar=a.bar;pane=a.pane;editorSelection.note=a.focused;editorSelection.clip=a.clipIndex;refreshProject()})()");
  }
 }
 

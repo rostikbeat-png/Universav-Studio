@@ -1,7 +1,7 @@
+import { refreshSelection, refreshViewport } from '../workspace.js';
 import { clipBuf } from '../audio.js';
 import { editRegion, emptyRegion, insertSound, regionTools } from '../desk.js';
-import { fitTimeline, layoutPanels, markers, moveTimelineClip, render, setCycle, setPanel, splitter,
-  timelineLane, timerLabel, trackOptions, zoomTime } from '../desktop.js';
+import { fitTimeline, layoutPanels, markers, moveTimelineClip, setCycle, setPanel, splitter, timelineLane, timerLabel, trackOptions, zoomTime } from '../desktop.js';
 import { adjust, clipTools, editSections } from '../editor.js';
 import { rec } from '../io.js';
 import { mixPanel } from '../mixing.js';
@@ -40,7 +40,7 @@ const timelineControls = {
     resetPick();
     editorNavigation.pane = 'fx';
     editorNavigation.panelState = 'both';
-    render('place');
+    refreshSelection();
   },
   adjustLane(index, field, value) {
     adjust(index, field, value);
@@ -48,13 +48,13 @@ const timelineControls = {
   },
   armLane(index) {
     sessionState.armedTrack = sessionState.armedTrack === documentStore.project.tracks[index] ? null : documentStore.project.tracks[index];
-    render('view');
+    refreshViewport();
   },
   timelineTools: () => ({
     browser:!!$('browser'), total:bars(documentStore.project), time:timerLabel(projectSecs(documentStore.project)), mode:homeState.clipMode,
     cycle:layoutState.loopMode, range:customCycle?.join('–'), follow:layoutState.autoFollow, zoom:Math.round(100 * viewport.zoom),
   }),
-  clipMode(mode) { homeState.clipMode = homeState.clipMode === mode ? '' : mode; render('view'); },
+  clipMode(mode) { homeState.clipMode = homeState.clipMode === mode ? '' : mode; refreshViewport(); },
   cycleDialog: () => cycleDialog(),
   journal: () => journal(),
   shareProject: () => sharing().catch(fail),

@@ -87,7 +87,7 @@ async function offline() {
     await E("set('part-role','atmosphere')");
     await is("[...$('part-track').options].map(o=>o.value)", ['new', '2', '3', '4'], 'the locked track is not offered');
     await is('fields()', ['atmosphere', 'new', '5', '12', 'add']);
-    await E("p.tracks[3].notes=[{n:60,s:40,d:40,v:.5}];p.tracks[1].name='Bass <1>';render();set('part-role','bass')");
+    await E("p.tracks[3].notes=[{n:60,s:40,d:40,v:.5}];p.tracks[1].name='Bass <1>';refreshProject();set('part-role','bass')");
     await is("[...$('part-track').options].map(o=>o.textContent)", ['Нова доріжка', '2 · Bass <1> · переписати, нот: 2', '3 · <i>"Keys" & · переписати, нот: 1'],
       'a held note sounds into the bars, so nothing can be added there');
     await is("[fields(),!!$('partReplaced')]", [['bass', 'new', '5', '12', 'add'], false], 'a track with notes is not chosen by itself');
@@ -153,7 +153,7 @@ async function offline() {
 
   await check('a rule bass follows the kicks that were chosen', async () => {
     await open(0);
-    await E("p.tracks[0].notes=[0,6,10].map(s=>({n:36,s,d:1,v:.8}));p.sections[0].title='';render();set('part-role','bass');press('Вступ 1–4')");
+    await E("p.tracks[0].notes=[0,6,10].map(s=>({n:36,s,d:1,v:.8}));p.sections[0].title='';refreshProject();set('part-role','bass');press('Вступ 1–4')");
     await ask();
     await is("producerParts.view().options.items.slice(0,2).map(o=>o.notes.filter(n=>n.s<16).map(n=>n.s)).every(s=>s[0]===0)", true);
     await is("[0,6,10].every(k=>producerParts.view().options.items[1].notes.some(n=>n.s===k))", true);
@@ -252,14 +252,14 @@ async function offline() {
     await is("[p.tracks.length,p.tracks.at(-1).name,p.tracks.at(-1).kind,p.tracks.at(-1).inst,p.tracks[0].notes.length]", [8, 'Барабани', 0, 'drum', 0]);
     await E('recall()');
     await is('now()===old', true);
-    await E("p.tracks.push(...Array.from({length:73},(_,i)=>({...track(3,'T'+i),lock:true})));render();set('part-track','new');$('partSend').click()");
+    await E("p.tracks.push(...Array.from({length:73},(_,i)=>({...track(3,'T'+i),lock:true})));refreshProject();set('part-track','new');$('partSend').click()");
     await wait('ready()');
     await is("[cards().length,$('partStatus').getAttribute('role')]", [0, 'alert']);
   });
 
   await check('both languages, names for a screen reader, the keyboard', async () => {
     await open();
-    await E("p.tracks.forEach((t,i)=>t.name='T'+i);p.sections[0].title='Intro';render();$('songStart').click();set('part-role','lead');press('Intro 1–4')");
+    await E("p.tracks.forEach((t,i)=>t.name='T'+i);p.sections[0].title='Intro';refreshProject();$('songStart').click();set('part-role','lead');press('Intro 1–4')");
     await ask();
     const nameless = `[...panel().querySelectorAll('button,input,select,textarea,[role=img],[role=group]')].filter(e=>
       !(e.getAttribute('aria-label')||e.labels?.[0]?.textContent||e.textContent).trim()).map(e=>e.outerHTML)`;
@@ -288,7 +288,7 @@ async function offline() {
   await check('the phone width', async () => {
     await size(390, 844);
     await open();
-    await E('mobileOpen=true;render()');
+    await E('mobileOpen=true;refreshProject()');
     await ask();
     const wide = `[...$('aside').querySelectorAll('*')].filter(e=>{const r=e.getBoundingClientRect();return r.width&&(r.right>innerWidth+1||r.left<-1)}).map(e=>e.className||e.tagName)`;
     await is(wide, []);

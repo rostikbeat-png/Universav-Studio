@@ -83,7 +83,7 @@ export async function checkFreeEngineUI(E,wait) {
     assert.equal(await E("localDesk.profile().quota.remaining"),quota-3);
     console.log("PASS free engines status, explicit external consent, locale reset, no automatic fallback, mock blueprint/mix/actions and undo");
   }finally{
-    await E("if(window.freeModels){localDesk.profile().ai.models=freeModels;delete window.freeModels}coProducer.select('');({sel:editorSelection.track,bar,pane,focused:editorSelection.note,clipIndex:editorSelection.clip,masterEdit,cursor}=freeSelection);delete window.freeSelection;render()");
+    await E("if(window.freeModels){localDesk.profile().ai.models=freeModels;delete window.freeModels}coProducer.select('');({sel:editorSelection.track,bar,pane,focused:editorSelection.note,clipIndex:editorSelection.clip,masterEdit,cursor}=freeSelection);delete window.freeSelection;refreshProject()");
     if(await E("language")!==initialLang)await E("$('language').click()");
   }
 }

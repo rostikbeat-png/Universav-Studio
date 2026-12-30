@@ -32,7 +32,7 @@ await withStudio(async () => {
     while(x.tracks.length<${tracks})x.tracks.push(track(x.tracks.length%5,'T'+x.tracks.length,x.tracks.length%5?'synth':'drum'));
     x.tracks.forEach((t,i)=>{if(t.inst==='audio')t.inst='synth';
       t.notes=Array.from({length:Math.ceil(${notes}/${tracks})},(_,k)=>({n:36+(k*7+i)%48,s:k*1024/Math.ceil(${notes}/${tracks}),d:1,v:.7}))});
-    switchTo(x,[],true);tab='studio';editorSelection.track=3;pane='notes';render();
+    switchTo(x,[],true);tab='studio';editorSelection.track=3;pane='notes';refreshProject();
     await new Promise(r=>setTimeout(r,1500));
   })()`);
   await open(24, 11500);
@@ -83,10 +83,10 @@ await withStudio(async () => {
 
   await check('icons keep their size, another project or language rebuilds the page', async () => {
     const r = await E(`(()=>{
-      const sizes=[16,20,16,32].map(n=>{const e=document.createElement('div');studioBridge.actions.mountIcon(e,'play',n);return e.querySelector('svg').getAttribute('width')});
+      const sizes=[16,20,16,32].map(n=>{const e=document.createElement('div');studio.actions.mountIcon(e,'play',n);return e.querySelector('svg').getAttribute('width')});
       const header=()=>document.querySelector('#app > header'),out=[];let last=header();
-      for(const step of [()=>render(),()=>{p.id=p.id+'x';render()},()=>toggleLanguage(),()=>toggleLanguage()]){step();out.push(last===header());last=header()}
-      p.id=p.id.slice(0,-1);render();
+      for(const step of [()=>refreshProject(),()=>{p.id=p.id+'x';refreshProject()},()=>toggleLanguage(),()=>toggleLanguage()]){step();out.push(last===header());last=header()}
+      p.id=p.id.slice(0,-1);refreshProject();
       return {sizes,out}})()`);
     assert.deepEqual(r, { sizes: ['16', '20', '16', '32'], out: [true, false, false, false] });
   });
@@ -101,8 +101,8 @@ await withStudio(async () => {
         note:()=>commit('Note',()=>{p.tracks[3].notes[5].n=90;p.tracks[3].notes.splice(8,3)}),
         mute:()=>commit('Mute',()=>{p.tracks[2].mute=true;p.tracks[4].solo=true}),
         lock:()=>commit('Lock',()=>{p.tracks[5].lock=true}),
-        drag:()=>{drag('vol6',.4);drag('pan6',-.5);render()},
-        refused:()=>{$('vol6').value=1;$('vol6').title='x';render()},
+        drag:()=>{drag('vol6',.4);drag('pan6',-.5);refreshProject()},
+        refused:()=>{$('vol6').value=1;$('vol6').title='x';refreshProject()},
         data:()=>commit('Mix',()=>{p.tracks[7].vol=.2;p.tracks[7].rack=[limiter()]}),
         select:()=>focusTrack(9,12),
         rename:()=>commit('Name',()=>{p.tracks[1].name='<b>Name</b>';p.tracks[1].inst='bell'}),
@@ -116,13 +116,13 @@ await withStudio(async () => {
         range:()=>{$('bpm').value=999;$('bpm').dispatchEvent(new Event('change',{bubbles:true}))},
         tone:()=>{const e=bar().querySelector('select');e.value='4-major';e.dispatchEvent(new Event('change',{bubbles:true}))},
         title:()=>commit('Title',()=>{p.name='<i>Song</i>'}),
-        buttons:()=>{toggleLoop();$('metro').click();render()},
-        saved:()=>{status('Збережено');saveState='Збереження…';render()},
-        producer:()=>{producerToggle();producerToggle();render()},
-        mode:()=>{clipMode='cut';render()},
+        buttons:()=>{toggleLoop();$('metro').click();refreshProject()},
+        saved:()=>{status('Збережено');saveState='Збереження…';refreshProject()},
+        producer:()=>{producerToggle();producerToggle();refreshProject()},
+        mode:()=>{clipMode='cut';refreshProject()},
         zoom:()=>zoomTime(1.25),
         cycle:()=>setCycle('bar'),
-        follow:()=>{document.querySelector('.rail .square.on')?.click();render()},
+        follow:()=>{document.querySelector('.rail .square.on')?.click();refreshProject()},
         undo:()=>{recall();recall();recall()},
         language:()=>toggleLanguage(),
       };
@@ -133,7 +133,7 @@ await withStudio(async () => {
         if(before===document.querySelector('studio-timeline'))kept++;
         if(top===bar())bars++;
         const updated=view();
-        studioFrame='';render();await wait(150);
+        studioFrame='';refreshProject();await wait(150);
         const rebuilt=view();
         if(updated===rebuilt)continue;
         const at=[...rebuilt].findIndex((c,i)=>c!==updated[i]);
@@ -153,7 +153,7 @@ await withStudio(async () => {
       commit('Tempo',()=>{p.bpm=100});
       input.focus();input.select();document.execCommand('insertText',false,'123');
       refreshIdentity();out.push(input.value,document.activeElement===input,p.bpm);
-      const before=past();render();
+      const before=past();refreshProject();
       out.push(p.bpm,$('bpm').value,$('bpm')===input,past()-before);
       recall();out.push(p.bpm,input.value);
       return out})()`);

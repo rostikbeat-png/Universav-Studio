@@ -1,8 +1,9 @@
+import { refreshProject, refreshViewport } from './workspace.js';
 import { archiveCodec } from './archive.js';
 import { localDesk } from './account.js';
 import { b64, bounce, bytes, context, previewPart } from './audio.js';
 import { editRegion, midiRegions } from './desk.js';
-import { render, timerLabel } from './desktop.js';
+import { timerLabel } from './desktop.js';
 import { language, locale, tr } from './i18n.js';
 import { addAsset, changeRow, commit, download, importFiles, offlineFailures, projectFile,
   projectRows, rec, switchTo } from './io.js';
@@ -87,7 +88,7 @@ async function shelfDo(i,op){
     await changeRow(id,row=>({...row,removed:Date.now()}));
     if(documentStore.project.id===id) documentStore.close(blankProject());
   }
-  render();
+  refreshProject();
 }
 let binRows=[];
 async function showBin(){
@@ -105,7 +106,7 @@ async function binAction(r,purge){
         throw Error(txt('Проєкт уже відновлено в іншій вкладці.','The project was already restored in another tab.'));
       homeState.archived=homeState.archived.filter(o=>o.id!==r.id);
     }else await changeRow(r.id,({removed,...row})=>({...row,updated:Date.now()}));
-    render();
+    refreshProject();
   }
   $('modal').close();
 }
@@ -157,7 +158,7 @@ function clipAction(i,j,at){
 function sessionKeys(e){
   if(e.ctrlKey||e.altKey||e.metaKey||editorNavigation.tab!=='studio')return;
   const k=e.code==='KeyC'?'cut':e.code==='KeyM'&&e.shiftKey?'mute':'';
-  if(k||e.key==='Escape'&&homeState.clipMode){homeState.clipMode=k===homeState.clipMode?'':k;render('view');return true;}
+  if(k||e.key==='Escape'&&homeState.clipMode){homeState.clipMode=k===homeState.clipMode?'':k;refreshViewport();return true;}
 }
 function timelineHistory(){
   modal(txt('Історія сеансу','Session history'),'<studio-session-history style="display:contents"></studio-session-history>');

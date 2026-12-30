@@ -45,7 +45,8 @@ Node 24 is the CI baseline. Run `npm ci` for TypeScript and Node development typ
 | `ui.js` | DOM event handlers, `modal`, `notify`, `fail`, keyboard |
 | `web/islands/StudioHeader.tsx`, `Transport.tsx` | Header, project title, undo/redo, playback, tempo, key and meter elements. BPM commits on native change. |
 | `web/islands/Timeline.tsx`, `web/timeline.ts` | The timeline mounts as one React root. Its ruler, toolbar, track controls, MIDI previews and audio waveforms share the typed TimelineActions bridge. |
-| `desktop.js` | `render()`, timeline mounting, clip drag and collision checks, side panel. `transportUI()` and `showMaster()` in `mixing.js` update the play icon, time and meters directly during playback. |
+| `workspace.js` | Mounts page layouts, updates the open project, selection and viewport independently and preserves scroll positions. |
+| `desktop.js` | Timeline mounting, clip drag and collision checks, side panel. `transportUI()` and `showMaster()` in `mixing.js` update the play icon, time and meters directly during playback. |
 | `web/islands/`, `web/editor.ts` | Editor tabs, lyrics, instrument controls, effects, audio clips, slice pads, note controls, piano roll and drum grid. EditorActions defines their bridge contract. |
 | `editor.js`, `roll.js`, `mixing.js` | Editor mounting, selection, drag and resize gestures, guarded edits, playback updates and mixer operations. Audio decoding and the scheduler stay outside React. |
 | `desk.js`, `panels.js`, `online.js` | Sound browser, library, export dialog, online sounds |
@@ -90,9 +91,10 @@ Saving never replaces work it has not seen:
 
 ## Speed
 
-- `render()` keeps the header and `<studio-timeline>` in the page while the project, the language and the open panels are the same. `refreshTimeline()` then lets React change only what differs. Everything else is still rebuilt.
+- The shell in `workspace.js` depends on the page, project ID, language, layout and visible panels. Within that shell, `refreshProject()` updates transport, timeline and the current editor. It reuses the sound list until its stock changes and recreates the producer to invalidate previous consent.
+- `refreshSelection()` changes the producer target and the sound destination. `refreshViewport()` leaves both panels alone during zoom, note selection and canceled gestures. Neither builds a page template in an open editor.
 - So the timeline islands live longer than one edit. An input there needs a controlled `value` or must be set again in its `ref`, and an effect that reads a note depends on `view`, because notes change in place.
-- `render()` first takes the focus away from a field in `#app`. A half typed value is then saved before the page is replaced, not in the middle of it.
+- `finishInput()` first takes the focus away from a field in `#app`. A half typed value is then saved before the page is replaced, not in the middle of it.
 - `MidiPreview` draws one path for many notes of similar force, not one element per note. Notes that overlap go to different paths, otherwise their colors would not add up. It compares the numbers of its notes with the last drawing and draws again only when they differ.
 - `restore()` in `edit-history.ts` copies only the tracks that differ. Equal tracks move over from the old live document, so after an undo a track object can be the same as before. Check the revision, not only the identity of a track.
 - Undo entries and offline rows share unchanged tracks. IndexedDB stores a shared object once. The fields of the row are the same as before, but tracks inside its history can be one shared object. An older copy of the page opens the project correctly, its undo can then show a wrong step.

@@ -1,5 +1,6 @@
+import { refreshSelection } from '../workspace.js';
 import { analyzeFile } from '../analysis.js';
-import { dbText, render } from '../desktop.js';
+import { dbText } from '../desktop.js';
 import { adjust } from '../editor.js';
 import { tr } from '../i18n.js';
 import { commit, download, projectFile } from '../io.js';
@@ -44,7 +45,7 @@ const audioControls = {
       resetPick();
     }
     editorNavigation.pane = 'fx';
-    render('place');
+    refreshSelection();
   },
   mountIcon(element, name, size) {
     size ??= name === 'mix' ? 16 : 18;

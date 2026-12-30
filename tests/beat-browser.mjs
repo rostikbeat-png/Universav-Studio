@@ -65,7 +65,7 @@ try {
     await send('Page.enable');
     await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 950, deviceScaleFactor: 1, mobile: false });
     await check('the offline page offers only the studio rules', async () => {
-      await E("switchTo(blankProject(16));tab='studio';side=true;render();coProducer.setTask(true);$('mixPrompt').value='trap 140 BPM';$('mixSend').click()");
+      await E("switchTo(blankProject(16));tab='studio';side=true;refreshProject();coProducer.setTask(true);$('mixPrompt').value='trap 140 BPM';$('mixSend').click()");
       for (let i = 0; i < 100 && !await E("!!$('mixApprove')"); i++) await new Promise(ok => setTimeout(ok, 30));
       await is("[!!$('mixApprove'),!!$('beatForm'),$('mixApprove').className]", [true, false, 'primary']);
     });
@@ -78,7 +78,7 @@ try {
     // A plan for this wish. The project that is open has notes of its own.
     const open = async (engine = router) => {
       await E("$('beatReject')?.click();window.reply={};calls.length=heard.length=problems.length=0;lift=0;quota.remaining=8;localDesk.refresh()");
-      await E("{const x=blankProject(16);x.name='My song';x.tracks[3].notes=[{n:60,s:0,d:4,v:.7}];switchTo(x);tab='studio';side=true;render()};localDesk.flush()");
+      await E("{const x=blankProject(16);x.name='My song';x.tracks[3].notes=[{n:60,s:0,d:4,v:.7}];switchTo(x);tab='studio';side=true;refreshProject()};localDesk.flush()");
       await E(`coProducer.select('${engine}',true);set('mixPrompt','біт у стилі Travis Scott');$('mixConsent').click();$('mixSend').click()`);
       await wait("$('mixApprove')&&!$('mixApprove').disabled");
       await E("window.before=[JSON.stringify(p),documentStore.revision,saved.length];0");
@@ -93,7 +93,7 @@ try {
       assert.match(await E("$('beatConsent').parentElement.textContent"),
         /3 зовнішні запити безкоштовного рівня API OpenRouter.*3 кредити.*Написати ще раз.*опис треку, план .* ноти та вибрані звуки, які модель уже написала.*Дані ваших проєктів не передаються\. Платні моделі не підставляються/);
       await shot('beat-plan.png');
-      await E("$('beatStart').click();studioBridge.actions.startBeat(new FormData())");
+      await E("$('beatStart').click();studio.actions.startBeat(new FormData())");
       await is('[calls.length,producerBeat.busy()]', [1, false], 'nothing without the consent');
       await same();
     });
@@ -160,7 +160,7 @@ try {
       await shot('beat-stopped.png');
       await E("$('beatFill').click()");
       await is("[kinds(),!!$('beatSave')]", [['done', 'done', 'rules'], true]);
-      await E("heard.length=0;$('beatListen').click();studioBridge.actions.listenBeat(0,true)");
+      await E("heard.length=0;$('beatListen').click();studio.actions.listenBeat(0,true)");
       await is("[heard[0][0][3]===heard[1][0][3],heard[0][0][0]!==heard[1][0][0]]", [true, true], 'the melody of the rules, the drums of the model');
       // One pair again: the old notes stay until the new ones are here.
       await E("reply={};lift=2;document.querySelector('.beatSteps li button').click()");
@@ -233,7 +233,7 @@ try {
       await is("[$('beatSave').textContent,/[а-яіїєґ]/i.test($('beatCard').textContent)]", ['Save as a new project', false]);
       await is("$('aside').scrollWidth<=$('aside').clientWidth", true);
       await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 1, mobile: false });
-      await E('mobileOpen=true;render()');
+      await E('mobileOpen=true;refreshProject()');
       await is("[!!$('beatCard'),document.documentElement.scrollWidth<=390]", [true, true]);
       await shot('beat-phone.png');
       await is('problems', []);

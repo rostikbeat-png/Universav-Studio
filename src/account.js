@@ -1,6 +1,7 @@
+import { refreshProject } from './workspace.js';
 import { b64, bytes, previewPart } from './audio.js';
 import { coProducer } from './coproducer.js';
-import { drawProducer, render } from './desktop.js';
+import { drawProducer } from './desktop.js';
 import { locale, tr } from './i18n.js';
 import { adoptVersion, closeProject, conflictName, creationCurrent, download, editorIdle, projectData,
   projectFile, rec, refreshIdentity, requireCreationSource, showSaveNotice, status, switchTo } from './io.js';
@@ -183,7 +184,7 @@ const localDesk = (() => {
     editorSelection.track = 3;
     editorNavigation.tab = "projects";
     sessionState.saveState = "Чернетка · до першої зміни";
-    render();
+    refreshProject();
   }
   function schedule() {
     pending.set(documentStore.project.id, documentStore.project);
@@ -431,7 +432,7 @@ const localDesk = (() => {
       } else {
         links.set(documentStore.project.id,updated);
         documentStore.project.name = updated.name;
-        render();
+        refreshProject();
       }
     }
     await reloadRows();

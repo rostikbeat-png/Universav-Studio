@@ -23,7 +23,7 @@ async function compare(steps) {
     const problem = await E(`(async()=>{
       await new Promise(r=>setTimeout(r,40));
       const same=before===$('body').firstChild,updated=picture($('editor'));
-      studioFrame='';render();await new Promise(r=>setTimeout(r,40));
+      studioFrame='';refreshProject();await new Promise(r=>setTimeout(r,40));
       const rebuilt=picture($('editor')),at=[...rebuilt].findIndex((c,i)=>c!==updated[i]);
       return (same===${kept}?'':'kept '+same+' ')+(updated===rebuilt?'':updated.slice(Math.max(0,at-60),at+60)+' | '+rebuilt.slice(Math.max(0,at-60),at+60));
     })()`);
@@ -58,15 +58,15 @@ await withStudio(async () => {
       assert.ok(after[3].startsWith(place), after[3]);
     }
     const shown = await E("picture($('browser'))");
-    await E("studioFrame='';render();0");
+    await E("studioFrame='';refreshProject();0");
     assert.equal(await E("picture($('browser'))"), shown, 'the same as a new one');
     await E("{const e=$('soundSearch');e.value='of mine';e.dispatchEvent(new Event('input',{bubbles:true}))}0");
     assert.equal(await E("document.querySelectorAll('#sounds .soundItem').length"), 0);
-    await E("addAsset('A pizz of mine.wav',new Uint8Array(audioWav(tone()))).then(()=>render())");
+    await E("addAsset('A pizz of mine.wav',new Uint8Array(audioWav(tone()))).then(()=>refreshProject())");
     assert.equal(await E("document.querySelectorAll('#sounds .soundItem').length"), 1);
-    await E("window.added=Object.keys(bank).at(-1);delete bank[added];render();0");
+    await E("window.added=Object.keys(bank).at(-1);delete bank[added];refreshProject();0");
     assert.equal(await E("document.querySelectorAll('#sounds .soundItem').length"), 0, 'a sound that went');
-    await E("soundFilter='';studioFrame='';render();0");
+    await E("soundFilter='';studioFrame='';refreshProject();0");
   });
 
   await check('piano roll', () => compare([
@@ -79,11 +79,11 @@ await withStudio(async () => {
     ['undo', 'recall();recall()'],
     ['redo', 'recall(0,true)'],
     ['typed force', type('.noteTools input[type=number]', '33')],
-    ['too much force', type('.noteTools input[type=number]', '999') + 'render()'],
+    ['too much force', type('.noteTools input[type=number]', '999') + 'refreshProject()'],
     ['length', type('.noteTools label:nth-of-type(3) input', '2.5')],
     ['swing', type('.noteTools input[type=range]', '.3')],
     ['swing undo', 'recall()'],
-    ['refused', "current().lock=true;$('body').querySelector('input[type=range]').value=.4;" + type('.noteTools input[type=number]', '10') + "render();current().lock=false"],
+    ['refused', "current().lock=true;$('body').querySelector('input[type=range]').value=.4;" + type('.noteTools input[type=number]', '10') + "refreshProject();current().lock=false"],
     ['key', "commit('Key',()=>{p.key=5;p.mode='major'})"],
     ['next bars', 'goBar(5)'],
     ['zoom', type('.noteTools select', '8')],
@@ -96,10 +96,10 @@ await withStudio(async () => {
 
   await check('a drag that is stopped leaves the notes as they were', async () => {
     const before = await notes(), look = () => E("picture($('field'))"), first = await look();
-    for (const stop of ['render()', "$('field').onpointercancel()"]) {
+    for (const stop of ['refreshProject()', "$('field').onpointercancel()"]) {
       await drag('#field [data-index="1"]', 60, -36, null);
       assert.notEqual(await look(), first, 'the drag is visible');
-      await E(stop + ';editorSelection.clearNotes();render()');
+      await E(stop + ';editorSelection.clearNotes();refreshProject()');
       await mouse('mouseMoved', 700, 700);
       await mouse('mouseReleased', 700, 700, 0);
       assert.equal(await look(), first, stop);
@@ -109,10 +109,10 @@ await withStudio(async () => {
 
   await check('the roll keeps its place and a half typed value is saved once', async () => {
     const r = await E(`(()=>{
-      const roll=$('roll');roll.scrollTop=400;pickOnly(0);render();
+      const roll=$('roll');roll.scrollTop=400;pickOnly(0);refreshProject();
       const at=roll.scrollTop,input=document.querySelector('.noteTools input[type=number]'),past=editHistory.past.length;
       input.focus();input.select();document.execCommand('insertText',false,'55');
-      render();
+      refreshProject();
       return [at,$('roll')===roll,roll.scrollTop,Math.round(current().notes[0].v*127),editHistory.past.length-past,document.querySelector('.noteTools input[type=number]').value];
     })()`);
     assert.deepEqual(r, [400, true, 400, 55, 1, '55']);
@@ -131,12 +131,12 @@ await withStudio(async () => {
     const r = await E(`(()=>{const seen=[],now=()=>[...new Set([...document.querySelectorAll('.pad.now')].map(e=>[...e.classList].find(c=>/^st\\d/.test(c))))].join();
       // As commitNotes does it while the music plays.
       playing=true;
-      for(const step of [3,3,4]){cursor=step;commit('Force',()=>{current().notes[0].v=.1*step},true);render();seen.push(now())}
-      playing=false;transportUI();render();seen.push(now());return seen})()`);
+      for(const step of [3,3,4]){cursor=step;commit('Force',()=>{current().notes[0].v=.1*step},true);refreshProject();seen.push(now())}
+      playing=false;transportUI();refreshProject();seen.push(now());return seen})()`);
     assert.equal(r.join('|'), 'st3|st3|st4|');
   });
 
-  await E("focusTrack(3,0);pane='fx';render()");
+  await E("focusTrack(3,0);pane='fx';refreshProject()");
   await check('effects', () => compare([
     ['slider', type('#body .card input[type=range]', '-6')],
     ['undo slider', 'recall()'],
@@ -145,25 +145,25 @@ await withStudio(async () => {
     ['add', type('#addFx', 'delay') + "document.querySelector('#addFx+button').click()"],
     ['remove', 'fxMove(1,0)'],
     ['preset', 'fxPreset(1)'],
-    ['instrument', "studioBridge.actions.setInstrument('inst','bell')"],
+    ['instrument', "studio.actions.setInstrument('inst','bell')"],
     ['undo instrument', 'recall()'],
-    ['wave', "studioBridge.actions.setInstrument('wave','square')"],
+    ['wave', "studio.actions.setInstrument('wave','square')"],
     ['undo wave', 'recall()'],
-    ['refused', "current().lock=true;" + type('#body .card input[type=range]', '3') + 'render();current().lock=false'],
+    ['refused', "current().lock=true;" + type('#body .card input[type=range]', '3') + 'refreshProject();current().lock=false'],
     ['section', 'goBar(9)'],
-    ['master', "studioBridge.actions.fxChannel(true)", false],
+    ['master', "studio.actions.fxChannel(true)", false],
     ['master preset', 'fxPreset(0)'],
-    ['track', "studioBridge.actions.fxChannel(false)", false],
+    ['track', "studio.actions.fxChannel(false)", false],
   ]));
 
-  await E("pane='mix';render()");
+  await E("pane='mix';refreshProject()");
   await check('mixer', () => compare([
     ['fader', type('#mix .fader input', '.4')],
     ['undo fader', 'recall()'],
     ['pan', type('#mix .channel>input', '-.5')],
-    ['timeline fader', "studioBridge.actions.adjustLane(2,'vol',.25)"],
+    ['timeline fader', "studio.actions.adjustLane(2,'vol',.25)"],
     ['mute', "flip(1,'mute')"],
-    ['refused', "p.tracks[0].lock=true;" + type('#mix .fader input', '1.2') + 'p.tracks[0].lock=false;render()'],
+    ['refused', "p.tracks[0].lock=true;" + type('#mix .fader input', '1.2') + 'p.tracks[0].lock=false;refreshProject()'],
     ['master', type('#mix .master .fader input', '.7')],
     ['remove a track', "commit('Remove',()=>{p.tracks.splice(5,1)})"],
     ['undo remove', 'recall()'],
@@ -182,9 +182,9 @@ await withStudio(async () => {
   await check('audio pane is always new, tabs still work', () => compare([
     ['audio', 'focusTrack(p.tracks.length-1,0)', false],
     ['clip', "clipEdit('fadeIn',.02)", false],
-    ['mix', "studioBridge.actions.openPane('mix');transportUI()", false],
-    ['same tab', "studioBridge.actions.openPane('mix')"],
-    ['notes', 'focusTrack(3,0);studioBridge.actions.openPane("notes")', false],
+    ['mix', "studio.actions.openPane('mix');transportUI()", false],
+    ['same tab', "studio.actions.openPane('mix')"],
+    ['notes', 'focusTrack(3,0);studio.actions.openPane("notes")', false],
   ]));
 
   await check('side panels: zoom leaves them alone, another track or bar updates the producer and the target of a sound', async () => {
@@ -192,12 +192,12 @@ await withStudio(async () => {
     // [step, the sound list stays, the producer panel stays]
     const steps = [
       ['zoomTime(1.25)', true, true], ['fitTimeline()', true, true],
-      ["studioBridge.actions.clipMode('cut');studioBridge.actions.clipMode('cut')", true, true],
-      ['studioBridge.actions.armLane(2)', true, true],
+      ["studio.actions.clipMode('cut');studio.actions.clipMode('cut')", true, true],
+      ['studio.actions.armLane(2)', true, true],
       ["pickOnly(0);noteClick(0,0,0)", true, true],
       ['current().lock=true;adjust(3,"vol",1);current().lock=false', true, true],
       ['goBar(9)', true, false], ['focusTrack(p.tracks.length-1,0,1)', true, false], ['focusTrack(0,2)', true, false],
-      ['studioBridge.actions.laneEffects(4,true)', true, false], ["customCycle=[1,3];setCycle('range')", true, false],
+      ['studio.actions.laneEffects(4,true)', true, false], ["customCycle=[1,3];setCycle('range')", true, false],
       ["setCycle('all')", true, false],
       ["commit('Name',()=>{current().name='<b>Pad</b>'})", true, false], ['recall()', true, false],
     ];
@@ -207,7 +207,7 @@ await withStudio(async () => {
         $('sounds').scrollTop=30;$('talk').scrollTop=20;
         const old=parts(),places=()=>parts().map(e=>e.scrollTop).join(),place=places();${step};
         const same=parts().map((e,i)=>e===old[i]),stayed=place===places(),now=look();
-        studioFrame='';render();return [same,now.map((x,i)=>x===look()[i]),stayed];
+        studioFrame='';refreshProject();return [same,now.map((x,i)=>x===look()[i]),stayed];
       })()`);
       assert.equal(JSON.stringify(r), JSON.stringify([[sounds, producer], [true, true], true]), step + JSON.stringify(r));
     }

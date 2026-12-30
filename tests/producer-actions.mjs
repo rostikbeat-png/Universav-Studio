@@ -19,7 +19,7 @@ function fixture(hosted=false){
   const run=expr=>runInContext(expr,c);
   run(code);
   c.hosted=hosted;
-  run("localDesk={profile:()=>({id:account})};stop=()=>{};render=()=>{};resetPick=()=>{};updateUndo=()=>{};fail=e=>{throw e}");
+  run("localDesk={profile:()=>({id:account})};stop=()=>{};refreshProject=()=>{};resetPick=()=>{};updateUndo=()=>{};fail=e=>{throw e}");
   run(`save=()=>{saves++};documentStore.open(blankProject());language='en';p.tracks[3].notes=[{s:.3,n:60,d:.5,v:.5},{s:16.4,n:65,d:.5,v:.6}];p.tracks[3].regions=[{start:0,bars:2}]`);
   const json=expr=>JSON.parse(run(`JSON.stringify(${expr})`));
   const state=()=>run('JSON.stringify(p)');
@@ -111,13 +111,13 @@ console.log('PASS CoProducer studio actions: real commit/undo/redo, bilingual co
 {
   const {run, json, state} = fixture();
   const baseline = state();
-  run("const failures=[]; fail=e=>failures.push(e.message); let paints=0; render=()=>paints++");
+  run("const failures=[]; fail=e=>failures.push(e.message); let paints=0; refreshProject=()=>paints++");
   run("commit('invalid',()=>{p.bpm=177;throw Error('invalid')})");
   assert.equal(state(),baseline);
   assert.deepEqual(json('[documentStore.revision,editHistory.past.length,saves,paints]'),[0,0,0,0]);
-  run("render=()=>{throw Error('paint')};commit('valid',()=>p.bpm=177)");
+  run("refreshProject=()=>{throw Error('paint')};commit('valid',()=>p.bpm=177)");
   assert.deepEqual(json('[p.bpm,documentStore.revision,editHistory.past.length,saves]'),[177,1,1,1]);
-  run("render=()=>paints++;save=()=>{throw Error('storage')};recall()");
+  run("refreshProject=()=>paints++;save=()=>{throw Error('storage')};recall()");
   assert.equal(state(),baseline);
   assert.deepEqual(json('[documentStore.revision,editHistory.past.length,editHistory.future.length,paints,offlineFailures.has(p.id)]'),[2,0,1,1,true]);
   assert.deepEqual(json('failures'),['invalid','paint','storage']);

@@ -1,7 +1,8 @@
+import { refreshProject, refreshSelection } from './workspace.js';
 import { localDesk } from './account.js';
 import { ac, audible, live, playing, stop, togglePlay } from './audio.js';
 import { stopSound } from './desk.js';
-import { render, resumeRange } from './desktop.js';
+import { resumeRange } from './desktop.js';
 import { tr } from './i18n.js';
 import { glyphs } from './icons.js';
 import { commit, rec, recall, syncOffline } from './io.js';
@@ -97,7 +98,7 @@ function navTo(k) {
   editorNavigation.tab = ["studio","library","reference","projects"].includes(k) ? k : "studio";
   browserState.drawer = false;
   viewport.mobileOpen = false;
-  render();
+  refreshProject();
   if(editorNavigation.tab==="projects"){
     if(hosted)localDesk.refresh().catch(fail);
     else syncOffline().catch(fail);
@@ -113,7 +114,7 @@ function producerToggle() {
     side = !side;
     remember("producerVisible", side);
   }
-  render();
+  refreshProject();
 }
 const toneOptions = () =>
   Object.fromEntries(
@@ -140,7 +141,7 @@ function goBar(b) {
   playbackState.cursor = editorNavigation.bar * 16;
   editorSelection.note = null;
   viewport.scrollToBar = true;
-  render("place");
+  refreshSelection();
   if ($("roll")) {
     $("roll").scrollLeft =
       ((editorNavigation.bar - rollA / 16) / (rollB - rollA)) * 16 * $("field").clientWidth;
@@ -186,7 +187,7 @@ function flip(i, k) {
     true,
   );
   refreshGain();
-  render();
+  refreshProject();
 }
 function refreshGain() {
   if (live?.x === documentStore.project)

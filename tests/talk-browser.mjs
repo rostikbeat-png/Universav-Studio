@@ -271,9 +271,9 @@ async function places() {
     await open();
     await E('focusTrack(4,4)');
     await is("[...$('talkTarget').options].filter(o=>o.disabled).map(o=>[o.value,/замкнено/.test(o.textContent)])", [['track', true]]);
-    await E("focusTrack(1,4);set('talkTarget','track');p.tracks[1].lock=true;render()");
+    await E("focusTrack(1,4);set('talkTarget','track');p.tracks[1].lock=true;refreshProject()");
     await is("[$('talkTarget').value,terms().includes('місце')]", ['all', false]);
-    await E('p.tracks[1].lock=false;render()');
+    await E('p.tracks[1].lock=false;refreshProject()');
     await ask('тихіше');
     await E("window.before=now();set('talkTarget','section')");
     await is("[!!$('studio-approve'),turns(),now()===before]", [false, [['тихіше', 'не застосовано']], true]);
@@ -427,7 +427,7 @@ async function looks() {
     for (const task of ['tools', 'mix', 'parts']) {
       await open(task);
       // Track names are project data. Use neutral names before computing the report.
-      await E("p.tracks.forEach((t,i)=>t.name='T'+i);render()");
+      await E("p.tracks.forEach((t,i)=>t.name='T'+i);refreshProject()");
       await ask('<img src=x onerror=problems.push(1)>');
       await accept();
       if (task !== 'parts') await E("set('talkTarget','track')");
@@ -449,7 +449,7 @@ async function looks() {
     for (const task of ['tools', 'mix', 'parts']) {
       await open(task);
       for (const wish of ['дуже довге побажання '.repeat(12).trim(), 'безпробілів'.repeat(17)]) { await ask(wish); await accept(); await E('next.actions=gain(1,20);next.mix.edits[0].value=20;next.parts.options[0].notes[0][1]=70'); }
-      await E("mobileOpen=true;render();$('talkData').open=true");
+      await E("mobileOpen=true;refreshProject();$('talkData').open=true");
       await is(`[...$('aside').querySelectorAll('*')].filter(e=>{const r=e.getBoundingClientRect();return r.width&&(r.right>innerWidth+1||r.left<-1)}).map(e=>e.className||e.tagName)`, [], task);
       await is("[$('talk').scrollWidth<=$('talk').clientWidth+1,document.documentElement.scrollWidth<=innerWidth]", [true, true], task);
       await shot(`talk-phone-${task}.png`, "$('talkTurns')");

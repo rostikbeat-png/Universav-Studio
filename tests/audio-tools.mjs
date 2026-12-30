@@ -50,7 +50,7 @@ export async function checkAudioTools(E,send,wait,size) {
     assert.equal(await E('JSON.stringify(p.tracks[audioToolsFixture.trackIndex])'),source);
     assert.equal(await E('JSON.stringify(current().notes)'),JSON.stringify(plan.notes));
     assert.ok(await E("current().inst==='synth'&&pane==='notes'"));
-    await E('recall();editorSelection.track=audioToolsFixture.trackIndex;editorSelection.clip=0;render()');
+    await E('recall();editorSelection.track=audioToolsFixture.trackIndex;editorSelection.clip=0;refreshProject()');
     assert.equal(await E('JSON.stringify(current())'),source);
     assert.equal(await E('p.tracks.length'),saved.len);
     // Stale/direct mutation, locked source and cancel never apply.
@@ -78,7 +78,7 @@ export async function checkAudioTools(E,send,wait,size) {
     assert.equal(await E('JSON.stringify(p.tracks[audioToolsFixture.trackIndex])'),orig);
     const errors=await E("(async()=>{const src=await decode(stereoAsset),mid=await decode(p.tracks.at(-2).notes[0].src),side=await decode(p.tracks.at(-1).notes[0].src);let reconstruction=0,center=0,difference=0;for(let i=0;i<src.length;i++){const l=src.getChannelData(0)[i],r=src.getChannelData(1)[i],m0=mid.getChannelData(0)[i],m1=mid.getChannelData(1)[i],s0=side.getChannelData(0)[i],s1=side.getChannelData(1)[i];reconstruction=Math.max(reconstruction,Math.abs((m0+s0)-l),Math.abs((m1+s1)-r));center=Math.max(center,Math.abs(m0-m1));difference=Math.max(difference,Math.abs(s0+s1));}return {reconstruction,center,difference}})()");
     assert.ok(errors.reconstruction<.0002&&errors.center<.0001&&errors.difference<.0001,JSON.stringify(errors));
-    await E('recall();editorSelection.track=audioToolsFixture.trackIndex;editorSelection.clip=current().notes.findIndex(n=>n.src===stereoAsset);render()');
+    await E('recall();editorSelection.track=audioToolsFixture.trackIndex;editorSelection.clip=current().notes.findIndex(n=>n.src===stereoAsset);refreshProject()');
     assert.equal(await E('p.tracks.length'),oldCount);
     assert.equal(await E('JSON.stringify(current())'),orig);
     await assertReject("audioTools.preview({operation:'pitch-to-midi'})");
@@ -100,7 +100,7 @@ export async function checkAudioTools(E,send,wait,size) {
     assert.ok(full.audio.peak>.9999&&full.audio.clippedSamples===2*rate&&full.audio.clipPercent>99);
     console.log('PASS actual Chrome audio scopes, PCM peak/RMS/full-scale, 120 BPM pulses, pitch 69, MIDI overlap, approval/undo, stale/lock/cancel, stereo reconstruction, silence');
   } finally {
-    await E("(()=>{const s=JSON.parse("+JSON.stringify(prior)+");switchTo(s.p,s.history);editorSelection.track=s.sel;bar=s.bar;pane=s.pane;editorSelection.note=s.focused;editorSelection.clip=s.clipIndex;render();delete window.audioToolsFixture;delete window.ap;delete window.ms;delete window.stereoAsset})()");
+    await E("(()=>{const s=JSON.parse("+JSON.stringify(prior)+");switchTo(s.p,s.history);editorSelection.track=s.sel;bar=s.bar;pane=s.pane;editorSelection.note=s.focused;editorSelection.clip=s.clipIndex;refreshProject();delete window.audioToolsFixture;delete window.ap;delete window.ms;delete window.stereoAsset})()");
   }
 }
 
