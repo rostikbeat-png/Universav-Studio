@@ -331,13 +331,14 @@ function applyNote() {
   }
 }
 
-// The scheduler reads the same MIDI arrays on its next lookahead interval.
+// A live drag or quantize can change note times without replacing the array.
 function commitNotes(label, fn) {
   const running =
     playing &&
     live?.x === documentStore.project &&
     live.cycle !== null &&
     rec?.state !== "recording";
+  if (running) live.invalidateNotes(current().notes);
   commit(label, fn, running);
   if (running) {
     for (const id of idsOf(current()))

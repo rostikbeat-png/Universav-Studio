@@ -242,4 +242,42 @@ await withStudio(async () => {
     })()`);
     assert.deepEqual(result, [[true, true, 1], [true, 'true'], 0, 'false']);
   });
+
+  await check('live scheduling sees moved notes, swing, boundary trims and held notes on loop restart', async () => {
+    const result = await E(`(async () => {
+      const originalVoice = voice, originalSchedule = schedule;
+      const x = blankProject(8);
+      x.swing = .25;
+      x.tracks[3].notes = Array.from({length: 24}, (_, k) => ({n: 60, s: 48 + k, d: 1, v: .6}));
+      x.tracks[3].notes.push({n: 64, s: 2, d: 8, v: .7});
+      switchTo(x, [], false);
+      focusTrack(3, 0);
+      let lookup;
+      const calls = [];
+      try {
+        schedule = (...args) => { lookup = args[9]; return originalSchedule(...args); };
+        voice = (c, t, n, at, bus, u, x, nodes, offset) => calls.push([n.n, n.d, at, offset]);
+        await play(p, 0, 64, 0);
+        if (!lookup) throw Error('live scheduler did not use the index');
+        const strips = p.tracks.map((t, i) => i === 3 ? {auto:{gain:{setValueAtTime(){}}},wait:0} : null);
+        const probe = (start, end, first = false) => {
+          calls.length = 0;
+          originalSchedule(null, p, {aligned:0, strips}, start, end, 1, first, false, 8, lookup);
+          return calls.slice();
+        };
+        const before = probe(7.25, 7.5);
+        commitNotes('move during playback', () => {current().notes[0].s = 7});
+        const early = probe(7, 7.25);
+        const moved = probe(7.25, 7.5);
+        const resumed = probe(4, 4.5, true);
+        return [playing, before, early, moved, resumed, unit(p)];
+      } finally {
+        schedule = originalSchedule;
+        voice = originalVoice;
+        stop();
+      }
+    })()`);
+    const u = result[5];
+    assert.deepEqual(result, [true, [], [], [[60, .75, 1, 0]], [[64, 6, 1, 2 * u]], u]);
+  });
 });

@@ -1773,6 +1773,53 @@ SOFTWARE.
 			return _e;
 		});
 	}));
+	// src/core/schedule-index.ts
+	var stepsPerBucket = 4;
+	var directScanLimit = 16;
+	var maxBucketSpan = 8;
+	var empty = [];
+	function indexNotes(notes) {
+		const buckets = /* @__PURE__ */ new Map();
+		for (let i = 0; i < notes.length; i++) {
+			const key = Math.floor(notes[i].s / stepsPerBucket);
+			const bucket = buckets.get(key);
+			if (bucket) bucket.push(i);
+			else buckets.set(key, [i]);
+		}
+		return {
+			length: notes.length,
+			buckets
+		};
+	}
+	function createScheduleIndex(lanes) {
+		const tracks = /* @__PURE__ */ new WeakMap();
+		for (const { notes } of lanes) if (notes.length > directScanLimit) tracks.set(notes, indexNotes(notes));
+		function candidates(notes, start, end, swing = 0) {
+			if (!notes.length || end <= start) return empty;
+			const first = Math.floor((start - Math.max(0, swing)) / stepsPerBucket);
+			const last = Math.ceil((end - Math.min(0, swing)) / stepsPerBucket) - 1;
+			if (notes.length <= directScanLimit || last - first > maxBucketSpan) return notes.keys();
+			let entry = tracks.get(notes);
+			if (!entry || entry.length !== notes.length) {
+				entry = indexNotes(notes);
+				tracks.set(notes, entry);
+			}
+			const { buckets } = entry;
+			if (first === last) return buckets.get(first) ?? empty;
+			const merged = [];
+			for (let key = first; key <= last; key++) {
+				const bucket = buckets.get(key);
+				if (!bucket) continue;
+				if (merged.length + bucket.length > notes.length / 2) return notes.keys();
+				for (const i of bucket) merged.push(i);
+			}
+			return merged.sort((a, b) => a - b);
+		}
+		return {
+			candidates,
+			invalidate: (notes) => tracks.delete(notes)
+		};
+	}
 	// src/mix-plan.mjs
 	var mixModels = Object.freeze([
 		"opencode/deepseek-v4.1-flash-free",
@@ -7666,23 +7713,39 @@ SOFTWARE.
 			sourceNode(o, amp, d + rel);
 		}
 	}
-	function schedule(c, x, b, start, end, when, first = false, click = false, boundary = 1e400) {
+	function schedule(c, x, b, start, end, when, first = false, click = false, boundary = 1e400, index = null) {
 		const u = unit(x), late = when + b.aligned;
+		const section = first ? secAt(x, start / 16) : null;
+		const automation = [];
+		for (const z of x.sections) {
+			const s = z.start * 16;
+			if (s >= start && s < end || z === section) automation.push({
+				bar: z.start,
+				at: late + Math.max(0, s - start) * u
+			});
+		}
+		let kicks;
 		x.tracks.forEach((t, i) => {
-			let strip = b.strips[i];
+			const strip = b.strips[i];
 			if (!strip) return;
-			for (let z of x.sections) {
-				let s = z.start * 16;
-				if (s >= start && s < end || first && z === secAt(x, start / 16)) strip.auto.gain.setValueAtTime(t.auto[z.start] ?? 1, late + Math.max(0, s - start) * u);
-			}
+			for (const change of automation) strip.auto.gain.setValueAtTime(t.auto[change.bar] ?? 1, change.at);
 			if (t.duck) {
-				for (let kick of x.tracks[0].notes) if (!kick.muted && kick.n === 36 && kick.s >= start && kick.s < end) {
-					let at = late + (kick.s - start) * u;
+				if (!kicks) {
+					kicks = [];
+					const drums = x.tracks[0].notes;
+					for (const k of index ? index.candidates(drums, start, end) : drums.keys()) {
+						const kick = drums[k];
+						if (!kick.muted && kick.n === 36 && kick.s >= start && kick.s < end) kicks.push(late + (kick.s - start) * u);
+					}
+				}
+				for (const at of kicks) {
 					strip.duck.gain.setValueAtTime(1 - t.duck * .82, at);
 					strip.duck.gain.setTargetAtTime(1, at + .018, .062);
 				}
 			}
-			for (let n of t.notes) {
+			const positions = index && !first ? index.candidates(t.notes, start, end, x.swing) : t.notes.keys();
+			for (const k of positions) {
+				const n = t.notes[k];
 				if (n.muted) continue;
 				let s = n.s + (Number.isInteger(n.s) && n.s % 2 ? x.swing : 0);
 				if (s >= end || s < start && !(first && s + n.d > start && t.inst !== "drum")) continue;
@@ -7733,6 +7796,7 @@ SOFTWARE.
 		meter.connect(lr);
 		lr.connect(left, 0);
 		lr.connect(right, 1);
+		const index = createScheduleIndex(x.tracks);
 		let bus = graph(c, x, meter), when = c.currentTime + .05, scheduled = from, first = true, U = unit(x), wrap = cycle !== null && host.playback.loop, origin = from;
 		playing = true;
 		live = {
@@ -7740,7 +7804,8 @@ SOFTWARE.
 			meter,
 			x,
 			cycle,
-			when
+			when,
+			invalidateNotes: index.invalidate
 		};
 		let lap = 0;
 		function tick() {
@@ -7755,7 +7820,7 @@ SOFTWARE.
 			let until = raw + .23 / U;
 			while (scheduled < until && (wrap || scheduled < to)) {
 				let offset = wrap ? lap * (to - cycle) : 0, edge = to + offset, end = Math.min(edge, until);
-				schedule(c, x, bus, scheduled - offset, end - offset, when + (scheduled - origin) * U, first, host.playback.metro, to);
+				schedule(c, x, bus, scheduled - offset, end - offset, when + (scheduled - origin) * U, first, host.playback.metro, to, index);
 				scheduled = end;
 				first = false;
 				if (end === edge) {
@@ -9375,6 +9440,7 @@ SOFTWARE.
 	}
 	function commitNotes(label, fn) {
 		const running = playing && live?.x === documentStore.project && live.cycle !== null && rec?.state !== "recording";
+		if (running) live.invalidateNotes(current().notes);
 		commit(label, fn, running);
 		if (running) {
 			for (const id of idsOf(current())) if (!cache[id]) decode(id).then((b) => cache[id] = b).catch(fail);

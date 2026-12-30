@@ -183,6 +183,8 @@ Order from the audit of 28 December 2026. 6.1 and 6.2 protect user work, so they
   Check: `tests/limiter-browser.mjs` in `npm run test:audio`: ceiling, distortion, dynamics, timing, old files, A/B. It limits sample peaks. Do not call it true-peak.
 - [x] **6.2b Audio and transport display**. The engine gets its inputs from `src/main.js`. Playback uses the audio clock while the UI updates once per available frame. Stop clears pending paints.
   Check with `tests/audio-transport.mjs`, `tests/editor-browser.mjs` and `npm run test:audio`.
+- [x] **6.2c Live note scheduling**. Read nearby note positions on normal ticks. Keep the full scan on seek and loop restart for sustaining notes. Share kick times and section boundaries across strips.
+  Check with `tests/schedule-index.mjs` and `tests/editor-browser.mjs` for source order, swing, sidechain timing and moving notes during playback.
 - [x] **6.3 Speed**: the timeline is updated in place, undo and offline saves share unchanged tracks.
   Check: `npm run test:speed` (part of `test:browser`): one edit takes under 50 ms with 24 tracks and 11,500 notes. The first CI run (28 December 2026) passed with 36.2, 4.7 and 38.4 ms. Eight local runs gave the same medians within 3 ms, twice slower hardware misses the limit (numbers in `docs/HANDOFF.md`). Since 29 December 2026 the test also covers 60 tracks and 59,000 notes. Do not raise the limit. See 4.12 for panel updates.
 - [x] **6.3a Import without `rack`**: a missing `rack` takes the defaults of the studio, as a file without `master` always did: the hard limiter for the master, no effects for a track. A damaged list is refused with the name of the track.

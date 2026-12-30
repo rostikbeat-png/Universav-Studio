@@ -160,6 +160,12 @@ Run `git log origin/0.18..HEAD` for local work and `git status -sb` for uncommit
 - Step 4.12 complete. `src/workspace.js` separates project, selection and viewport updates. The header, the transport, the timeline, the lower editor and the sound list stay in the page after an edit. The alias `rev` is gone. The producer panel is created anew on purpose: a consent is never kept for another request, and the redraw takes 2 ms.
 - Steps A.9a to A.9e: the model writes a whole beat, see below.
 
+### Playback scheduling after 6.2c
+
+The playback index lives only for the current transport session. An in-place move must use `commitNotes()` to invalidate the corresponding note array. The first interval of a loop still scans the notes for tails. The project format, lookahead and 28 ms timer are unchanged.
+
+For a synthetic comparison against `9cf819b`, 60 tracks with 984 muted notes each were spread over 64 bars at 120 BPM with swing 0.18. Every third track used ducking. Across 60 ordinary 28 ms windows starting at step 256, the old scheduler read 78,720 note positions per window including repeated sidechain scans. The new average was 271.2 including one shared drum scan. The reproducible candidate test in `tests/schedule-index.mjs` counts only voice candidates (267 on average). These counts measure the search work and exclude synthesis and graph creation.
+
 ### Completed tasks
 
 One task or sub-item = one local commit after its checks.

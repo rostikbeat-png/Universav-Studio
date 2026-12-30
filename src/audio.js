@@ -1,3 +1,4 @@
+import { createScheduleIndex } from './core/schedule-index.ts';
 import { bars, createLimiter, finalLimit, isSmoothLimit, mixDelays, rand, removeDelay, secAt, stretch,
   unit, validMasterProcessing } from './offline-core.ts';
 
@@ -532,27 +533,43 @@ function schedule(
   first = false,
   click = false,
   boundary = Infinity,
+  index = null,
 ) {
   const u = unit(x), late = when + b.aligned;
+  const section = first ? secAt(x, start / 16) : null;
+  // Section boundaries are common to all strips. Only the gain is track-specific.
+  const automation = [];
+  for (const z of x.sections) {
+    const s = z.start * 16;
+    if ((s >= start && s < end) || z === section)
+      automation.push({ bar: z.start, at: late + Math.max(0, s - start) * u });
+  }
+  let kicks;
   x.tracks.forEach((t, i) => {
-    let strip = b.strips[i];
+    const strip = b.strips[i];
     if (!strip) return;
-    for (let z of x.sections) {
-      let s = z.start * 16;
-      if ((s >= start && s < end) || (first && z === secAt(x, start / 16)))
-        strip.auto.gain.setValueAtTime(
-          t.auto[z.start] ?? 1,
-          late + Math.max(0, s - start) * u,
-        );
-    }
-    if (t.duck)
-      for (let kick of x.tracks[0].notes)
-        if (!kick.muted && kick.n === 36 && kick.s >= start && kick.s < end) {
-          let at = late + (kick.s - start) * u;
-          strip.duck.gain.setValueAtTime(1 - t.duck * 0.82, at);
-          strip.duck.gain.setTargetAtTime(1, at + 0.018, 0.062);
+    for (const change of automation)
+      strip.auto.gain.setValueAtTime(t.auto[change.bar] ?? 1, change.at);
+    if (t.duck) {
+      // The sidechain follows the original kick positions, before swing.
+      if (!kicks) {
+        kicks = [];
+        const drums = x.tracks[0].notes;
+        for (const k of index ? index.candidates(drums, start, end) : drums.keys()) {
+          const kick = drums[k];
+          if (!kick.muted && kick.n === 36 && kick.s >= start && kick.s < end)
+            kicks.push(late + (kick.s - start) * u);
         }
-    for (let n of t.notes) {
+      }
+      for (const at of kicks) {
+        strip.duck.gain.setValueAtTime(1 - t.duck * 0.82, at);
+        strip.duck.gain.setTargetAtTime(1, at + 0.018, 0.062);
+      }
+    }
+    // A seek or loop restart can resume a long note from any earlier bar.
+    const positions = index && !first ? index.candidates(t.notes, start, end, x.swing) : t.notes.keys();
+    for (const k of positions) {
+      const n = t.notes[k];
       if(n.muted)continue;
       let s = n.s + (Number.isInteger(n.s) && n.s % 2 ? x.swing : 0);
       if (
@@ -627,6 +644,7 @@ async function play(x = host.project(), from = host.playback.cursor, to = bars(x
   meter.connect(lr);
   lr.connect(left, 0);
   lr.connect(right, 1);
+  const index = createScheduleIndex(x.tracks);
   let bus = graph(c, x, meter),
     when = c.currentTime + 0.05,
     scheduled = from,
@@ -635,7 +653,7 @@ async function play(x = host.project(), from = host.playback.cursor, to = bars(x
     wrap = cycle !== null && host.playback.loop,
     origin = from;
   playing = true;
-  live = { bus, meter, x, cycle, when };
+  live = { bus, meter, x, cycle, when, invalidateNotes: index.invalidate };
   let lap = 0;
   function tick() {
     if (ticket !== token) return;
@@ -661,6 +679,7 @@ async function play(x = host.project(), from = host.playback.cursor, to = bars(x
         first,
         host.playback.metro,
         to,
+        index,
       );
       scheduled = end;
       first = false;
