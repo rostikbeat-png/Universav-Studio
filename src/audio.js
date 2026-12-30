@@ -1,12 +1,13 @@
-import { stopSound } from './desk.js';
-import { resumeRange, transportUI } from './desktop.js';
-import { tr } from './i18n.js';
-import { measure } from './mixing.js';
-import { bank, clamp, idsOf, noteSample, num, soundProfiles, trapZone, uniq } from './music.js';
 import { bars, createLimiter, finalLimit, isSmoothLimit, mixDelays, rand, removeDelay, secAt, stretch,
   unit, validMasterProcessing } from './offline-core.ts';
-import { documentStore, editorNavigation, playbackState } from './state.js';
-import { fail } from './ui.js';
+
+// The application wires the sample library and transport once, before the first session.
+// The engine can also be loaded without a document, React or a running AudioContext.
+let host;
+export function connectAudio(inputs) {
+  if (host) throw new Error('Audio already connected');
+  host = inputs;
+}
 
 let ac,
   live,
@@ -35,15 +36,15 @@ function b64(u) {
   return btoa(s);
 }
 async function decode(id) {
-  if (!bank[id]) throw Error(tr("Немає запису ") + id);
+  if (!host.samples.bank[id]) throw Error(host.utils.tr("Немає запису ") + id);
   if (!decoded.has(id))
     decoded.set(
       id,
       context()
-        .decodeAudioData(bytes(bank[id].audio).buffer)
+        .decodeAudioData(bytes(host.samples.bank[id].audio).buffer)
         .catch((e) => {
           decoded.delete(id);
-          throw Error(tr("Помилка декодування ") + bank[id].name);
+          throw Error(host.utils.tr("Помилка декодування ") + host.samples.bank[id].name);
         }),
     );
   return decoded.get(id);
@@ -60,12 +61,12 @@ async function clipBuf(n, x) {
     if (processed.size > 256) processed.delete(processed.keys().next().value);
     processed.set(k, stretch(b, start, end, d, semi, n.rev,
       (options) => new AudioBuffer(options),
-      () => Error(tr("Некоректна тривалість кліпу"))));
+      () => Error(host.utils.tr("Некоректна тривалість кліпу"))));
   }
   return processed.get(k);
 }
 async function prepare(x) {
-  await Promise.all(uniq(x.tracks.flatMap(idsOf)).map(decode));
+  await Promise.all(host.utils.uniq(x.tracks.flatMap(host.samples.idsOf)).map(decode));
   for (let t of x.tracks) for (let n of t.notes) if (n.src) await clipBuf(n, x);
 }
 function clipKey(n, x) {
@@ -86,7 +87,7 @@ function clipKey(n, x) {
 let cache = {};
 async function warm(x) {
   await prepare(x);
-  for (let id of uniq(x.tracks.flatMap(idsOf))) cache[id] = await decode(id);
+  for (let id of host.utils.uniq(x.tracks.flatMap(host.samples.idsOf))) cache[id] = await decode(id);
 }
 function preview(b) {
   let c = context();
@@ -133,7 +134,7 @@ function graph(c, x, dest, stem = -1, raw = false) {
     const t = x.tracks.find((t) => t.rack.includes(f));
     if (!t || t.rack.slice(0, t.rack.indexOf(f)).some((e) => e.id === 'comp' && e.on && e.v)) return false;
     return t.notes.every((n) => {
-      const id = noteSample(t, n), b = cache[id] && (n.src ? clipKey(n, x) : cache[id]);
+      const id = host.samples.noteSample(t, n), b = cache[id] && (n.src ? clipKey(n, x) : cache[id]);
       return n.muted || !b || b.numberOfChannels === 1;
     });
   };
@@ -155,14 +156,14 @@ function graph(c, x, dest, stem = -1, raw = false) {
           const gain=f.gains?.[i]||0;
           if(!gain)return;
           const eq=c.createBiquadFilter();eq.type=i===0?'lowshelf':i===7?'highshelf':'peaking';
-          eq.frequency.value=freq;eq.gain.value=clamp(gain,-12,12);eq.Q.value=1.35;
+          eq.frequency.value=freq;eq.gain.value=host.utils.clamp(gain,-12,12);eq.Q.value=1.35;
           prev.connect(eq);prev=eq;
         });
         return prev;
       }
       if(['lowpass','highpass'].includes(f.id)){
         const filter=c.createBiquadFilter();filter.type=f.id;
-        filter.frequency.value=20*1000**clamp(v,0,1);filter.Q.value=.707;
+        filter.frequency.value=20*1000**host.utils.clamp(v,0,1);filter.Q.value=.707;
         src.connect(filter);return filter;
       }
       let n;
@@ -189,7 +190,7 @@ function graph(c, x, dest, stem = -1, raw = false) {
           n.curve = Float32Array.from({ length: 4097 }, (_, i) => {
             let a = i / 2048 - 1;
             return f.id === "limit"
-              ? clamp(a, -v, v)
+              ? host.utils.clamp(a, -v, v)
               : f.id === "crush"
                 ? Math.round(a * steps) / steps
                 : Math.tanh(a * gain) / Math.sqrt(gain);
@@ -389,7 +390,7 @@ function voice(c, t, n, time, bus, u, x, nodes, offset = 0, samples = null) {
     g.connect(bus);
     return g;
   }
-  const profile=t.soundProfile,modern=profile&&soundProfiles.includes(profile),zone=trapZone(t,n);
+  const profile=t.soundProfile,modern=profile&&host.samples.soundProfiles.includes(profile),zone=host.samples.trapZone(t,n);
   // Dedicated short electronic kick and pitched sub, with separate envelopes and no hard clipping.
   // Keep the legacy voice path intact for every non-profile project and imported audio clip.
   if(!n.src&&profile==='trap-drums'&&t.inst==='drum'&&n.n===36&&!t.map[n.n]){
@@ -403,20 +404,20 @@ function voice(c, t, n, time, bus, u, x, nodes, offset = 0, samples = null) {
     const o=c.createOscillator(),g=c.createGain(),f=hz(n.n);
     o.frequency.setValueAtTime(n.glide?f*2**(n.glide/12):f,at);
     if(n.glide)o.frequency.exponentialRampToValueAtTime(f,at+Math.min(.11,d*.5));
-    const a=clamp(t.attack,.002,.025),r=clamp(t.release,.01,.3),amp=vel*.76;
+    const a=host.utils.clamp(t.attack,.002,.025),r=host.utils.clamp(t.release,.01,.3),amp=vel*.76;
     startLevel(g.gain,.00001,at);g.gain.linearRampToValueAtTime(amp,at+Math.min(a,d*.5));
     g.gain.exponentialRampToValueAtTime(Math.max(.00005,amp*.72),at+d);g.gain.exponentialRampToValueAtTime(.00001,at+d+r);
     const sat=c.createWaveShaper();sat.curve=Float32Array.from({length:1025},(_,i)=>Math.tanh((i/512-1)*1.6)/Math.tanh(1.6));sat.oversample='2x';
     o.connect(sat);sat.connect(g).connect(bus);nodes.push(o);if(c===ac)o.onended=()=>o.done=true;o.start(at);o.stop(at+d+r+.01);return;
   }
-  let id = noteSample(t,n);
+  let id = host.samples.noteSample(t,n);
   if (id && cache[id]) {
     const synth = [at, bus];
     if (samples) [at, bus] = samples;
     let o = c.createBufferSource(),
       b = n.src ? clipKey(n, x) : cache[id];
     o.buffer = b;
-    let rate = n.src || t.map[n.n] ? 1 : 2 ** ((n.n - (zone?.root ?? bank[id].n ?? 60)) / 12);
+    let rate = n.src || t.map[n.n] ? 1 : 2 ** ((n.n - (zone?.root ?? host.samples.bank[id].n ?? 60)) / 12);
     o.playbackRate.value = rate;
     let dur = n.src
       ? Math.min(d, b.duration - offset)
@@ -428,8 +429,8 @@ function voice(c, t, n, time, bus, u, x, nodes, offset = 0, samples = null) {
       // Percussion gets bounded tails and a gentle highpass, preserving the recorded transient.
       const g=c.createGain(),a=g.gain,percussion=dr;
       const nominal=percussion?({38:.22,39:.13,42:.075,46:.30,49:1.55}[n.n]||.18):d;
-      const held=Math.min(nominal,b.duration/rate-offset),tail=Math.min(percussion?.035:clamp(t.release,.01,2),Math.max(.002,b.duration/rate-offset-held));
-      const attack=Math.min(held*.5,clamp(t.attack,.001,.12));
+      const held=Math.min(nominal,b.duration/rate-offset),tail=Math.min(percussion?.035:host.utils.clamp(t.release,.01,2),Math.max(.002,b.duration/rate-offset-held));
+      const attack=Math.min(held*.5,host.utils.clamp(t.attack,.001,.12));
       const amount=(percussion?({38:.72,39:.58,42:.40,46:.31,49:.36}[n.n]||.4):.70)*vel;
       startLevel(a,.00001,at);a.linearRampToValueAtTime(amount,at+attack);
       if(held>attack)a.linearRampToValueAtTime(amount*.85,at+held);
@@ -442,8 +443,8 @@ function voice(c, t, n, time, bus, u, x, nodes, offset = 0, samples = null) {
       if(n.src){
         // Keep a constant level across long recordings, including the final bars.
         g=c.createGain();g.connect(bus);
-        const gain=g.gain, fi=clamp(num(n.fadeIn,0,30,.003)-offset,.001,dur*.5),
-          fo=clamp(num(n.fadeOut,0,30,.006),.001,dur*.5);
+        const gain=g.gain, fi=host.utils.clamp(host.utils.num(n.fadeIn,0,30,.003)-offset,.001,dur*.5),
+          fo=host.utils.clamp(host.utils.num(n.fadeOut,0,30,.006),.001,dur*.5);
         startLevel(gain,0,at);
         gain.linearRampToValueAtTime(vel,at+fi);
         gain.setValueAtTime(vel,at+dur-fo);
@@ -603,17 +604,17 @@ function stop(reset = true) {
   live?.meter.disconnect();
   live = null;
   playing = false;
-  stopSound();
+  host.stopPreview();
   if (previewCursor !== null) {
-    playbackState.cursor = previewCursor;
+    host.playback.cursor = previewCursor;
     previewCursor = null;
-  } else if (reset) playbackState.cursor = editorNavigation.bar * 16;
-  transportUI();
+  } else if (reset) host.playback.cursor = host.resetPosition();
+  host.onStop();
 }
-async function play(x = documentStore.project, from = playbackState.cursor, to = bars(x) * 16, cycle = null, audition = false) {
+async function play(x = host.project(), from = host.playback.cursor, to = bars(x) * 16, cycle = null, audition = false) {
   stop(false);
   // Capture before sample loading so cancellation also restores a paused position.
-  if (audition) previewCursor = playbackState.cursor;
+  if (audition) previewCursor = host.playback.cursor;
   let ticket = token,
     c = context();
   await warm(x);
@@ -631,7 +632,7 @@ async function play(x = documentStore.project, from = playbackState.cursor, to =
     scheduled = from,
     first = true,
     U = unit(x),
-    wrap = cycle !== null && playbackState.loop,
+    wrap = cycle !== null && host.playback.loop,
     origin = from;
   playing = true;
   live = { bus, meter, x, cycle, when };
@@ -643,8 +644,8 @@ async function play(x = documentStore.project, from = playbackState.cursor, to =
       stop();
       return;
     }
-    playbackState.cursor = Math.max(origin, raw);
-    if (wrap && playbackState.cursor >= to) playbackState.cursor = cycle + ((playbackState.cursor - to) % (to - cycle));
+    host.playback.cursor = Math.max(origin, raw);
+    if (wrap && host.playback.cursor >= to) host.playback.cursor = cycle + ((host.playback.cursor - to) % (to - cycle));
     let until = raw + 0.23 / U;
     while (scheduled < until && (wrap || scheduled < to)) {
       let offset = wrap ? lap * (to - cycle) : 0,
@@ -658,7 +659,7 @@ async function play(x = documentStore.project, from = playbackState.cursor, to =
         end - offset,
         when + (scheduled - origin) * U,
         first,
-        playbackState.metro,
+        host.playback.metro,
         to,
       );
       scheduled = end;
@@ -672,20 +673,20 @@ async function play(x = documentStore.project, from = playbackState.cursor, to =
     if (bus.nodes.length > 1500)
       for (let k = bus.nodes.length - 1; k >= 0; k--)
         if (bus.nodes[k].done) bus.nodes.splice(k, 1);
-    transportUI(measure(left), measure(right));
+    host.onLevels(left, right);
   }
   tick();
   clock = setInterval(tick, 28);
 }
 function togglePlay() {
   if (playing) stop(false);
-  else resumeRange();
+  else host.resume();
 }
 function previewPart(x, start, end) {
   const pending = play(x, start, end, null, true), ticket = token;
   pending.catch(e => {
     if (ticket === token) stop();
-    fail(e);
+    host.onError(e);
   });
 }
 // The full mix between two positions, from silence at the first one.

@@ -16,7 +16,7 @@ Browser DAW with an AI CoProducer. The same code gives an offline page (`dist/St
 | Docker | Works in CI and on the computer of the owner. Loopback port, non-root user |
 | Release (5.2, phase 6) | 6.1 to 6.4a done, 6.5 and 5.2 open. No tags, no GitHub Releases |
 
-The application starts in `src/main.js`. React imports the view store and eight groups of actions through `web/studio.ts`. Studio modules import `src/state.js` directly. The old global document, navigation aliases and `window.studioBridge` are gone. The audio scheduler still depends on document identity.
+The application starts in `src/main.js`. React imports the view store and eight groups of actions through `web/studio.ts`. Studio modules import `src/state.js` directly. The old global document, navigation aliases and `window.studioBridge` are gone. The audio scheduler still depends on document identity. Step 6.2b supplies the live document through a getter in `src/main.js`. Keep the audio clock independent of animation frames. The mixer still measures levels and reads the active audio graph.
 
 Apple sign-in was removed on purpose. Do not restore it without a request.
 

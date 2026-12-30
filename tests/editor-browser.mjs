@@ -213,4 +213,33 @@ await withStudio(async () => {
     }
     return steps.length + ' steps';
   });
+
+  await check('the audio clock can advance without painting and stop cancels pending frames', async () => {
+    const result = await E(`(async () => {
+      const request = window.requestAnimationFrame, cancel = window.cancelAnimationFrame;
+      const pending = new Map();
+      let count = 0;
+      try {
+        window.requestAnimationFrame = paint => { pending.set(++count, paint); return count; };
+        window.cancelAnimationFrame = id => pending.delete(id);
+        cursor = 0;
+        await play(blankProject(16), 0);
+        const initial = $('position').textContent;
+        await until(() => cursor > 2);
+        const held = [playing, $('position').textContent === initial, pending.size];
+        const [id, paint] = pending.entries().next().value;
+        pending.delete(id);
+        paint();
+        const painted = [$('position').textContent !== initial, $('play').ariaPressed];
+        await until(() => pending.size > 0);
+        stop(false);
+        return [held, painted, pending.size, $('play').ariaPressed];
+      } finally {
+        stop();
+        window.requestAnimationFrame = request;
+        window.cancelAnimationFrame = cancel;
+      }
+    })()`);
+    assert.deepEqual(result, [[true, true, 1], [true, 'true'], 0, 'false']);
+  });
 });

@@ -104,6 +104,10 @@ Saving never replaces work it has not seen:
 
 ## Audio timing
 
+- At startup `src/main.js` calls `connectAudio()` once. It supplies the sample library, utilities, shared playback state, live project and position getters, preview controls and output handlers. `src/audio.js` imports only `offline-core.ts`. Browser playback and offline export still share `graph()` and `schedule()`.
+- The 28 ms scheduling timer uses `AudioContext.currentTime`. The output handler reads the stereo levels. `src/core/playback-display.ts` keeps the peaks and queues at most one animation frame. A stop cancels that frame and refreshes the position immediately. The timer and UI still share the browser main thread. Heavy synchronous work there can still delay scheduling.
+- `tests/audio-transport.mjs` loads the engine in Node without a DOM and checks cancellation, cursor restore and independent peaks. `tests/editor-browser.mjs` holds frames in Chrome while the playback clock advances.
+
 - `DynamicsCompressorNode` delays its signal by 6 ms. `mixDelays()` counts the active compressors and smooth limiters, `graph()` and `schedule()` delay the other tracks to match, and `bounce()` cuts the common delay from the start. A project without a compressor gets no extra node. A new effect with its own delay must be added to `mixDelays()`.
 - A delayed track gets its sound in two ways. Samples and clips start later. Synthesized sound goes through a mono delay line before the rack. Do not put clips into a `DelayNode`: Chrome empties it when the number of channels changes, so the end of a stereo clip disappears. Do not start a synthesized kick later: its phase in Chrome depends on the place inside a block of 128 frames.
 - The panner plays a mono track 3 dB lower than a stereo one. An inserted node must therefore keep a mono track mono. `DynamicsCompressorNode` cannot, the smooth limiter does it when all sounds of the track are mono.
