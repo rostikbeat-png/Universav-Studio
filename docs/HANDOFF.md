@@ -130,7 +130,7 @@ Closed in step 6.1: overwriting between two tabs, server saves without a retry, 
 - Voice tuning ("Корекція") starts the phase again every 40 ms. The pitch inside each part is right, but a held note gets a slight roughness. Found while the code moved to `src/core/vocal-pitch.ts`, not changed there.
 - The saturation of the opt-in `trap-808` sound adds 2.7 ms to its notes (2x oversampling). It is not compensated.
 - An edit during recording restarts playback, so the rest of that take is late by the gap.
-- **Words inside words.** The rules of the producer match a style inside another word: "зміни мелодію у попередньому такті" contains "поп", "average" contains "rage", so an edit request makes a new song. `parseKey` reads only Latin note names, "до мінор" gives no key.
+- `parseKey` reads only Latin note names, "до мінор" gives no key.
 - After a failed save of sound details the new tags stay visible until a reload.
 - Fixed. Startup removes stale audio references left by an older server after it emptied the trash. Active projects, recoverable projects and recent uploads are covered by a restart test.
 - Unused `impulse`, `ir` and `limiter` in `src/audio.js`.
@@ -181,7 +181,7 @@ One task or sub-item = one local commit after its checks.
 
 Traps: the browser tests read names such as `p`, `documentStore` and `$` from the global scope of the page, so do two inline `onclick` handlers in `src/ui.js` and `src/desktop.js`, and the audio engine compares documents by identity. The page must stay one file that opens from the disk. `account.js` runs last.
 
-**Task 3. Rules of the producer.** "Words inside words" under P3 in section 3: an edit request can start a new song. Write the failing examples in both languages first.
+**Task 3 complete locally.** Genre names are matched as whole words in Ukrainian and English. The producer no longer treats "попередньому" as pop or "average" as rage. `tests/producer-plan.mjs` covers false matches and all 15 genres. `tests/producer-panel-browser.mjs` checks that the proposals edit the current project without applying anything. As before, the scope control selects the bars to edit.
 
 ### The beat of a model (A.9a to A.9e)
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { followSections, noteChanges, parseKey, parseRequest, patterns, ruleEdits, transpose } from '../src/core/producer-plan.ts';
 import { rand } from '../src/core/composition.ts';
+import { originalGenres } from '../src/mix-plan.mjs';
 
 // Tempo, key, length and style in both languages.
 const request = (q, wanted) => {
@@ -15,6 +16,22 @@ request('додай бас', { fresh: false, style: -1, bpm: 0, key: {}, length:
 request('0 bars', { length: 0 });
 request('', { fresh: false, style: -1, bpm: 0, key: {}, length: null, seconds: null });
 assert.equal(patterns.length, 15);
+// Fragments inside Ukrainian and English words must never turn an edit into a new song.
+const edits = [
+  'зміни мелодію у попередньому такті', 'зміни мелодію на крок вище',
+  'new melody with average velocity', 'new melody with popular rhythms',
+  'new melody for the warehouse scene', 'new melody with a bootstrap sample',
+];
+assert.deepEqual(edits.filter(q => {
+  const { fresh, style } = parseRequest(q);
+  return fresh || style !== -1;
+}), []);
+originalGenres.forEach((genre, style) => request(genre, { fresh: true, style }));
+for (const [q, style] of [['«ПОП-хіт»', 6], ['ло-фай', 5], ['Кінострунні', 7],
+  ['кінематографічний трек', 7], ['drum & bass', 9], ['R & B', 12], ['афробіт', 13],
+  ['lo‑fi', 5], ["drum'n'bass", 9], ['average energy, Rage!', 3], ['попередній такт, стиль рок', 11]]) {
+  request(q, { style });
+}
 for (const [q, key, mode] of [['C мажор', 0, 'major'], ['a moll', 9, 'minor'], ['у d мінор, швидше', 2, 'minor'],
   ['C♯ minor', 1, 'minor'], ['cb dur', 11, 'major'], ['B# major', 0, 'major'], ['Am', 9, 'minor']])
   assert.deepEqual(parseKey(q), { key, mode }, q);

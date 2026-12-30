@@ -6,24 +6,25 @@ type Tonality = Pick<Song, 'key' | 'mode'>;
 type PlanTrack = import('./project.d.ts').Track;
 type PlanNote = import('./project.d.ts').Note;
 
-// One pattern per style, in the order of the style list.
+// One pattern per style, in the order of the style list. JS \b misses Cyrillic
+// boundaries. Match whole names, including compounds such as "поп-хіт".
 export const patterns = [
-  /тре?п|трап|trap/i,
-  /drill|др[іи]л/i,
-  /phonk|фонк/i,
-  /rage|рейдж/i,
-  /boom.?bap|бум.?беп/i,
-  /lo.?fi|ло.?ф/i,
-  /pop|поп/i,
-  /cinema|кіно|film/i,
-  /house|хаус/i,
-  /dnb|drum.?(&|and|n).?bass|днб/i,
-  /techno|техно/i,
-  /rock|рок/i,
-  /r.?&.?b/i,
-  /afro|dancehall|афро/i,
-  /ambient|ембієнт/i,
-];
+  /тре?п|трап|trap/,
+  /drill|др[іи]лл?/,
+  /phonk|фонк/,
+  /rage|рейдж/,
+  /boom[\s‐‑-]*bap|бум[\s‐‑-]*беп/,
+  /lo[\s‐‑-]*fi|ло[\s‐‑-]*ф(?:і|ай)?/,
+  /pop|поп/,
+  /cinema(?:tic)?|кіно(?:струнні)?|кінематограф(?:ічн(?:ий|а|е|і))?|film/,
+  /house|хаус/,
+  /dnb|drum[\s'’‐‑-]*(?:&|and|n)[\s'’‐‑-]*bass|днб/,
+  /techno|техно/,
+  /rock|рок/,
+  /r\s*&\s*b/,
+  /afro(?:beats?)?|dancehall|афро(?:біт)?|денсхол/,
+  /ambient|ембієнт/,
+].map(re => new RegExp(String.raw`(?:^|[^\p{L}\p{M}\p{N}_])(?:${re.source})(?![\p{L}\p{M}\p{N}_])`, 'iu'));
 // Reads a key such as "F# minor" or "Bb мажор". Without one the result is empty.
 export function parseKey(q: string): Partial<Tonality> {
   let m = q.match(

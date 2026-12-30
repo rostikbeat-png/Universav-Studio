@@ -51,6 +51,15 @@ await withStudio(async () => {
     await is("[message,$('aside').querySelectorAll('.bubble').length]", ['', 0]);
   });
 
+  await check('genre fragments keep melody edits in the current project', async () => {
+    for (const prompt of ['зміни мелодію у попередньому такті', 'new melody with average velocity']) {
+      await E(`fresh();window.before=JSON.stringify(p);ask(${JSON.stringify(prompt)})`);
+      await is('[!!proposal,!!proposal?.fresh,proposal?.x.id===p.id,JSON.stringify(p)===before,past()]',
+        [true,false,true,true,0], prompt);
+      await E("press('Відхилити')");
+    }
+  });
+
   await check('variations', async () => {
     for (const name of ['Інша схема', 'Інші звуки', 'Здивуй мене']) {
       await E(`fresh();window.before=JSON.stringify(p.tracks);press('${name}')`);

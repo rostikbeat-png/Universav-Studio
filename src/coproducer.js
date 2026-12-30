@@ -222,7 +222,8 @@ const coProducer = (() => {
   // The rules must understand every setting. A model reads the text itself, so for it a setting from the text
   // matters only when it is certain, and the genre is never guessed from parts of other words.
   function promptParams(q,remote=false) {
-    const genreIndex = constraints.genre && patterns[originalGenres.indexOf(constraints.genre)]?.test(q) ? originalGenres.indexOf(constraints.genre) : patterns.findIndex((re,i)=>re.test(q)||(i===7&&/кінематограф/i.test(q)));
+    const selectedGenre = originalGenres.indexOf(constraints.genre);
+    const genreIndex = patterns[selectedGenre]?.test(q) ? selectedGenre : patterns.findIndex(re=>re.test(q));
     const tempo = q.match(/(?:\b(\d{2,3})\s*(?:bpm|уд)|bpm\s*(\d{2,3}))/i);
     const length = q.match(/(\d{1,3})\s*(?:такт|bars|takte)/i);
     const key = parseKey(q);
