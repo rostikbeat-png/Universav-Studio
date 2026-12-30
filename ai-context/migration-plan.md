@@ -135,7 +135,8 @@ Small and independent pieces first.
     - [x] Session project identity, rename/trash, journal and export reads
     - [x] Undo/restore, recording/import and hosted account identity reads use the document store where compatibility aliases are not required
     - [x] Export actions and keyboard project export use the document store; legacy import and audio-engine identity stay compatibility-bound
-    - [ ] Remaining legacy compatibility readers (identity-critical aliases retained)
+    - [x] The alias `rev` is gone, everything reads `documentStore.revision`
+    - [ ] The read alias `p` stays (about 350 readers in 22 files). It is only a short name for `documentStore.project`, so it goes when the files become modules with imports, not before
   - [ ] Replace full redraws and retire the temporary bridge
     - [x] Typed selector subscriptions for in-place document snapshots and narrow non-audio islands
     - [x] Small React panels, including project-home filters/cards/history, use narrow bridge subscriptions

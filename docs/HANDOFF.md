@@ -221,7 +221,7 @@ Keep select(), prepare() and engineView() in src/coproducer.js independent of pr
 ### Only with a clear yes of the owner
 
 - Every push.
-- An update of the studio in Docker on the computer of the owner. It runs `a6673e2` and holds real projects: copy its database first and close all its tabs.
+- An update of the studio in Docker on the computer of the owner. It runs `d2990f8` and holds real projects: copy its database first and close all its tabs.
 - A higher limit than 128 MiB for an account (`capacity` in `server/projects.ts`).
 - Every step marked **ask** in the plan: Git history (0.4), the project worker (0.6), the database and the old scripts (1.4, 1.5), `dist/Studio.html` (5.2), opening the site (A.12), the subscription (A.13).
 - Deleting the 52 old folders `tests/sound-chrome-*` (252 MB, ignored by Git).

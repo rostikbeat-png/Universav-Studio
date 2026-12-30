@@ -7,7 +7,7 @@ const studioBridge = (() => {
   const gridView = () => ({
     notes:current().notes, picked:editorSelection.picked, pitches:range(128).map(k => pitch(k)), start:rollA,
   });
-  const read = () => ({ project: p, rev, sel:editorSelection.track, bar, tab, language, hosted, colors, analysisResult });
+  const read = () => ({ project: p, rev:documentStore.revision, sel:editorSelection.track, bar, tab, language, hosted, colors, analysisResult });
   return {
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     getSnapshot() { return (snapshot ??= read()); },

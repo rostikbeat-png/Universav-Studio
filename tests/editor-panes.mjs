@@ -12,23 +12,23 @@ export async function checkEditorPanes(E, wait) {
   await E(`$('undo').click(); document.querySelectorAll('.editorTop .tabs button')[3].click()`);
   assert.equal(await E('current().notes[0].v'),.8);
   assert.ok(await E(`(()=>{
-    const input=$('words'), before=rev;
+    const input=$('words'), before=documentStore.revision;
     input.value='line <test>';
     input.dispatchEvent(new Event('input',{bubbles:true}));
-    if (rev!==before) return false;
+    if (documentStore.revision!==before) return false;
     input.dispatchEvent(new Event('change',{bubbles:true}));
-    return rev===before+1 && p.lyrics[0]===input.value;
+    return documentStore.revision===before+1 && p.lyrics[0]===input.value;
   })()`));
   await E(`$('undo').click(); document.querySelectorAll('.editorTop .tabs button')[2].click();
     $('addFx').value='eq8'; $('addFx').nextElementSibling.click()`);
   assert.ok(await E(`(()=>{
-    const bands=document.querySelectorAll('.eqBands input'), before=rev;
+    const bands=document.querySelectorAll('.eqBands input'), before=documentStore.revision;
     if (bands.length!==8 || bands[0].getAttribute('aria-label')!=='60 Hz') return false;
     bands[0].value='3.5';
     bands[0].dispatchEvent(new Event('input',{bubbles:true}));
-    if (rev!==before || bands[0].nextElementSibling.value!=='3.5') return false;
+    if (documentStore.revision!==before || bands[0].nextElementSibling.value!=='3.5') return false;
     bands[0].dispatchEvent(new Event('change',{bubbles:true}));
-    return rev===before+1 && current().rack[0].gains.join()==='3.5,0,0,0,0,0,0,0';
+    return documentStore.revision===before+1 && current().rack[0].gains.join()==='3.5,0,0,0,0,0,0,0';
   })()`),'eight EQ bands, live output, single commit');
   await E(`$('undo').click(); current().lock=true; document.querySelector('studio-effects .card button').click()`);
   assert.ok(await E(`current().rack[0].on && !current().rack[0].gains`),'locked track rejects bypass');

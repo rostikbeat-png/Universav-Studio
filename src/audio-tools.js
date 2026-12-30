@@ -289,11 +289,11 @@ const audioTools = (() => {
             layers.push(t);
           }
           require(valid(),'The project or clip changed. Run the tool again.');
-          const before=rev;
+          const before=documentStore.revision;
           commit(language==='en'?'Stereo center/side extraction':'Виділення стереоцентру та різниці',()=>{
             editorSelection.track=p.tracks.push(...layers)-2;pane='audio';editorSelection.clip=0;editorSelection.note=null;
           });
-          require(rev===before+1&&layers.every(t=>p.tracks.includes(t)),'Could not apply the conversion.');
+          require(documentStore.revision===before+1&&layers.every(t=>p.tracks.includes(t)),'Could not apply the conversion.');
           applied=true;return {applied:true,tracks:layers.length,track:editorSelection.track};
         } finally{
           if(!applied)for(const a of added){
@@ -306,11 +306,11 @@ const audioTools = (() => {
       layer.notes=copy(plan.notes);
       layer.wave='sine';layer.second='sine';layer.detune=0;
       dress?.(layer);
-      const before=rev;
+      const before=documentStore.revision;
       commit(language==='en'?'Pitch to MIDI':'Аудіо в MIDI',()=>{
         editorSelection.track=p.tracks.push(layer)-1;pane='notes';editorSelection.clip=0;editorSelection.note=null;
       });
-      require(rev===before+1&&p.tracks.includes(layer),'Could not apply the conversion.');
+      require(documentStore.revision===before+1&&p.tracks.includes(layer),'Could not apply the conversion.');
       return {applied:true,notes:plan.notes.length,track:editorSelection.track};
     });
   }

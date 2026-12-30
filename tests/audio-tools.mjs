@@ -14,7 +14,7 @@ export async function checkAudioTools(E,send,wait,size) {
   try {
     await E("commit('Audio tools signal fixture',()=>{p.bpm=120;p.sections=[{id:'i',start:0,bars:4,section:'Intro',plain:true}];p.tracks.forEach(t=>{t.notes=[];t.takes=[];t.regions=[]})});newTrack('audio','Synthetic test input')");
     await E("(async()=>{const rate=48000,b=new AudioBuffer({length:rate*4.5,sampleRate:rate,numberOfChannels:1}),a=b.getChannelData(0);for(let i=0;i<a.length;i++){let t=i/rate,k=t%.5,en=k<.21?Math.min(1,k/.008,(.21-k)/.012):0;a[i]=.4*Math.max(0,en)*Math.sin(2*Math.PI*440*t)}const f=await addAsset('Synthetic 440 Hz pulses.wav',new Uint8Array(audioWav(b)));await place(f.id,16,false,{},current());window.audioToolsFixture={clip:current().notes[editorSelection.clip],trackIndex:editorSelection.track,asset:f.id}})()");
-    const before=await E('JSON.stringify({p,history:editHistory.past,rev})');
+    const before=await E('JSON.stringify({p,history:editHistory.past,rev:documentStore.revision})');
     const report=await E("audioTools.analyze({scope:'clip'})");
     assert.ok(report.duration>4.49&&report.duration<4.51);
     assert.ok(report.audio.peak>.38&&report.audio.peak<.41 && report.audio.rms>.16&&report.audio.rms<.20);
@@ -25,7 +25,7 @@ export async function checkAudioTools(E,send,wait,size) {
     assert.ok(report.audio.tempo&&Math.abs(report.audio.tempo.bpm-120)<2,JSON.stringify(report.audio.tempo));
     assert.equal(report.audio.pitch?.midi,69); assert.ok(report.audio.pitch.confidence>.85);
     assert.equal(report.audio.key,null); assert.ok(report.audio.timbre.mid>90);
-    assert.deepEqual(await E('JSON.stringify({p,history:editHistory.past,rev})'),before,'Read-only audio analysis');
+    assert.deepEqual(await E('JSON.stringify({p,history:editHistory.past,rev:documentStore.revision})'),before,'Read-only audio analysis');
     // Real offline render with an imported clip plus one elementary existing MIDI test note.
     await E("commit('MIDI fixture',()=>{p.tracks[3].notes=[{n:69,s:0,d:4,v:.3},{n:69,s:3,d:4,v:.2}]})");
     assert.equal(await E('(async()=>new DataView(audioWav(await bounce(p))).getUint32(24,true))()'),48000,'WAV export rate');
@@ -36,13 +36,13 @@ export async function checkAudioTools(E,send,wait,size) {
     assert.equal(track.midi.count,0); assert.ok(track.audio.peak>0);
     assert.ok((await E("audioTools.analyze({scope:'mix'})")).audio.rms>0);
     // Preview creates a real visible plan and no project edits. Approval adds one lane.
-    const base=await E('JSON.stringify({p,history:editHistory.past,rev})');
+    const base=await E('JSON.stringify({p,history:editHistory.past,rev:documentStore.revision})');
     const source=await E('JSON.stringify(current())');
     const plan=await E("(async()=>{window.ap=await audioTools.preview({operation:'pitch-to-midi'});return ap})()");
     assert.ok(plan.requiresApproval&&plan.notes.length>=7,JSON.stringify(plan));
     assert.ok(plan.notes.every(n=>n.n===69&&n.s>=16&&n.s+n.d<=52.0001&&n.d>0&&n.v>0));
-    assert.equal(await E('JSON.stringify({p,history:editHistory.past,rev})'),base);
-    const saved=await E('({len:p.tracks.length,undo:editHistory.past.length,rev})');
+    assert.equal(await E('JSON.stringify({p,history:editHistory.past,rev:documentStore.revision})'),base);
+    const saved=await E('({len:p.tracks.length,undo:editHistory.past.length,rev:documentStore.revision})');
     const applied=await E('audioTools.apply(ap.id)');
     assert.equal(applied.notes,plan.notes.length);
     assert.equal(await E('p.tracks.length'),saved.len+1); assert.equal(await E('editHistory.past.length'),saved.undo+1);
@@ -64,12 +64,12 @@ export async function checkAudioTools(E,send,wait,size) {
     assert.equal(await E('p.tracks.length'),saved.len);
     // Real stereo center and difference mathematics, not source separation.
     await E("(async()=>{const rate=48000,b=new AudioBuffer({length:rate,sampleRate:rate,numberOfChannels:2}),l=b.getChannelData(0),r=b.getChannelData(1);for(let i=0;i<l.length;i++){const m=.25*Math.sin(2*Math.PI*440*i/rate),s=.20*Math.sin(2*Math.PI*330*i/rate);l[i]=m+s;r[i]=m-s}const f=await addAsset('Stereo calibration.wav',new Uint8Array(audioWav(b)));await place(f.id,0,false,{},current());window.stereoAsset=f.id})()");
-    const beforeMS=await E('JSON.stringify({p,history:editHistory.past,rev})');
+    const beforeMS=await E('JSON.stringify({p,history:editHistory.past,rev:documentStore.revision})');
     const msp=await E("(async()=>{window.ms=await audioTools.preview({operation:'mid-side'});return ms})()");
     assert.ok(msp.requiresApproval&&msp.layers.length===2);
     assert.ok(Math.abs(msp.layers[0].peakDb-20*Math.log10(.25))<.2);
     assert.ok(Math.abs(msp.layers[1].peakDb-20*Math.log10(.20))<.2);
-    assert.equal(await E('JSON.stringify({p,history:editHistory.past,rev})'),beforeMS);
+    assert.equal(await E('JSON.stringify({p,history:editHistory.past,rev:documentStore.revision})'),beforeMS);
     const orig=await E('JSON.stringify(current())'),oldCount=await E('p.tracks.length');
     const msResult=await E('audioTools.apply(ms.id)');
     assert.equal(msResult.tracks,2); assert.equal(await E('p.tracks.length'),oldCount+2);

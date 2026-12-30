@@ -6478,10 +6478,9 @@ for (const name of ["tab", "pane", "bar", "scope", "panelState"]) {
     set: value => { editorNavigation[name] = value; },
   });
 }
-// Temporary read aliases for legacy scripts. Only the store publishes them.
-const documentStore = createDocumentStore(editHistory, (project, revision) => {
+// A temporary read alias for legacy scripts. Only the store publishes it. The revision is documentStore.revision.
+const documentStore = createDocumentStore(editHistory, project => {
   p = project;
-  rev = revision;
 });
 let db,
   projects = [],
@@ -6494,7 +6493,6 @@ let db,
   offlineFailures = new Set(),
   draft = "",
   proposal = null,
-  rev = 0,
   saveState = "Збереження…",
   message = "";
 // Told which steps of the history undo and redo moved, see producer-talk.js.
@@ -7254,12 +7252,12 @@ async function ask(q = draft) {
   draft = q;
   proposal = null;
   busy = true;
-  let version = rev;
+  let version = documentStore.revision;
   message = "";
   drawProducer();
   try {
     const y = localPlan(q);
-    if (version !== rev) throw Error(tr("Проєкт змінився, повторіть команду."));
+    if (version !== documentStore.revision) throw Error(tr("Проєкт змінився, повторіть команду."));
     y.changes = diff(y);
     if (!y.changes && !y.fresh && y.x.bpm === p.bpm && ton(y.x) === ton(p))
       throw Error(tr("У цій області немає змін. Спробуйте іншу секцію."));
@@ -7291,7 +7289,7 @@ function localProducerView() {
 async function approve() {
   mobileOpen = false;
   let y = proposal;
-  if (!y || y.version !== rev) return;
+  if (!y || y.version !== documentStore.revision) return;
   let report = y.msg + "\n" + y.changes;
   message = (message ? message + "\n" : "") + tr("Готово · ") + report;
   draft = "";
@@ -7325,7 +7323,7 @@ function dimension(k) {
     for (let i of [1, 3])
       if (!x.tracks[i].lock) x.tracks[i].notes = y.tracks[i].notes;
   }
-  proposal = { x, a: 0, b: bars(x) * 16, msg: describe(x), version: rev };
+  proposal = { x, a: 0, b: bars(x) * 16, msg: describe(x), version: documentStore.revision };
   proposal.changes = diff(proposal);
   message = "";
   drawProducer();
@@ -9197,20 +9195,20 @@ async function vocalTool(tune) {
   let t = current(),
     n = t.notes[editorSelection.clip],
     id = p.id,
-    version = rev,
+    version = documentStore.revision,
     b = await clipBuf(n, p);
   if (b.duration > 150) throw Error(tr("Для аналізу потрібен фрагмент до 150 с"));
   let { notes, frames } = voicePitch(b, p, n.s);
   if (!notes.length)
     throw Error(tr("Не знайдено стійких нот. Спробуйте чистий голос."));
-  if (id !== p.id || rev !== version) return;
+  if (id !== p.id || documentStore.revision !== version) return;
   if (tune) {
     let v = tuneMono(b, frames),
       asset = await addAsset(
         tr("Корекція · ") + bank[n.src].name,
         new Uint8Array(audioWav(v)),
       );
-    if (id !== p.id || rev !== version) return;
+    if (id !== p.id || documentStore.revision !== version) return;
     let layer = track(6, tr("Корекція"), "audio");
     layer.rack = copy(t.rack);
     layer.notes = [{ s: n.s, n: 60, d: n.d, v: n.v, src: asset.id }];
@@ -9521,11 +9519,11 @@ const audioTools = (() => {
             layers.push(t);
           }
           require(valid(),'The project or clip changed. Run the tool again.');
-          const before=rev;
+          const before=documentStore.revision;
           commit(language==='en'?'Stereo center/side extraction':'Виділення стереоцентру та різниці',()=>{
             editorSelection.track=p.tracks.push(...layers)-2;pane='audio';editorSelection.clip=0;editorSelection.note=null;
           });
-          require(rev===before+1&&layers.every(t=>p.tracks.includes(t)),'Could not apply the conversion.');
+          require(documentStore.revision===before+1&&layers.every(t=>p.tracks.includes(t)),'Could not apply the conversion.');
           applied=true;return {applied:true,tracks:layers.length,track:editorSelection.track};
         } finally{
           if(!applied)for(const a of added){
@@ -9538,11 +9536,11 @@ const audioTools = (() => {
       layer.notes=copy(plan.notes);
       layer.wave='sine';layer.second='sine';layer.detune=0;
       dress?.(layer);
-      const before=rev;
+      const before=documentStore.revision;
       commit(language==='en'?'Pitch to MIDI':'Аудіо в MIDI',()=>{
         editorSelection.track=p.tracks.push(layer)-1;pane='notes';editorSelection.clip=0;editorSelection.note=null;
       });
-      require(rev===before+1&&p.tracks.includes(layer),'Could not apply the conversion.');
+      require(documentStore.revision===before+1&&p.tracks.includes(layer),'Could not apply the conversion.');
       return {applied:true,notes:plan.notes.length,track:editorSelection.track};
     });
   }
@@ -9940,7 +9938,7 @@ const producerSounds = (() => {
   }
   async function add(id, keysMode) {
     if (adding || !bank[id] || !guard()) return;
-    const before = copy(p), revision = rev;
+    const before = copy(p), revision = documentStore.revision;
     adding = true;
     note = null;
     drawer = false;
@@ -9948,7 +9946,7 @@ const producerSounds = (() => {
     try {
       if (keysMode) assign(id);
       else await place(id);
-      if (rev === revision + 1) coProducer.setOutcome(before);
+      if (documentStore.revision === revision + 1) coProducer.setOutcome(before);
     } catch (e) { coProducer.setOutcome(null, [tr(e.message)]); }
     finally { adding = false; refresh(); }
   }
@@ -10093,7 +10091,7 @@ const producerSounds = (() => {
     refresh();
     try {
       levels = await audioTools.measure({ scope });
-      levelsRev = [p.id, rev].join();
+      levelsRev = [p.id, documentStore.revision].join();
     } catch (e) { levelsError = e.message; }
     finally { measuring = false; refresh(); }
   }
@@ -10127,7 +10125,7 @@ const producerSounds = (() => {
       scopes:[['mix', txt('Увесь мікс', 'Whole mix')], ['track', tr('Доріжка') + ' ' + (editorSelection.track + 1) + ' · ' + current().name],
         ['clip', n ? txt('Кліп · ', 'Clip · ') + soundName(bank[n.src]) : txt('Кліп · не вибрано', 'Clip · not selected')]],
       report:!m ? null : {
-        name:m.scope === 'mix' ? txt('Увесь мікс', 'Whole mix') : m.name, stale:levelsRev !== [p.id, rev].join(),
+        name:m.scope === 'mix' ? txt('Увесь мікс', 'Whole mix') : m.name, stale:levelsRev !== [p.id, documentStore.revision].join(),
         items:[
           [txt('Гучність', 'Loudness'), m.lufs === null ? unknown : number(m.lufs) + ' LUFS'],
           [m.scope === 'clip' ? txt('Пік семплів', 'Sample peak') : txt('Пік семплів до захисту виходу', 'Sample peak before output protection'), m.peak === null ? unknown : number(m.peak) + ' dBFS'],
@@ -10603,7 +10601,7 @@ const coProducer = (() => {
   }
   function currentPlan(y) {
     const row = hosted && localDesk.active();
-    return y && !!y.original===original && y.rev===rev && y.model===model && (local() || (y.id===row?.id && y.version===row?.version)) &&
+    return y && !!y.original===original && y.rev===documentStore.revision && y.model===model && (local() || (y.id===row?.id && y.version===row?.version)) &&
       y.state===JSON.stringify(p);
   }
   function editBrief(field, value) {
@@ -10756,7 +10754,7 @@ const coProducer = (() => {
     if (talk && !producerTalk.shown(data,talk)) {
       feedback=talkChanged();isError=true;redraw();return;
     }
-    const revision = rev, state = JSON.stringify(p);
+    const revision = documentStore.revision, state = JSON.stringify(p);
     preview = outcome = null;
     feedback = created = "";createdId=null;isError=false;requestPhase="plan";
     pending = true;
@@ -10810,10 +10808,10 @@ const coProducer = (() => {
         return;
       }
       validateMix(plan,p);
-      const revision=rev,before=JSON.parse(y.state),same=describeMix({edits:plan.edits.filter(({index,action,value})=>
+      const revision=documentStore.revision,before=JSON.parse(y.state),same=describeMix({edits:plan.edits.filter(({index,action,value})=>
         action==="mute"?!!p.tracks[index-1].mute===value:p.tracks[index-1][action==="gain"?"vol":"pan"]===value/100)});
       commit("CoProducer · "+(local()?tr("локальний мікшер"):model),()=>applyMix(plan,p));
-      if(rev!==revision)producerTalk.settle(y.memo,"applied");
+      if(documentStore.revision!==revision)producerTalk.settle(y.memo,"applied");
       setOutcome(before,noEffect(same.map(e=>e.track+" · "+e.change)));
       feedback = "Застосовано · Ctrl+Z для скасування";
       promptText = "";
@@ -11083,14 +11081,14 @@ const coProducer = (() => {
     partTarget(plan);
     if(p.tracks.reduce((sum,lane)=>sum+lane.notes.length+lane.takes.length,0)+notes.length>250000 || (target?.notes.length||0)+notes.length>100000)
       throw Error(t("Забагато подій у проєкті.","Too many events in the project."));
-    const r=rev;
+    const r=documentStore.revision;
     commit(t("CoProducer · оригінальна партія","CoProducer · original part"),()=>{
       const dest=target||{...copy(src),name:t("Оригінал · ","Original · ")+focusLabels()[plan.role],notes:[],takes:[]};
       if(!target)p.tracks.push(dest);
       dest.notes=dest.notes.concat(notes).sort((a,b)=>a.s-b.s||a.n-b.n);
       editorSelection.track=p.tracks.indexOf(dest); editorSelection.note=null; masterEdit=false; pane="notes"; bar=plan.from-1;editorSelection.clip=0;
     });
-    if(rev!==r+1)throw Error(t("Партію не застосовано.","Part was not applied."));
+    if(documentStore.revision!==r+1)throw Error(t("Партію не застосовано.","Part was not applied."));
   }
   function directStudio() {
     switch(studioChoice) {
@@ -11851,8 +11849,8 @@ function onlineCredit(e) {
 async function importOnlineSound(index, keysMode) {
   const e=onlineState().items[index], who=onlineSession();
   if(!e?.available||!who||onlineImporting||!guard())return;
-  const project=p, target=current(), start=bar*16, revision=rev;
-  const valid=()=>who===onlineSession()&&p===project&&rev===revision&&p.tracks.includes(target)&&!target.lock;
+  const project=p, target=current(), start=bar*16, revision=documentStore.revision;
+  const valid=()=>who===onlineSession()&&p===project&&documentStore.revision===revision&&p.tracks.includes(target)&&!target.lock;
   let existing=remoteAsset(e), root=existing?.n??e.n??60, pad;
   if(keysMode&&target.inst==="drum") {
     pad=prompt(tr("Барабан MIDI · 36 бочка, 38 малий, 42 хет"),36);
@@ -12227,7 +12225,7 @@ const studioBridge = (() => {
   const gridView = () => ({
     notes:current().notes, picked:editorSelection.picked, pitches:range(128).map(k => pitch(k)), start:rollA,
   });
-  const read = () => ({ project: p, rev, sel:editorSelection.track, bar, tab, language, hosted, colors, analysisResult });
+  const read = () => ({ project: p, rev:documentStore.revision, sel:editorSelection.track, bar, tab, language, hosted, colors, analysisResult });
   return {
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     getSnapshot() { return (snapshot ??= read()); },

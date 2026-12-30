@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 // This module mocks catalog transport, not production user state or external providers.
 export async function checkOnlineHosted(E,wait,size) {
   await E(`(()=>{
-    const saved={p,sel:editorSelection.track,bar,tab,pane,history:editHistory.past,future:editHistory.future,rev,focused:editorSelection.note,clipIndex:editorSelection.clip,masterEdit,saveState,soundMode,onlineSource,
+    const saved={p,sel:editorSelection.track,bar,tab,pane,history:editHistory.past,future:editHistory.future,rev:documentStore.revision,focused:editorSelection.note,clipIndex:editorSelection.clip,masterEdit,saveState,soundMode,onlineSource,
       onlineStates:copy(onlineStates),bankIds:new Set(Object.keys(bank)),language,schedule:localDesk.schedule,fetch:window.fetch};
     const model={id:'fixture-one',name:'Piano <img src=x onerror=alert(1)>',source:'vcsl',creator:'Example <creator>',license:'CC0',licenseUrl:'https://creativecommons.org/publicdomain/zero/1.0/',sourceUrl:'https://example.invalid/samples/one',category:'Piano',duration:1,n:60,format:'wav',size:88244,available:true};
     const b=new AudioBuffer({length:44100,sampleRate:44100,numberOfChannels:1});
@@ -38,11 +38,11 @@ export async function checkOnlineHosted(E,wait,size) {
     assert.ok(await E(`document.querySelector('.remoteSound b').textContent.includes('<img') && Array.from(document.querySelectorAll('.remoteSound a')).every(a=>a.protocol==='https:')`));
     assert.deepEqual(await E(`onlineFixture.calls[0].body`),{q:'piano',source:'vcsl',page:1});
     assert.ok(await E(`onlineFixture.calls[0].headers['X-Studio-User']===localDesk.profile().id && onlineFixture.calls[0].method==='POST'`));
-    const before=await E(`JSON.stringify([p,editHistory.past,rev,Object.keys(bank),localDesk.profile().quota])`);
+    const before=await E(`JSON.stringify([p,editHistory.past,documentStore.revision,Object.keys(bank),localDesk.profile().quota])`);
     await E(`document.querySelector('.remotePreview').click()`);
     await wait(`!!previewNode && !onlinePreview?.loading`);
     await E('stopSound()');
-    assert.equal(await E(`JSON.stringify([p,editHistory.past,rev,Object.keys(bank),localDesk.profile().quota])`),before);
+    assert.equal(await E(`JSON.stringify([p,editHistory.past,documentStore.revision,Object.keys(bank),localDesk.profile().quota])`),before);
     await E(`document.querySelector('#remotePages button:last-child').click()`);
     await wait('onlineState().page===2');
     await E(`navTo('studio');$('language').click()`);

@@ -33,7 +33,7 @@ const measure = async scope => {
 };
 const report = () => E("[...document.querySelectorAll('#level-report dd')].map(e=>e.textContent)");
 const advice = () => E("[...document.querySelectorAll('#level-advice li')].map(e=>e.textContent)");
-const state = 'JSON.stringify([p,editHistory.past.length,rev])';
+const state = 'JSON.stringify([p,editHistory.past.length,documentStore.revision])';
 
 await withStudio(async () => {
   await send('Runtime.enable');

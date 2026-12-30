@@ -24,10 +24,10 @@ export async function checkMastering(E){
   assert.ok(blank);
   // The previous close is delivered after the next dialog has already opened.
   await E("window.masterClosed=new Promise(r=>$('modal').addEventListener('close',()=>r(true),{once:true}));$('modal').close();commit('Single synthetic oscillator',()=>{const t=p.tracks[3];t.inst='synth';t.wave='sine';t.second='sine';t.vol=.3;t.rack=[];t.notes=[{n:69,s:0,d:24,v:.3}]});showMixer();$('masteringBtn').click()");
-  const base=await E('JSON.stringify({p,history:editHistory.past,rev})');
+  const base=await E('JSON.stringify({p,history:editHistory.past,rev:documentStore.revision})');
   await E("language='en';Promise.all([mastering.run(),window.masterClosed])");
   await E("delete window.masterClosed");
-  assert.equal(await E('JSON.stringify({p,history:editHistory.past,rev})'),base);
+  assert.equal(await E('JSON.stringify({p,history:editHistory.past,rev:documentStore.revision})'),base);
   assert.ok(await E("!!$('masterApply')&&!!$('masterReject')"));
   const report=await E(`(()=>{
     const card=$('masterApply').closest('.card');
@@ -52,7 +52,7 @@ export async function checkMastering(E){
   });
   await E(`language='${initialLanguage}'`);
   await E("$('masterReject').click()");
-  assert.equal(await E('JSON.stringify({p,history:editHistory.past,rev})'),base);
+  assert.equal(await E('JSON.stringify({p,history:editHistory.past,rev:documentStore.revision})'),base);
   const canceled=await E(`(async()=>{
     const first=mastering.run().then(()=>false,()=>true);
     const stopped=[...$('masteringContent').querySelectorAll('button')].find(b=>['Cancel','Скасувати'].includes(b.textContent.trim()));
@@ -61,7 +61,7 @@ export async function checkMastering(E){
     return [busy,await first,!!$('masterRun'),!!$('masterApply')];
   })()`);
   assert.deepEqual(canceled,[true,true,true,false]);
-  assert.equal(await E('JSON.stringify({p,history:editHistory.past,rev})'),base);
+  assert.equal(await E('JSON.stringify({p,history:editHistory.past,rev:documentStore.revision})'),base);
   await E(`(async()=>{
     $('masterRun').click();
     for(let i=0;!$('masterApply')&&i<500;i++)await new Promise(r=>setTimeout(r,20));

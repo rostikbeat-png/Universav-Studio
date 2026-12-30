@@ -130,8 +130,8 @@ function onlineCredit(e) {
 async function importOnlineSound(index, keysMode) {
   const e=onlineState().items[index], who=onlineSession();
   if(!e?.available||!who||onlineImporting||!guard())return;
-  const project=p, target=current(), start=bar*16, revision=rev;
-  const valid=()=>who===onlineSession()&&p===project&&rev===revision&&p.tracks.includes(target)&&!target.lock;
+  const project=p, target=current(), start=bar*16, revision=documentStore.revision;
+  const valid=()=>who===onlineSession()&&p===project&&documentStore.revision===revision&&p.tracks.includes(target)&&!target.lock;
   let existing=remoteAsset(e), root=existing?.n??e.n??60, pad;
   if(keysMode&&target.inst==="drum") {
     pad=prompt(tr("Барабан MIDI · 36 бочка, 38 малий, 42 хет"),36);

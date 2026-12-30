@@ -41,10 +41,9 @@ for (const name of ["tab", "pane", "bar", "scope", "panelState"]) {
     set: value => { editorNavigation[name] = value; },
   });
 }
-// Temporary read aliases for legacy scripts. Only the store publishes them.
-const documentStore = createDocumentStore(editHistory, (project, revision) => {
+// A temporary read alias for legacy scripts. Only the store publishes it. The revision is documentStore.revision.
+const documentStore = createDocumentStore(editHistory, project => {
   p = project;
-  rev = revision;
 });
 let db,
   projects = [],
@@ -57,7 +56,6 @@ let db,
   offlineFailures = new Set(),
   draft = "",
   proposal = null,
-  rev = 0,
   saveState = "Збереження…",
   message = "";
 // Told which steps of the history undo and redo moved, see producer-talk.js.

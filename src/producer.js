@@ -119,12 +119,12 @@ async function ask(q = draft) {
   draft = q;
   proposal = null;
   busy = true;
-  let version = rev;
+  let version = documentStore.revision;
   message = "";
   drawProducer();
   try {
     const y = localPlan(q);
-    if (version !== rev) throw Error(tr("Проєкт змінився, повторіть команду."));
+    if (version !== documentStore.revision) throw Error(tr("Проєкт змінився, повторіть команду."));
     y.changes = diff(y);
     if (!y.changes && !y.fresh && y.x.bpm === p.bpm && ton(y.x) === ton(p))
       throw Error(tr("У цій області немає змін. Спробуйте іншу секцію."));
@@ -156,7 +156,7 @@ function localProducerView() {
 async function approve() {
   mobileOpen = false;
   let y = proposal;
-  if (!y || y.version !== rev) return;
+  if (!y || y.version !== documentStore.revision) return;
   let report = y.msg + "\n" + y.changes;
   message = (message ? message + "\n" : "") + tr("Готово · ") + report;
   draft = "";
@@ -190,7 +190,7 @@ function dimension(k) {
     for (let i of [1, 3])
       if (!x.tracks[i].lock) x.tracks[i].notes = y.tracks[i].notes;
   }
-  proposal = { x, a: 0, b: bars(x) * 16, msg: describe(x), version: rev };
+  proposal = { x, a: 0, b: bars(x) * 16, msg: describe(x), version: documentStore.revision };
   proposal.changes = diff(proposal);
   message = "";
   drawProducer();

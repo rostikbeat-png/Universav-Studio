@@ -42,7 +42,7 @@ export async function checkDesk(E,send,wait,size) {
     console.log(w,'arrangement w/h, roll h, header w, tracks, tools overflow',dims);
     assert.ok(dims[0]>=w*.56 && dims[1]>=330 && dims[2]>=100);
   }
-  const beforeSplit=await E('JSON.stringify([p,editHistory.past,rev,cursor])');
+  const beforeSplit=await E('JSON.stringify([p,editHistory.past,documentStore.revision,cursor])');
   const splitStart=await E('split');
   const [vx,vy]=await point('#resizer');
   await mouse('mousePressed',vx,vy);await mouse('mouseMoved',vx,vy-90);await mouse('mouseReleased',vx,vy-90);
@@ -51,7 +51,7 @@ export async function checkDesk(E,send,wait,size) {
   const [ax,ay]=await point('#resizer');
   await mouse('mousePressed',ax,ay);await mouse('mouseMoved',ax,vy);await mouse('mouseReleased',ax,vy);
   assert.ok(Math.abs((await E('split'))-splitStart)<.02);
-  assert.equal(await E('JSON.stringify([p,editHistory.past,rev,cursor])'),beforeSplit,'view-only resize');
+  assert.equal(await E('JSON.stringify([p,editHistory.past,documentStore.revision,cursor])'),beforeSplit,'view-only resize');
   for(const selector of ['.leftGrip','.grip:not(.leftGrip)']) {
     const [x,y]=await point(selector);
     await mouse('mousePressed',x,y);await mouse('mouseMoved',x+40,y);await mouse('mouseReleased',x+40,y);
@@ -200,16 +200,16 @@ export async function checkOffline(E,send,wait,size) {
       [loop,metro].every((v,i)=>$(['loop','metro'][i]).classList.contains('on')===v);
   })()`),'loop and metronome buttons and shortcuts');
   assert.ok(await E(`(()=>{
-    const before=JSON.stringify(p), input=$('bpm'), initial=p.bpm, version=rev;
+    const before=JSON.stringify(p), input=$('bpm'), initial=p.bpm, version=documentStore.revision;
     const target=initial===128 ? 129 : 128;
     input.value='';
     for (const digit of String(target)) {
       input.value+=digit;
       input.dispatchEvent(new Event('input',{bubbles:true}));
     }
-    if (p.bpm!==initial || rev!==version) return false;
+    if (p.bpm!==initial || documentStore.revision!==version) return false;
     input.dispatchEvent(new Event('change',{bubbles:true}));
-    if (p.bpm!==target || rev!==version+1) return false;
+    if (p.bpm!==target || documentStore.revision!==version+1) return false;
     const tone=document.querySelector('.tonal select');
     const key=(p.key+1)%12, mode=p.mode==='major'?'minor':'major';
     tone.value=key+'-'+mode;

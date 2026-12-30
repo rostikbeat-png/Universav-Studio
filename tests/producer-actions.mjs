@@ -32,7 +32,7 @@ function fixture(hosted=false){
   run(`save=()=>{saves++};documentStore.open(blankProject());p.tracks[3].notes=[{s:.3,n:60,d:.5,v:.5},{s:16.4,n:65,d:.5,v:.6}];p.tracks[3].regions=[{start:0,bars:2}]`);
   const json=expr=>JSON.parse(run(`JSON.stringify(${expr})`));
   const state=()=>run('JSON.stringify(p)');
-  const rejected=(expr,re)=>{const before=state(),revision=run('rev');assert.throws(()=>run(expr),re);assert.equal(state(),before);assert.equal(run('rev'),revision);};
+  const rejected=(expr,re)=>{const before=state(),revision=run('documentStore.revision');assert.throws(()=>run(expr),re);assert.equal(state(),before);assert.equal(run('documentStore.revision'),revision);};
   return {run,json,state,rejected};
 }
 const {run,json,state,rejected}=fixture();
@@ -44,7 +44,7 @@ assert.equal(run('plan.changes'),8);
 assert.ok(run('Object.isFrozen(plan)&&Object.isFrozen(plan.summary)&&plan.summary.every(Object.isFrozen)'));
 assert.ok(run('producerActions.isCurrent(plan)'));
 assert.equal(run('producerActions.apply(plan)'),true);
-assert.deepEqual(json('[p.bpm,p.master.vol,p.tracks[3].auto[0],p.tracks.length,p.tracks[7].notes.length,editHistory.past.length,rev,saves]'),[128,.75,.85,8,0,1,1,1]);
+assert.deepEqual(json('[p.bpm,p.master.vol,p.tracks[3].auto[0],p.tracks.length,p.tracks[7].notes.length,editHistory.past.length,documentStore.revision,saves]'),[128,.75,.85,8,0,1,1,1]);
 assert.deepEqual(json('p.tracks[3].notes'),[{s:0,n:62,d:.5,v:.8},{s:16,n:67,d:.5,v:.8}]);
 assert.deepEqual(json('p.tracks[3].rack.at(-1)'),{id:'verb',v:.3,on:true});
 rejected('producerActions.apply(plan)',/already used/);
@@ -123,15 +123,15 @@ console.log('PASS CoProducer studio actions: real commit/undo/redo, bilingual co
   run("const failures=[]; fail=e=>failures.push(e.message); let paints=0; render=()=>paints++");
   run("commit('invalid',()=>{p.bpm=177;throw Error('invalid')})");
   assert.equal(state(),baseline);
-  assert.deepEqual(json('[rev,editHistory.past.length,saves,paints]'),[0,0,0,0]);
+  assert.deepEqual(json('[documentStore.revision,editHistory.past.length,saves,paints]'),[0,0,0,0]);
   run("render=()=>{throw Error('paint')};commit('valid',()=>p.bpm=177)");
-  assert.deepEqual(json('[p.bpm,rev,editHistory.past.length,saves]'),[177,1,1,1]);
+  assert.deepEqual(json('[p.bpm,documentStore.revision,editHistory.past.length,saves]'),[177,1,1,1]);
   run("render=()=>paints++;save=()=>{throw Error('storage')};recall()");
   assert.equal(state(),baseline);
-  assert.deepEqual(json('[rev,editHistory.past.length,editHistory.future.length,paints,offlineFailures.has(p.id)]'),[2,0,1,1,true]);
+  assert.deepEqual(json('[documentStore.revision,editHistory.past.length,editHistory.future.length,paints,offlineFailures.has(p.id)]'),[2,0,1,1,true]);
   assert.deepEqual(json('failures'),['invalid','paint','storage']);
   run('save=()=>saves++;recall(0,true)');
-  assert.deepEqual(json('[p.bpm,rev,editHistory.past.length,saves,paints]'),[177,3,1,2,2]);
+  assert.deepEqual(json('[p.bpm,documentStore.revision,editHistory.past.length,saves,paints]'),[177,3,1,2,2]);
   console.log('PASS failed edits roll back, published edits survive paint and save failures with usable undo and redo');
 }
 

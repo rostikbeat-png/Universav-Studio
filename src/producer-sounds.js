@@ -79,7 +79,7 @@ const producerSounds = (() => {
   }
   async function add(id, keysMode) {
     if (adding || !bank[id] || !guard()) return;
-    const before = copy(p), revision = rev;
+    const before = copy(p), revision = documentStore.revision;
     adding = true;
     note = null;
     drawer = false;
@@ -87,7 +87,7 @@ const producerSounds = (() => {
     try {
       if (keysMode) assign(id);
       else await place(id);
-      if (rev === revision + 1) coProducer.setOutcome(before);
+      if (documentStore.revision === revision + 1) coProducer.setOutcome(before);
     } catch (e) { coProducer.setOutcome(null, [tr(e.message)]); }
     finally { adding = false; refresh(); }
   }
@@ -232,7 +232,7 @@ const producerSounds = (() => {
     refresh();
     try {
       levels = await audioTools.measure({ scope });
-      levelsRev = [p.id, rev].join();
+      levelsRev = [p.id, documentStore.revision].join();
     } catch (e) { levelsError = e.message; }
     finally { measuring = false; refresh(); }
   }
@@ -266,7 +266,7 @@ const producerSounds = (() => {
       scopes:[['mix', txt('Увесь мікс', 'Whole mix')], ['track', tr('Доріжка') + ' ' + (editorSelection.track + 1) + ' · ' + current().name],
         ['clip', n ? txt('Кліп · ', 'Clip · ') + soundName(bank[n.src]) : txt('Кліп · не вибрано', 'Clip · not selected')]],
       report:!m ? null : {
-        name:m.scope === 'mix' ? txt('Увесь мікс', 'Whole mix') : m.name, stale:levelsRev !== [p.id, rev].join(),
+        name:m.scope === 'mix' ? txt('Увесь мікс', 'Whole mix') : m.name, stale:levelsRev !== [p.id, documentStore.revision].join(),
         items:[
           [txt('Гучність', 'Loudness'), m.lufs === null ? unknown : number(m.lufs) + ' LUFS'],
           [m.scope === 'clip' ? txt('Пік семплів', 'Sample peak') : txt('Пік семплів до захисту виходу', 'Sample peak before output protection'), m.peak === null ? unknown : number(m.peak) + ' dBFS'],

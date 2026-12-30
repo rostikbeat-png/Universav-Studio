@@ -60,7 +60,8 @@ const tests = readdirSync('tests').filter(f => f.endsWith('.mjs')).filter(f => {
 });
 // These measure real time. Next to three other tests they would measure how busy the computer is,
 // so they run alone, after the rest.
-const REAL_TIME = ['speed-browser.mjs', 'timing-browser.mjs'];
+// audio-storage writes more than a hundred megabytes: on a hard disk shared with the browsers it took over a minute, alone 15 s.
+const ALONE = ['speed-browser.mjs', 'timing-browser.mjs', 'audio-storage.mjs'];
 const drain = async queue => {
   for (let f; (f = queue.shift());) {
     const r = await run(process.execPath, ['tests/' + f]);
@@ -70,9 +71,9 @@ const drain = async queue => {
     report('tests/' + f, ok, ok ? '' : r.code === 0 ? 'exit 0 but printed no PASS' : failed + tail(r.out));
   }
 };
-const together = tests.filter(f => !REAL_TIME.includes(f));
+const together = tests.filter(f => !ALONE.includes(f));
 await Promise.all(Array.from({ length: 4 }, () => drain(together)));
-await drain(tests.filter(f => REAL_TIME.includes(f)));
+await drain(tests.filter(f => ALONE.includes(f)));
 
 // 5. Real browser.
 if (process.argv.includes('--no-browser')) console.log('skip browser smoke (--no-browser)');

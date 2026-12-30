@@ -360,7 +360,7 @@ const coProducer = (() => {
   }
   function currentPlan(y) {
     const row = hosted && localDesk.active();
-    return y && !!y.original===original && y.rev===rev && y.model===model && (local() || (y.id===row?.id && y.version===row?.version)) &&
+    return y && !!y.original===original && y.rev===documentStore.revision && y.model===model && (local() || (y.id===row?.id && y.version===row?.version)) &&
       y.state===JSON.stringify(p);
   }
   function editBrief(field, value) {
@@ -513,7 +513,7 @@ const coProducer = (() => {
     if (talk && !producerTalk.shown(data,talk)) {
       feedback=talkChanged();isError=true;redraw();return;
     }
-    const revision = rev, state = JSON.stringify(p);
+    const revision = documentStore.revision, state = JSON.stringify(p);
     preview = outcome = null;
     feedback = created = "";createdId=null;isError=false;requestPhase="plan";
     pending = true;
@@ -567,10 +567,10 @@ const coProducer = (() => {
         return;
       }
       validateMix(plan,p);
-      const revision=rev,before=JSON.parse(y.state),same=describeMix({edits:plan.edits.filter(({index,action,value})=>
+      const revision=documentStore.revision,before=JSON.parse(y.state),same=describeMix({edits:plan.edits.filter(({index,action,value})=>
         action==="mute"?!!p.tracks[index-1].mute===value:p.tracks[index-1][action==="gain"?"vol":"pan"]===value/100)});
       commit("CoProducer · "+(local()?tr("локальний мікшер"):model),()=>applyMix(plan,p));
-      if(rev!==revision)producerTalk.settle(y.memo,"applied");
+      if(documentStore.revision!==revision)producerTalk.settle(y.memo,"applied");
       setOutcome(before,noEffect(same.map(e=>e.track+" · "+e.change)));
       feedback = "Застосовано · Ctrl+Z для скасування";
       promptText = "";
@@ -840,14 +840,14 @@ const coProducer = (() => {
     partTarget(plan);
     if(p.tracks.reduce((sum,lane)=>sum+lane.notes.length+lane.takes.length,0)+notes.length>250000 || (target?.notes.length||0)+notes.length>100000)
       throw Error(t("Забагато подій у проєкті.","Too many events in the project."));
-    const r=rev;
+    const r=documentStore.revision;
     commit(t("CoProducer · оригінальна партія","CoProducer · original part"),()=>{
       const dest=target||{...copy(src),name:t("Оригінал · ","Original · ")+focusLabels()[plan.role],notes:[],takes:[]};
       if(!target)p.tracks.push(dest);
       dest.notes=dest.notes.concat(notes).sort((a,b)=>a.s-b.s||a.n-b.n);
       editorSelection.track=p.tracks.indexOf(dest); editorSelection.note=null; masterEdit=false; pane="notes"; bar=plan.from-1;editorSelection.clip=0;
     });
-    if(rev!==r+1)throw Error(t("Партію не застосовано.","Part was not applied."));
+    if(documentStore.revision!==r+1)throw Error(t("Партію не застосовано.","Part was not applied."));
   }
   function directStudio() {
     switch(studioChoice) {

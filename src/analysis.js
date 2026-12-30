@@ -26,20 +26,20 @@ async function vocalTool(tune) {
   let t = current(),
     n = t.notes[editorSelection.clip],
     id = p.id,
-    version = rev,
+    version = documentStore.revision,
     b = await clipBuf(n, p);
   if (b.duration > 150) throw Error(tr("Для аналізу потрібен фрагмент до 150 с"));
   let { notes, frames } = voicePitch(b, p, n.s);
   if (!notes.length)
     throw Error(tr("Не знайдено стійких нот. Спробуйте чистий голос."));
-  if (id !== p.id || rev !== version) return;
+  if (id !== p.id || documentStore.revision !== version) return;
   if (tune) {
     let v = tuneMono(b, frames),
       asset = await addAsset(
         tr("Корекція · ") + bank[n.src].name,
         new Uint8Array(audioWav(v)),
       );
-    if (id !== p.id || rev !== version) return;
+    if (id !== p.id || documentStore.revision !== version) return;
     let layer = track(6, tr("Корекція"), "audio");
     layer.rack = copy(t.rack);
     layer.notes = [{ s: n.s, n: 60, d: n.d, v: n.v, src: asset.id }];
