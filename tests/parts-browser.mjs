@@ -2,8 +2,7 @@ import { testPage } from './studio-fixture.mjs';
 import assert from 'node:assert/strict';
 import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { E, check as report, send, withStudio } from './sound-page.mjs';
+import { E, check as report, send, withStudio, openHostedPage } from './sound-page.mjs';
 
 // The producer writes a part: three options, listening, one choice, the song step by step.
 // First the offline page with the studio rules, then the signed-in page with a fake server.
@@ -340,7 +339,7 @@ const server = `
 async function hosted(dir) {
   const page = resolve(dir, 'hosted.html');
   writeFileSync(page, testPage().replace(/<html/, '<html data-local').replace('<script', `<script>${server}</script><script`));
-  await send('Page.navigate', { url: pathToFileURL(page).href });
+  await openHostedPage(page);
   await wait("typeof hosted!=='undefined'&&hosted&&$('newLocal')");
   await E(helpers);
   const start = async (engine = model) => {

@@ -2,9 +2,8 @@ import { testPage } from './studio-fixture.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { talkPlaceExists, validTalk } from '../server/talk-protocol.ts';
-import { E, check as report, send, withStudio } from './sound-page.mjs';
+import { E, check as report, send, withStudio, openHostedPage } from './sound-page.mjs';
 
 // The conversation with a model: the last requests go along with the next one, the chosen place, "start over",
 // the next step as a button. The page of a signed-in user with a fake server, there is no network.
@@ -477,7 +476,7 @@ try {
     });
     const page = resolve(dir, 'hosted.html');
     writeFileSync(page, testPage().replace(/<html/, '<html data-local').replace('<script', `<script>${server}</script><script`));
-    await send('Page.navigate', { url: pathToFileURL(page).href });
+    await openHostedPage(page);
     await wait("typeof hosted!=='undefined'&&hosted&&$('newLocal')");
     await E(helpers);
     const sent = [];

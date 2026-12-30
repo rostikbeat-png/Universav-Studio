@@ -166,6 +166,8 @@ One task or sub-item = one local commit after its checks.
 
 **Task 1 complete locally.** On 30 December, delaying the offline Undo write by 1.5 s reproduced the hang after the second guide check. Chrome reported `Page.javascriptDialogOpening` of type `beforeunload` with one write pending. The next `Runtime.evaluate` checking the new document timed out. The test now waits for writes, checks for failures and compares the reopened project ID and mix. It exercises one delayed write on every run. The confirmation in `src/io.js` and the timeout are unchanged. `node tests/browser.mjs` passed alone and with three small unit suites and the 1.5 s delay.
 
+The beat, parts and conversation tests use `openHostedPage()` from `tests/sound-page.mjs`. They wait for pending writes and check for failures before leaving the offline page. The beat test delays the first write by 350 ms to exercise this path.
+
 **Task 2 complete locally.** Vite follows all ES imports from `src/main.js`. The worker remains separate. Only `tests/studio-fixture.mjs` installs the prior test names on a disposable page. Production startup reads no test settings. Keep the main browser, saving, sound, editor and timing tests green when changing this boundary.
 
 **Task 3 complete locally.** Genre names are matched as whole words in Ukrainian and English. The producer no longer treats "попередньому" as pop or "average" as rage. `tests/producer-plan.mjs` covers false matches and all 15 genres. `tests/producer-panel-browser.mjs` checks that the proposals edit the current project without applying anything. As before, the scope control selects the bars to edit.

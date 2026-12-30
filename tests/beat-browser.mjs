@@ -2,8 +2,7 @@ import { testPage } from './studio-fixture.mjs';
 import assert from 'node:assert/strict';
 import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { E, check as report, send, withStudio } from './sound-page.mjs';
+import { E, check as report, send, withStudio, openHostedPage } from './sound-page.mjs';
 
 // The model writes a whole beat: plan, consent, three requests one after another, listening, a new project.
 // The server is a fake in the page, there is no network. STUDIO_TEST_SHOTS=folder saves pictures.
@@ -65,13 +64,22 @@ try {
     await send('Page.enable');
     await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 950, deviceScaleFactor: 1, mobile: false });
     await check('the offline page offers only the studio rules', async () => {
+      // Keep the first real write in flight long enough to exercise the navigation guard.
+      await E(`{
+        const write = projectRows.write;
+        projectRows.write = async row => {
+          projectRows.write = write;
+          await new Promise(resolve => setTimeout(resolve, 350));
+          return write(row);
+        };
+      }`);
       await E("switchTo(blankProject(16));tab='studio';side=true;refreshProject();coProducer.setTask(true);$('mixPrompt').value='trap 140 BPM';$('mixSend').click()");
       for (let i = 0; i < 100 && !await E("!!$('mixApprove')"); i++) await new Promise(ok => setTimeout(ok, 30));
       await is("[!!$('mixApprove'),!!$('beatForm'),$('mixApprove').className]", [true, false, 'primary']);
     });
     const page = resolve(dir, 'hosted.html');
     writeFileSync(page, testPage().replace(/<html/, '<html data-local').replace('<script', `<script>${server}</script><script`));
-    await send('Page.navigate', { url: pathToFileURL(page).href });
+    await openHostedPage(page);
     await wait("typeof hosted!=='undefined'&&hosted&&$('newLocal')");
     await E(helpers);
     if (await E('language') !== 'uk') await E('toggleLanguage()');

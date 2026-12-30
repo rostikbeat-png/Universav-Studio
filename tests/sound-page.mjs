@@ -46,6 +46,17 @@ export const near = (values, limit, what) => {
 };
 
 
+// Chrome can block navigation with beforeunload while IndexedDB is still writing.
+// Exercise the same save guard as the editor instead of dismissing the dialog.
+export async function openHostedPage(page) {
+  const result = await E(`(async () => {
+    while (offlineWrites.size) await Promise.all([...offlineWrites]);
+    return [offlineWrites.size, offlineFailures.size];
+  })()`);
+  assert.deepEqual(result, [0, 0], 'offline save unfinished or failed before opening hosted studio');
+  await send('Page.navigate', { url: pathToFileURL(page).href });
+}
+
 export async function withStudio(run) {
   try {
     const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
