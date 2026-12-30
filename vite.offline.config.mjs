@@ -3,11 +3,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-import { stripTypeScriptTypes } from 'node:module';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
-const typed = ['core/edit-history', 'core/document-store', 'core/project-rows', 'core/editor-selection', 'core/editor-navigation', 'core/section-edits', 'core/midi', 'core/project-json', 'core/music-theory', 'core/composition', 'core/producer-plan', 'core/project-commands', 'core/project-report', 'core/part-options', 'core/beat-sounds', 'core/beat', 'core/producer-talk', 'core/reference-analysis', 'core/vocal-pitch', 'core/project-similarity', 'core/audio-buffer', 'core/limiter', 'core/audio-timing', 'core/time-stretch', 'core/signal-analysis', 'core/sound-search', 'core/mix-advice', 'separate-signal'];
 const modules = 'icons english i18n music audio io producer ui editor panels desk desktop roll mixing analysis audio-tools mastering limiter-compare producer-actions producer-sounds producer-talk coproducer producer-beat producer-parts online separate session bridge account'.split(' ');
 const embed = (id, path) => `<script type="application/json" id="${id}">${read(path).replaceAll('</', '<\\/')}</script>`;
 
@@ -36,15 +34,43 @@ export default defineConfig(async () => {
     });
   const coreCode = await inlineBundle('src/offline-core.ts', 'studioCore');
   const licenses = ['Lucide', 'Manrope', 'fflate'].map(name => read(name + '-LICENSE.txt')).join('');
-  // Keep the original global bindings for legacy callers until they import these modules.
-  // Function declarations were window properties, the const helpers were not.
+  // Compatibility bindings for the remaining scripts, outside the bundled module scope.
   const legacy = coreCode + `
-const { bars, unit, projectSecs, secAt, projectCycleRange, containsBar } = studioCore;
-var { trackRegions, splitAudioClip, moveSectionBack, copySectionToEnd } = studioCore;
-` + read('src/mix-plan.mjs').replace(/^export /gm, '') +
-    // Only the remaining text-based sources still need import and export stripping.
-    typed.map(name => stripTypeScriptTypes(read(`src/${name}.ts`).replace(/^import \{[^}]*\} from '(?:\.\/[\w-]+\.ts|\.\.\/mix-plan\.mjs)';\n/gm, ''))
-      .trimStart().replace(/^export /gm, '')).join('\n') +
+const {
+  mixModels, qwenModels, gptModels, paidConsent, externalFreeConsent, externalNotesConsent, paidNotesConsent, externalBeatConsent, talkConsent, aiTasks, modelLevels, freeEngines, originalGenres, originalParts, originalFocus, blueprintSchema, blueprintAnswerSchema, validateBlueprint, trackRole, mixSnapshot, validateMix, applyMix, masterTargets, masterModelSchema, masterModelInstruction, validMasterTone, validMasterProcessing, validMasterMetrics,
+  bars, unit, projectSecs, secAt, projectCycleRange,
+  trackRegions, containsBar, splitAudioClip, moveSectionBack, copySectionToEnd,
+  createEditHistory,
+  createDocumentStore,
+  rowStamp, createProjectRows,
+  createEditorSelection,
+  createEditorNavigation,
+  crossesBar, cutAudioAt, shiftSection, insertBars, deleteSection, resizeSection, keepInSong,
+  midi, parseMidi,
+  projectAssetIds, projectWithAssets, isNote, readProjectSections, prepareProjectImport, finishProjectImport,
+  keys, pitch, scale, schemes, sections, mid, nearest,
+  pick, rand, grooves, progress, createComposer,
+  patterns, parseKey, parseRequest, transpose, ruleEdits, noteChanges, followSections,
+  createProjectCommands,
+  projectChanges,
+  partRoles, partFeels, partSchema, partWindows, partDrums, isPartDrum, partCheck, partFields, partLoop, validatePartRequest, validatePartNotes, validateParts, partThin, partContext, applyPartOption,
+  beatSounds, beatToneSchema, beatTone, validateBeatTone, beatSoundList, applyBeatTone, applyBeatSounds,
+  beatSteps, beatKinds, beatLoop, beatFill, beatBridges, beatBridgesOf, beatFacts, beatSchema, beatPitches, planSections, planPlace, planVelocity, validateBeatRequest, validateBeat, beatContext, applyBeat,
+  talkLimits, talkResult, talkFits, talkContext, talkChanges, talkPart, talkMoved, nextSteps,
+  estimateTempo, analyzeRef,
+  voicePitch, tuneVoice,
+  timbre, projectFingerprint, similarity,
+  audioWav, analyzeMix, roundMasterValue, masteringMetrics, masteringRule,
+  limiterFrames, isSmoothLimit, finalLimit,
+  compressorFrames, mixDelays, removeDelay, codecDelay, PROBE_STEP, blockStart, sameStart, takeLead,
+  stretch,
+  signalAnalysis,
+  soundFinder,
+  adviceLimits, mixAdvice,
+  separateSignal,
+} = studioCore;
+let { createLimiter } = studioCore;
+` +
     modules.map(name => read(`src/${name}.js`)).join('\n');
 
   return {

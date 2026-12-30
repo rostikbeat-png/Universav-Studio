@@ -166,7 +166,8 @@ Small and independent pieces first.
 - [x] **5.1** Vite builds the whole page. Legacy `build.mjs` is removed.
   - [x] `vite.offline.config.mjs` uses Vite for HTML/CSS/React and emits the self-contained offline page.
   - [x] Vite resolves the first core import through `src/offline-core.ts` (project timing and clip regions). The built session tests section identity and copying notes to the project end.
-  - [ ] Move remaining typed modules and then the legacy scripts out of the concatenation list, preserving offline startup and the names still used by callers.
+  - [x] Vite bundles all 30 browser TypeScript sources and the shared mix plan. No stripping types or deleting imports in the build.
+  - [ ] Move the JavaScript callers off the compatibility bindings.
 - [ ] **5.2** `dist/Studio.html` is no longer in Git (8 MB for every change). Users get it from GitHub Releases, and Docker builds it in its own stage (ask).
 
 ## Phase 6. Stable release
