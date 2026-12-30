@@ -7,29 +7,42 @@ import { stripTypeScriptTypes } from 'node:module';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
-const typed = ['core/edit-history', 'core/document-store', 'core/project-rows', 'core/editor-selection', 'core/editor-navigation', 'core/project-time', 'core/clip-regions', 'core/section-edits', 'core/midi', 'core/project-json', 'core/music-theory', 'core/composition', 'core/producer-plan', 'core/project-commands', 'core/project-report', 'core/part-options', 'core/beat-sounds', 'core/beat', 'core/producer-talk', 'core/reference-analysis', 'core/vocal-pitch', 'core/project-similarity', 'core/audio-buffer', 'core/limiter', 'core/audio-timing', 'core/time-stretch', 'core/signal-analysis', 'core/sound-search', 'core/mix-advice', 'separate-signal'];
+const typed = ['core/edit-history', 'core/document-store', 'core/project-rows', 'core/editor-selection', 'core/editor-navigation', 'core/section-edits', 'core/midi', 'core/project-json', 'core/music-theory', 'core/composition', 'core/producer-plan', 'core/project-commands', 'core/project-report', 'core/part-options', 'core/beat-sounds', 'core/beat', 'core/producer-talk', 'core/reference-analysis', 'core/vocal-pitch', 'core/project-similarity', 'core/audio-buffer', 'core/limiter', 'core/audio-timing', 'core/time-stretch', 'core/signal-analysis', 'core/sound-search', 'core/mix-advice', 'separate-signal'];
 const modules = 'icons english i18n music audio io producer ui editor panels desk desktop roll mixing analysis audio-tools mastering limiter-compare producer-actions producer-sounds producer-talk coproducer producer-beat producer-parts online separate session bridge account'.split(' ');
 const embed = (id, path) => `<script type="application/json" id="${id}">${read(path).replaceAll('</', '<\\/')}</script>`;
 
-export default defineConfig(async () => {
-  const reactBundle = await build({
+async function inlineBundle(entry, name, options = {}) {
+  const bundle = await build({
     configFile: false,
     logLevel: 'warn',
-    plugins: [react()],
-    define: { 'process.env.NODE_ENV': '"production"' },
+    ...options,
     build: {
       write: false,
-      lib: { entry: fileURLToPath(new URL('web/main.tsx', import.meta.url)), formats: ['iife'], name: 'studioWeb' },
+      lib: { entry: fileURLToPath(new URL(entry, import.meta.url)), formats: ['iife'], name },
     },
   });
-  const reactOutputs = (Array.isArray(reactBundle) ? reactBundle.flatMap(output => output.output ?? []) : (reactBundle.output ?? []));
-  const reactChunk = reactOutputs.find(output => output.type === 'chunk');
-  if (!reactChunk) throw new Error('Vite did not emit the React IIFE chunk');
+  const outputs = Array.isArray(bundle) ? bundle.flatMap(result => result.output) : bundle.output;
+  if (outputs.length !== 1 || outputs[0].type !== 'chunk') {
+    throw new Error(`Expected one inline script for ${entry}`);
+  }
+  return outputs[0].code.replaceAll('</script', '<\\/script').replaceAll('<script>', '\\x3cscript>');
+}
+
+export default defineConfig(async () => {
   const reactCode = '/* React, React DOM, Scheduler\n' + read('node_modules/react/LICENSE') + '*/\n' +
-    reactChunk.code.replaceAll('</script', '<\\/script').replaceAll('<script>', '\\x3cscript>');
+    await inlineBundle('web/main.tsx', 'studioWeb', {
+      plugins: [react()],
+      define: { 'process.env.NODE_ENV': '"production"' },
+    });
+  const coreCode = await inlineBundle('src/offline-core.ts', 'studioCore');
   const licenses = ['Lucide', 'Manrope', 'fflate'].map(name => read(name + '-LICENSE.txt')).join('');
-  const legacy = read('src/mix-plan.mjs').replace(/^export /gm, '') +
-    // All modules share one scope, so an import between two core modules is only for tsc and Node.
+  // Keep the original global bindings for legacy callers until they import these modules.
+  // Function declarations were window properties, the const helpers were not.
+  const legacy = coreCode + `
+const { bars, unit, projectSecs, secAt, projectCycleRange, containsBar } = studioCore;
+var { trackRegions, splitAudioClip, moveSectionBack, copySectionToEnd } = studioCore;
+` + read('src/mix-plan.mjs').replace(/^export /gm, '') +
+    // Only the remaining text-based sources still need import and export stripping.
     typed.map(name => stripTypeScriptTypes(read(`src/${name}.ts`).replace(/^import \{[^}]*\} from '(?:\.\/[\w-]+\.ts|\.\.\/mix-plan\.mjs)';\n/gm, ''))
       .trimStart().replace(/^export /gm, '')).join('\n') +
     modules.map(name => read(`src/${name}.js`)).join('\n');

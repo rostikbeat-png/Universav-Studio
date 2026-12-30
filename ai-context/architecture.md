@@ -6,7 +6,7 @@ Current implementation of 0.18. See [dependency map, proposed contracts and migr
 
 `vite.offline.config.mjs` is the canonical offline build. Vite processes the HTML/CSS entry, bundles React, and the offline plugin embeds legacy scripts, typed browser modules, licenses, `src/pack.json`, `src/fflate.js`, `src/mix-plan.mjs` and `src/project-worker.js` into one `dist/Studio.html`. `build.py` invokes the same Vite config. The server reads `dist/Studio.html` once at start and changes three strings in it (title, `data-local`, network permission).
 
-Browser TypeScript modules have no imports. The build erases types and removes top-level export prefixes before joining the scripts. Keep the public names unique. Unit tests import these modules directly without loading the editor. Use `npm run test:unit` to check them and the integrated session.
+Vite bundles `src/offline-core.ts` as one inline script inside the studio script. It resolves the real import of `bars` from `project-time.ts` in `clip-regions.ts`. Until old callers are migrated, the build exposes the same function and constant names before those callers run. Add a module to the entry and remove it from `typed` together to avoid two copies. The remaining `typed` sources still have imports, types and export prefixes stripped before concatenation. Use `npm run test:unit` to check the sources and the integrated session.
 
 Node 24 is the CI baseline. Run `npm ci` for TypeScript and Node development types. There are no npm runtime dependencies. Use `npm test` for the verifier, `npm run test:compiled` for the [compiled server check](../docs/SERVER-BUILD.md) and `npm run test:full` for the verifier plus Chrome integration and audio suites. Docker runs separately in CI.
 

@@ -15,6 +15,14 @@ run(`documentStore.open(blankProject(16));editorSelection.track=3;tab="studio";s
 p.tracks[3].notes=[{n:70,s:0,d:6,v:.7},{n:72,s:16,d:4,v:.62}];
 p.tracks[3].rack=[{id:'eq8',v:1,on:true,gains:[1,0,3,-2,0,2,1,-1]}];p.memo='моя нотатка';p.name='<test>';p.sections[0].title='Verse';
 projects=[{x:p,id:p.id,updated:Date.now()}];`);
+// Exercise the real inline bundle, including the import from clip-regions to project-time.
+assert.equal(run('secAt(p,0)'),run('p.sections[0]'),'scheduler keeps the same section object');
+assert.ok(run(`(()=>{
+  const song = structuredClone(p), length = bars(song), first = song.sections[0];
+  copySectionToEnd(song,0);
+  return song.sections.at(-1).start===length && bars(song)===length+first.bars &&
+    song.tracks[3].notes.some(note=>note.s===length*16);
+})()`),'copying a section appends its notes at the old end of the project');
 assert.ok(run("shelf().includes('<studio-project-cards') && shelfMap(shelfRows[0]).name==='<test>' && shelfMap(shelfRows[0]).lanes[3][1].includes('1')"));
 run(`const root={innerHTML:""};document.getElementById=k=>['main','body','aside'].includes(k)?root:null;`);
 assert.ok(run("studioBridge.actions.effectsView().rack[0].gains.join() === '1,0,3,-2,0,2,1,-1'"));

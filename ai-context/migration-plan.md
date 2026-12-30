@@ -165,7 +165,8 @@ Small and independent pieces first.
 - [x] **5.0 Proof slice**: isolated Vite IIFE React build was validated before the canonical offline Vite pipeline.
 - [x] **5.1** Vite builds the whole page. Legacy `build.mjs` is removed.
   - [x] `vite.offline.config.mjs` uses Vite for HTML/CSS/React and emits the self-contained offline page.
-  - Note: `src/*.js` and the typed `src/` modules are still joined as text inside the Vite plugin. They become a real import graph only after 4.12.
+  - [x] Vite resolves the first core import through `src/offline-core.ts` (project timing and clip regions). The built session tests section identity and copying notes to the project end.
+  - [ ] Move remaining typed modules and then the legacy scripts out of the concatenation list, preserving offline startup and the names still used by callers.
 - [ ] **5.2** `dist/Studio.html` is no longer in Git (8 MB for every change). Users get it from GitHub Releases, and Docker builds it in its own stage (ask).
 
 ## Phase 6. Stable release
