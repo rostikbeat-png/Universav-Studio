@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { ProviderName } from './oidc.ts';
 import { randomBytes } from 'node:crypto';
 import { check, text } from './projects.ts';
+import { SignInError } from './failures.ts';
 import { authorization, exchangeTokens, providers } from './oidc.ts';
 
 type Login = {
@@ -37,7 +38,7 @@ function identity(db: DatabaseSync,provider: ProviderName,{sub,email:raw}: {sub:
 }
 
 const random = () => randomBytes(32).toString('base64url');
-export function oauth(db: DatabaseSync,env: NodeJS.ProcessEnv,origin: string,clock: () => number) {
+export function oauth(db: DatabaseSync,env: NodeJS.ProcessEnv,origin: string,clock: () => number,failed: (error: unknown) => void) {
   const clients = providers(env,origin), exchange = exchangeTokens(clock);
   const pending = new Map<string, Login>(), secure = origin.startsWith('https:');
   let starts: number[] = [], busy = 0;
@@ -73,18 +74,25 @@ export function oauth(db: DatabaseSync,env: NodeJS.ProcessEnv,origin: string,clo
       res.writeHead(303,{Location:'/#auth-'+status});
       res.end();
     }
+    // The browser gets one answer for every reason, the owner of the server finds the reason in the log.
+    function fail(error: unknown) {
+      failed(error);
+      finish('failed');
+    }
     const cookies = (req.headers.cookie || '').split(/;\s*/).filter(c=>c.startsWith(cookie+'='));
-    if (state === null || !tx || tx.name !== name || tx.until <= clock() || cookies.length !== 1 ||
-        cookies[0] !== cookie+'='+tx.browser || form.getAll('state').length !== 1) return finish('failed');
+    if (state === null || !tx || tx.name !== name || tx.until <= clock() || form.getAll('state').length !== 1)
+      return fail(new SignInError('unknown or expired attempt'));
+    if (cookies.length !== 1 || cookies[0] !== cookie+'='+tx.browser) return fail(new SignInError('no cookie of this attempt in the browser'));
     pending.delete(state);
     bind('',0);
     const code = form.get('code');
-    if (form.has('error') || form.has('error_description') || form.getAll('code').length !== 1 ||
-        code === null || !text(code,4096) || busy >= 4) return finish('failed');
+    if (form.has('error') || form.has('error_description')) return fail(new SignInError('refused by Google',0,form.get('error')));
+    if (form.getAll('code').length !== 1 || code === null || !text(code,4096)) return fail(new SignInError('no usable code from Google'));
+    if (busy >= 4) return fail(new SignInError('too many sign-ins at once'));
     busy++;
     try {
       const claims = await exchange(name,client,code,tx);
-      check(tx.until > clock());
+      if (tx.until <= clock()) throw new SignInError('unknown or expired attempt');
       db.exec('BEGIN IMMEDIATE');
       try {
         const owner = identity(db,name,claims);
@@ -92,7 +100,7 @@ export function oauth(db: DatabaseSync,env: NodeJS.ProcessEnv,origin: string,clo
         db.exec('COMMIT');
         return finish(owner?'ok':'collision');
       } catch (e) { db.exec('ROLLBACK'); throw e; }
-    } catch { return finish('failed'); }
+    } catch (e) { return fail(e); }
     finally { busy--; }
   };
 }

@@ -20,7 +20,14 @@ const settings = {
 let app,origin,now = Date.now(), tx, changes, exchanges = 0, reads = 0, rotated = false;
 const seconds = () => Math.floor(now/1000);
 const realFetch = globalThis.fetch;
-const errors = [];
+const errors = [], log = [];
+// The log of the server says why the last sign-in failed, once and in these words.
+function reason(expected) {
+  assert.equal(log.length,1,log.join('\n'));
+  assert.match(log[0],/^\d{4}-\d\d-\d\dT[\d:.]+Z Google sign-in failed: /);
+  const words = log.pop().split('failed: ')[1];
+  if (expected instanceof RegExp) assert.match(words,expected); else assert.equal(words,expected);
+}
 // Test process only. No fallback to a network transport.
 globalThis.fetch = async (url,options)=>{
   try {
@@ -40,7 +47,8 @@ globalThis.fetch = async (url,options)=>{
     assert.equal(form.client_id,tx.params.client_id);
     assert.equal(form.client_secret,'fixture');
     assert.equal(createHash('sha256').update(form.code_verifier).digest('base64url'),tx.params.code_challenge);
-    if (changes.network) return new Response('private failure',{status:400});
+    if (changes.network) return new Response(changes.network,{status:changes.status ?? 400});
+    if (changes.lost) throw new TypeError('fetch failed private',{cause:{code:'ECONNRESET'}});
     const input = encode({alg:'RS256',kid:rotated?'two':'one',...changes.header})+'.'+encode({
       iss:google,aud:form.client_id,exp:seconds()+300,iat:seconds(),nonce:tx.params.nonce,
       email_verified:true,email:tx.name+'@studio.invalid',sub:'same-sub',...changes.claims
@@ -48,14 +56,14 @@ globalThis.fetch = async (url,options)=>{
     const signature = sign('RSA-SHA256',Buffer.from(input),rsa.privateKey);
     if (changes.tamper) signature[0] ^= 1;
     return Response.json({id_token:input+'.'+signature.toString('base64url')});
-  } catch (e) { errors.push(e); throw e; }
+  } catch (e) { if (!changes.lost) errors.push(e); throw e; }
 };
 
 async function begin(https=false,configured=true) {
   const env = configured ? {...settings} : {};
   if (https) env.STUDIO_HTTPS_ORIGIN = domain;
   env.STUDIO_AI_OWNER_EMAIL = 'google@studio.invalid';
-  app = studio({file:':memory:',env,clock:()=>now,provider:async()=>{throw Error('unexpected')}});
+  app = studio({file:':memory:',env,clock:()=>now,log:line=>log.push(line),provider:async()=>{throw Error('unexpected')}});
   app.listen(0,'127.0.0.1');
   await once(app,'listening');
   origin = https ? domain : 'http://127.0.0.1:'+app.address().port;
@@ -128,12 +136,17 @@ try {
   assert.equal((await call('auth/apple/start',{body:'{}'})).status,404);
   assert.equal((await call('auth/google/start',{body:'{}',from:apple})).status,403);
   assert.equal((await call('auth/google/callback?state=x&code=y')).location,'/#auth-failed');
+  reason('unknown or expired attempt');
   await start();
   await callback('failed',{state:'wrong'});
+  reason('unknown or expired attempt');
   await callback('failed',{}, {cookie:''});
+  reason('no cookie of this attempt in the browser');
   assert.equal(exchanges,0);
   const session = await callback();
+  assert.deepEqual(log,[]);
   await callback('failed');
+  reason('unknown or expired attempt');
   assert.equal(exchanges,1);
   const me = (await call('me',{cookie:session})).data;
   assert.equal((await call('me',{cookie:'us05=invalid; '+session})).status,403);
@@ -143,9 +156,16 @@ try {
   await start();
   assert.equal((await call('me',{cookie:await callback()})).data.id,me.id);
   assert.equal(reads,1);
+  // Google sends the user back with an error instead of a code.
+  for (const [error,words] of [['access_denied','refused by Google: access_denied'],['PRIVATE words','refused by Google']]) {
+    await start();
+    await callback('failed',{error,error_description:'PRIVATE'});
+    reason(words);
+  }
   await start();
   now += 301000;
   await callback('failed');
+  reason('unknown or expired attempt');
   assert.equal(exchanges,2);
   const local = {email:'local@studio.invalid',name:'Local',password:'only-a-test-password'};
   const registered = await call('register',{body:JSON.stringify(local)});
@@ -154,12 +174,20 @@ try {
   changes.claims = {sub:'other',email:'LOCAL@studio.invalid'};
   await callback('collision');
   assert.equal((await call('me',{cookie:registered.cookies[0].split(';')[0]})).data.email,local.email);
-  for (const failure of [{tamper:true},{network:true},{header:{kid:'unknown'}},{header:{alg:'none'}},
-    ...[{iss:apple},{aud:'other'},{aud:['unit-client','other']},{azp:'other'},{exp:seconds()},
-      {iat:seconds()+120},{iat:seconds()-500},{nonce:'wrong'},{sub:''},{email_verified:false}].map(claims=>({claims}))]) {
+  const time = 'time of the token, check the clock of the server', client = 'token is for another client';
+  for (const [failure,words] of [[{tamper:true},'signature of the token'],
+    [{network:'PRIVATE'},'token request, status 400'],
+    [{network:'{"error":"invalid_client","error_description":"PRIVATE"}',status:401},'token request, status 401, invalid_client'],
+    [{network:'{"error":"PRIVATE"}'},'token request, status 400'],[{network:'x'.repeat(9000),status:503},'token request, status 503'],
+    [{lost:true},/^TypeError ECONNRESET at .*server\/oidc\.[jt]s:\d+:\d+/],
+    [{header:{kid:'unknown'}},'unknown signing key'],[{header:{alg:'none'}},'form of the token'],
+    ...[[{iss:apple},'issuer of the token'],[{aud:'other'},client],[{aud:['unit-client','other']},client],[{azp:'other'},client],[{exp:seconds()},time],
+      [{iat:seconds()+120},time],[{iat:seconds()-500},time],[{nonce:'wrong'},'token of another attempt'],[{sub:''},'no usable profile in the token'],
+      [{email_verified:false},'email is not verified by Google']].map(([claims,words])=>[{claims},words])]) {
     await start();
     changes = failure;
     await callback('failed');
+    reason(words);
   }
   rotated = true;
   now += 11000;
@@ -169,6 +197,15 @@ try {
   now += 61000;
   for (let i=0;i<20;i++) await start();
   assert.equal((await call('auth/google/start',{body:'{}'})).status,429);
+  // Anybody can open the address of the callback. That must not fill the disk.
+  assert.deepEqual(log,[]);
+  for (let i=0;i<30;i++) await call('auth/google/callback?state=PRIVATE&code=PRIVATE');
+  assert.equal(log.length,20);
+  now += 60000;
+  await call('auth/google/callback?state=x&code=y');
+  assert.deepEqual([log.length,log[20].endsWith('Google sign-in failed: 10 more before')],[22,true]);
+  assert.ok(!/PRIVATE|private|only-once|fixture|studio\.invalid/.test(log.join()));
+  log.length = 0;
   await stop();
   await begin(true);
   assert.deepEqual((await call('auth/providers')).data,{google:true});
@@ -214,6 +251,7 @@ try {
   await start();
   changes.claims = {email_verified:'false'};
   await callback('failed');
+  assert.ok(log.length && !/PRIVATE|only-once|fixture|invalid|first/.test(log.join()),log.join('\n'));
   console.log('PASS isolated Google code flow, retired Apple routes, PKCE, RS256, cache/rotation, claims, browser binding, replay, collision, isolation, limits');
 } finally {
   globalThis.fetch = realFetch;

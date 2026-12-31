@@ -13,7 +13,7 @@ The server has no framework and no dependencies. `server/main.ts` contains `stud
 | `projects.mjs` | `check()`, project validation, create/read/update/delete |
 | `library.mjs` | Trash, sharing, dashboard |
 | `audio.ts` | Audio of projects in parts, removal of parts that nobody uses |
-| `failures.ts` | One line in the log for every status 500. Never add the text of an error to it |
+| `failures.ts` | One line in the log for every status 500 and every failed sign-in with Google. Never add the text of an error to it |
 | `oauth.mjs`, `oidc.mjs` | Google and Apple sign-in |
 | `ai.mjs` | Quotas, consent, AI routes |
 | `provider.mjs`, `free-providers.mjs` | Calls to AI services |

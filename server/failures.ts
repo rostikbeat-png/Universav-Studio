@@ -1,4 +1,5 @@
-// Failures that nobody expected (status 500) for the log of the server, `docker compose logs`. One line each.
+// Failures that nobody expected (status 500) and sign-ins with Google that did not work, for the log of the server,
+// `docker compose logs`. One line each.
 // The text of an error can quote a project, a password or a key of an AI service, so it never gets here: only the
 // kind of the error and the place in the code. SQLite is the exception, it names tables and columns, not values.
 const perMinute = 20, frames = 6;
@@ -22,16 +23,41 @@ export function describeFailure(error: unknown) {
   const words = own === 'ERR_SQLITE_ERROR' ? error.message.replace(/[\x00-\x1f\x7f]+/g,' ').slice(0,200) : '';
   return [kind,own,reason,words && `"${words}"`].filter(Boolean).join(' ') + ' at ' + (places(error).join(' < ') || 'unknown place');
 }
-// A page that repeats a failing request must not fill the disk.
-export function failureLog(write: (line: string) => void, clock: () => number) {
+type Write = (line: string) => void;
+// A page that repeats a failing request must not fill the disk. Every kind of line has a limit of its own.
+function limited(write: Write, clock: () => number, title: string, more: (n: number) => string) {
   let minute = -1, count = 0;
-  return (method: string, url: string, error: unknown) => {
-    const now = clock(), current = Math.floor(now/60000);
+  return (line: () => string) => {
+    const now = clock(), current = Math.floor(now/60000), start = `${new Date(now).toISOString()} ${title} `;
     if (current !== minute) {
-      if (count > perMinute) write(`${new Date(now).toISOString()} 500 and ${count-perMinute} more before`);
+      if (count > perMinute) write(start+more(count-perMinute));
       minute = current;
       count = 0;
     }
-    if (++count <= perMinute) write(`${new Date(now).toISOString()} 500 ${method} ${route(url)} ${describeFailure(error)}`);
+    if (++count <= perMinute) write(start+line());
   };
+}
+export function failureLog(write: Write, clock: () => number) {
+  const add = limited(write,clock,'500',n => `and ${n} more before`);
+  return (method: string, url: string, error: unknown) => add(() => `${method} ${route(url)} ${describeFailure(error)}`);
+}
+
+// Why a sign-in failed, in fixed words: nothing that the browser or Google sent, except a code from a known list.
+export type SignInReason = 'unknown or expired attempt' | 'no cookie of this attempt in the browser' | 'refused by Google' |
+  'no usable code from Google' | 'too many sign-ins at once' | 'token request' | 'request for signing keys' | 'unusable answer of Google' |
+  'form of the token' | 'unknown signing key' | 'signature of the token' | 'issuer of the token' | 'token is for another client' |
+  'time of the token, check the clock of the server' | 'token of another attempt' | 'no usable profile in the token' |
+  'email is not verified by Google';
+const googleCodes = ['access_denied','admin_policy_enforced','consent_required','deleted_client','disabled_client','disallowed_useragent',
+  'interaction_required','invalid_client','invalid_grant','invalid_request','invalid_scope','login_required','org_internal',
+  'redirect_uri_mismatch','server_error','temporarily_unavailable','unauthorized_client','unsupported_grant_type','unsupported_response_type'];
+export class SignInError extends Error {
+  constructor(reason: SignInReason, status = 0, code: unknown = '') {
+    super([reason,status && `status ${status}`].filter(Boolean).join(', ')+
+      (googleCodes.includes(code as string) ? (status ? ', ' : ': ')+code : ''));
+  }
+}
+export function signInLog(write: Write, clock: () => number) {
+  const add = limited(write,clock,'Google sign-in failed:',n => `${n} more before`);
+  return (error: unknown) => add(() => error instanceof SignInError ? error.message : describeFailure(error));
 }

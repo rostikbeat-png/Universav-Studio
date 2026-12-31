@@ -14,7 +14,7 @@ import { audioSchema, partBytes, readPart, storePart } from './audio.ts';
 import { normalizeEmail, oauth, trustedOrigin } from './oauth.ts';
 import { assistant } from './ai.ts';
 import { chatBytes, chatRoute, chatSchema } from './chat.ts';
-import { failureLog } from './failures.ts';
+import { failureLog, signInLog } from './failures.ts';
 import { assistantApprovalBytes } from './assistant-protocol.ts';
 import { beatRequestBytes } from './beat-protocol.ts';
 import { partApprovalBytes } from './part-protocol.ts';
@@ -111,6 +111,7 @@ export function studio({file, standalone = readFileSync(new URL('../dist/Studio.
   const sounds = soundLibrary({fetcher:soundFetch,clock});
   const secrets = passwords(clock);
   const account = accounts(db,clock,secrets);
+  const signInFailed = signInLog(log,clock);
   async function handle(req: IncomingMessage,res: ServerResponse) {
     const origin = external || localOrigin || `http://127.0.0.1:${req.socket.localPort}`;
     if (req.method === 'GET' && req.url === '/api/health') {
@@ -146,7 +147,7 @@ export function studio({file, standalone = readFileSync(new URL('../dist/Studio.
     }
     if (path.startsWith('/api/auth/')) {
       if (/^\/api\/auth\/google\/start$/.test(path) && method === 'POST') await json(req,4096);
-      auth ??= oauth(db,env,origin,clock);
+      auth ??= oauth(db,env,origin,clock,signInFailed);
       return auth(req,res,signIn);
     }
     if (method === 'POST' && ['/api/login','/api/register'].includes(path)) {
