@@ -14,7 +14,7 @@ import { PROBE_STEP, audioWav, bars, blockStart, codecDelay, createProjectRows, 
   sameStart, scale, takeLead, tidyLinks, unit, validMasterProcessing } from './offline-core.ts';
 import { onlineMeta } from './online.js';
 import { producerTalk } from './producer-talk.js';
-import { busy } from './producer.js';
+import { producerChat } from './producer-chat.js';
 import { resetPick } from './roll.js';
 import { resetSessionView, txt } from './session.js';
 import { paintListenOnly } from './sharing.js';
@@ -221,7 +221,7 @@ async function changeRow(id, edit) {
 function editorIdle() {
   return !playing && rec?.state !== "recording" && editorNavigation.tab === "studio" && !$("modal").open &&
     !document.querySelector("input:focus,select:focus,textarea:focus,[contenteditable]:focus") &&
-    !document.hidden && !busy && !sessionState.proposal && !document.querySelector(".moving");
+    !document.hidden && !producerChat.occupied() && !document.querySelector(".moving");
 }
 function adoptVersion(project, history = []) {
   const selected = editorSelection.track, position = editorNavigation.bar;
@@ -316,7 +316,7 @@ async function saveGeneratedProject(x,source){
   listRow(item);
   const result={id:x.id,name:x.name,opened:false};
   if(creationCurrent(source)){
-    sessionState.message="";sessionState.saveState="Збережено";
+    sessionState.saveState="Збережено";
     switchTo(x,[],false);result.opened=true;
   }else if(editorNavigation.tab==="projects")refreshProject();
   return result;
@@ -333,7 +333,6 @@ function resetEditorView() {
   stop();
   editorSettings.masterEdit = false;
   editorNavigation.bar = playbackState.cursor = 0;
-  sessionState.proposal = null;
   editorSelection.reset(3);
   producerTalk.forget();
   editorNavigation.tab = "studio";
@@ -368,7 +367,6 @@ function commit(label, fn, keep = false, replacement) {
 // Once a revision has been published, neither persistence nor rendering can
 // roll back just the document and leave history pointing at another version.
 function publishEdit(keep) {
-  sessionState.proposal = null;
   if (editorSelection.note === null) resetPick();
   try {
     save();
@@ -382,7 +380,7 @@ function publishEdit(keep) {
     else {
       updateUndo();
       notifyViews();
-      if (document.querySelector("#talk .bubble") && !sessionState.message) drawProducer();
+      if (producerChat.occupied()) drawProducer();
     }
   } catch (e) {
     fail(e);
@@ -488,7 +486,6 @@ async function importFiles(input) {
   if(hosted)await localDesk.flush();
   // Imports initiated from the home screen never modify the last open project.
   if(editorNavigation.tab==="projects" && files.some(f=>!/\.(json|midi?)$/i.test(f.name))){
-    sessionState.message="";
     sessionState.saveState="Чернетка · до першої зміни";
     switchTo(blankProject(),[],false);
   }

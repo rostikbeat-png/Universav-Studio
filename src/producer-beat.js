@@ -14,11 +14,10 @@ import { notify } from './ui.js';
 const producerBeat = (() => {
   const t=(uk,en)=>language==="en"?en:uk;
   // state: reading (Wikipedia), waiting (for the limit of a minute), writing, stopped, ready, saving.
-  let beat=null, timer=null, wake=null;
+  let beat=null, timer=null, wake=null, done=null;
   const busy=()=>!!beat&&["reading","waiting","writing","saving"].includes(beat.state);
-  const refresh=()=>document.querySelector("studio-producer")?.refresh();
+  const refresh=()=>{for(const el of document.querySelectorAll("studio-producer,studio-producer-prompt"))el.refresh();};
   const engineOf=id=>freeEngines.find(e=>e.models.some(m=>m.id===id));
-  const pauseOf=id=>(engineOf(id)?.pause??0)*1000;
   const credits=()=>hosted?localDesk.profile().quota.remaining:0;
   const label=step=>beatSteps[step].map(role=>coProducer.focusLabels()[role]).join(" + ");
   const written=step=>beatSteps[step].every(role=>beat.parts.some(part=>part.role===role));
@@ -29,7 +28,7 @@ const producerBeat = (() => {
   }).join(" · ");
   const missing=()=>beatSteps.map((_,step)=>step).filter(step=>!written(step));
 
-  // What the form of a finished plan says about this way to write the notes.
+  // What the card of a finished plan says about this way to write the notes.
   function offer(model,article="") {
     if(!coProducer.modelAvailable(model,"beat"))return null;
     const count=beatSteps.length, name=engineOf(model).label, left=credits();
@@ -38,19 +37,20 @@ const producerBeat = (() => {
       note:left<count?t("Для цілого біта потрібно "+count+" кредити, лишилося "+left+".","A whole beat needs "+count+" credits, "+left+" left."):
         t("Модель сама вибирає звуки й пише партії парами: "+beatSteps.map((_,step)=>label(step).toLowerCase()).join("; ")+". Це займе до "+minutes(model)+" хв. Готовий біт ви спершу послухаєте.",
           "The model chooses the sounds and writes the parts in pairs: "+beatSteps.map((_,step)=>label(step).toLowerCase()).join("; ")+". This takes up to "+minutes(model)+" min. You listen to the beat before anything is saved."),
-      consent:t("Погоджуюся на "+count+" зовнішні запити безкоштовного рівня API "+name+", один за одним ("+count+" кредити студії). Кожне «Написати ще раз» — ще один такий запит (1 кредит). Дозволяю передати "+name+": опис треку, план (жанр, темп, тональність, секції), ноти та вибрані звуки, які модель уже написала для цього біта. Якщо поле вище заповнене, студія один раз шукає цю назву у Вікіпедії й додає до запитів кілька речень звідти. Дані ваших проєктів не передаються. Платні моделі не підставляються. Не вводьте особисті дані та посилання.",
-        "I agree to "+count+" external free-tier API requests to "+name+", one after another ("+count+" Studio credits). Every “Write again” is one more such request (1 credit). I allow sending "+name+" the track brief, the plan (genre, tempo, key, sections), the notes the model already wrote for this beat and the sounds it chose. If the field above is filled in, the studio looks this name up in Wikipedia once and adds a few sentences from there to the requests. No data of your projects is sent. No paid fallback. Do not enter private data or links."),
+      consent:t("Погоджуюся на "+count+" зовнішні запити безкоштовного рівня API "+name+", один за одним ("+count+" кредити студії). Кожне «Написати ще раз» — ще один такий запит (1 кредит). Дозволяю передати "+name+": опис треку, план (жанр, темп, тональність, секції), ноти та вибрані звуки, які модель уже написала для цього біта. Якщо в картці плану вказано виконавця або стиль, студія один раз шукає цю назву у Вікіпедії й додає до запитів кілька речень звідти. Дані ваших проєктів не передаються. Платні моделі не підставляються. Не вводьте особисті дані та посилання.",
+        "I agree to "+count+" external free-tier API requests to "+name+", one after another ("+count+" Studio credits). Every “Write again” is one more such request (1 credit). I allow sending "+name+" the track brief, the plan (genre, tempo, key, sections), the notes the model already wrote for this beat and the sounds it chose. If the card of the plan names an artist or a style, the studio looks this name up in Wikipedia once and adds a few sentences from there to the requests. No data of your projects is sent. No paid fallback. Do not enter private data or links."),
     };
   }
-  const minutes=model=>Math.ceil((beatSteps.length*pauseOf(model)/1000+30)/60);
+  const minutes=model=>Math.ceil((beatSteps.length*coProducer.pauseOf(model)/1000+30)/60);
 
-  function start(data) {
-    if(busy()||beat||!data.has("consent"))return;
-    const y=coProducer.takePlan(model=>coProducer.modelAvailable(model,"beat")&&credits()>=beatSteps.length);
-    if(!y)return;
-    // One set of sounds for the whole work: the saved beat sounds as it did in the preview.
-    beat={...y,user:localDesk.profile().id,parts:[],filled:false,error:"",state:"writing",step:0,until:0,name:String(data.get("article")??"").trim(),about:null};
-    return begin();
+  // The approved plan, its brief and model, and the song that the rules wrote by this plan. One set of sounds for the whole work: the saved beat sounds as it did in the preview.
+  // `onDone` gets the new project, or null when the beat was thrown away.
+  function start({plan,brief,model,base,name="",onDone}) {
+    if(beat||!coProducer.modelAvailable(model,"beat")||credits()<beatSteps.length)return false;
+    done=onDone;
+    beat={plan,brief,model,base,user:localDesk.profile().id,parts:[],filled:false,error:"",state:"writing",step:0,until:0,name:name.trim(),about:null};
+    begin();
+    return true;
   }
   // A beat does not fail without the facts: the model then uses only what it knows.
   async function begin() {
@@ -72,7 +72,7 @@ const producerBeat = (() => {
     Object.assign(y,{error:"",stopping:false});
     try {
       for(const step of steps) {
-        y.step=step;y.until=y.asked+pauseOf(y.model);
+        y.step=step;y.until=coProducer.readyAt(y.model);
         if(y.until>Date.now()){y.state="waiting";refresh();await sleep(y.until);}
         if(y.stopping)break;
         if(localDesk.profile()?.id!==y.user)throw Error(t("Обліковий запис змінився.","The account changed."));
@@ -85,7 +85,7 @@ const producerBeat = (() => {
           if(result.model!==y.model)throw Error(tr("Модель не збігається"));
           y.parts=[...request.written,...validateBeat({parts:result.parts},request).parts];
         } finally {
-          y.asked=Date.now();
+          coProducer.used(y.model);
           await localDesk.refresh().catch(()=>{});
         }
         if(y.stopping)break;
@@ -94,7 +94,7 @@ const producerBeat = (() => {
     y.state=y.filled||!missing().length?"ready":"stopped";
     refresh();
     // The user may be working on another project meanwhile.
-    if(y.state==="ready"&&!y.error)notify(t("Біт готовий. Послухайте його в панелі продюсера.","The beat is ready. Listen to it in the producer panel."));
+    if(y.state==="ready"&&!y.error)notify(t("Біт готовий. Послухайте його в чаті продюсера.","The beat is ready. Listen to it in the producer chat."));
   }
   // A request that is on its way is paid for, so its notes are kept.
   function pause() {
@@ -132,14 +132,18 @@ const producerBeat = (() => {
       const x=song(), rules=missing(), name=coProducer.modelName(y.model);
       x.log.push(t("Ноти написала модель ","Notes written by the model ")+name+(rules.length?t(". За правилами студії: ",". By the studio rules: ")+rules.map(label).join(", "):""));
       const result=await saveGeneratedProject(x,creationStamp());
-      beat=null;
-      coProducer.announce(result);
+      end(result);
     } catch(e){y.state="ready";y.error=tr(e.message);refresh();}
   }
   function reject() {
     if(!beat||busy())return;
-    stop();beat=null;
-    coProducer.announce(null);
+    stop();end(null);
+  }
+  function end(result) {
+    const tell=done;
+    beat=done=null;
+    tell?.(result);
+    refresh();
   }
   function view() {
     if(!beat)return null;
@@ -168,7 +172,7 @@ const producerBeat = (() => {
       heard:parts.length>0, left:rest.length, credits:left,
     };
   }
-  return {offer,start,busy,view,pause,go,again,fill,listen,save,reject};
+  return {offer,start,busy,view,pause,go,again,fill,listen,save,reject,get open() {return !!beat;}};
 })();
 
 export { producerBeat };

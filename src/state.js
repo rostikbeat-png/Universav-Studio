@@ -28,10 +28,7 @@ const playbackState = {
 };
 const sessionState = {
   projects: [],
-  draft: "",
-  proposal: null,
   saveState: "Збереження…",
-  message: "",
   recalled: null,
   armedTrack: undefined,
 };

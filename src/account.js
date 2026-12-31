@@ -48,19 +48,19 @@ const localDesk = (() => {
       if(creationCurrent(source)){
         x.id=row.id;x.name=row.name;links.set(x.id,row);
         sessionState.projects=[{id:x.id,print:fingerprint(x)},...sessionState.projects.filter(i=>i.id!==x.id)].slice(0,12);
-        sessionState.message="";sessionState.saveState="Збережено · локально";
+        sessionState.saveState="Збережено · локально";
         switchTo(x,[],false);
         result.opened=true;
       }else if(editorNavigation.tab==="projects")hub();
       return result;
     }finally{switching=false;}
   }
-  async function api(path, method = "GET", data) {
+  async function api(path, method = "GET", data, stop) {
     const lost = cause => { throw Object.assign(cause,{unanswered:true}); };
     const r = await fetch("/api/" + path, {
       method, headers: {"Content-Type":"application/json", ...(user && {"X-Studio-User":user.id})},
       body: typeof data === "string" ? data : data && JSON.stringify(data),
-      signal: AbortSignal.timeout(path==="vst"?105000:qwenModels.includes(data?.model)&&['mix','blueprint','actions','mastering','parts'].includes(path)?135000:45000),
+      signal: AbortSignal.any([AbortSignal.timeout(path==="vst"?105000:qwenModels.includes(data?.model)&&['mix','blueprint','mastering','parts','assistant'].includes(path)?135000:45000),...(stop?[stop]:[])]),
     }).catch(lost);
     const value = await r.json().catch(lost);
     if (!r.ok) throw Object.assign(Error(coProducer.engineMessage(value.error)), {status:r.status,missing:value.missing});
@@ -428,7 +428,6 @@ const localDesk = (() => {
       const {x,version,role} = loaded;
       links.set(x.id,{id,version,role});
       sessionState.saveState = readyState(role);
-      sessionState.message = "";
       switchTo(x,[],false);
     }finally{switching=false;}
   }
@@ -437,7 +436,6 @@ const localDesk = (() => {
     switching=true;
     try{
       if(pending.size||writing)await flush();
-      sessionState.message="";
       sessionState.saveState="Чернетка · до першої зміни";
       switchTo(x);
       await flush();

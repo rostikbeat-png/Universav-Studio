@@ -2,7 +2,6 @@ import { refreshProject } from './workspace.js';
 import { localDesk } from './account.js';
 import { audioTools } from './audio-tools.js';
 import { bytes, decode, previewNode, previewPart, stop } from './audio.js';
-import { coProducer } from './coproducer.js';
 import { hearSound, stopSound } from './desk.js';
 import { current, guard, sliceAudio } from './editor.js';
 import { tr } from './i18n.js';
@@ -16,22 +15,20 @@ import { browserState, documentStore, editorNavigation, editorSelection, editorS
   viewport } from './state.js';
 import { fail, focusTrack, notify } from './ui.js';
 
-// CoProducer tools for sounds and audio: find a sound, work with a clip, measure.
+// Cards of the producer for sounds and audio: find a sound, work with a clip, measure.
 // Algorithms live in core/sound-search.ts, core/mix-advice.ts and audio-tools.js.
 const producerSounds = (() => {
   const SHOWN = 10, COMPARED = 60;
   const measures = new Map();
   let request = '', draft = '', result = null, searching = 0, heard = null, wanted = '', adding = false, note = null;
   let clipNote = null, instrument = 'piano', plan = null, working = false;
+  // Set by the chat: tells it that the project was changed from here.
+  let report = () => {};
   let scope = 'mix', levels = null, levelsRev = null, measuring = false, levelsError = '';
   const refresh = () => document.querySelector('studio-producer')?.refresh();
   // Texts are kept as pairs, so a change of language translates them too.
   const say = pair => pair ? txt(...pair) : '';
   const problem = e => { const text = tr(e.message); return [text, text]; };
-
-  function tools() {
-    return [['find-sound', txt('Знайти звук', 'Find a sound')], ['clip-tools', txt('Обробити аудіокліп', 'Work with an audio clip')]];
-  }
 
   // Length and brightness of a few candidates, only when a search needs them. The decoded audio is not kept.
   async function measure(ids) {
@@ -51,7 +48,6 @@ const producerSounds = (() => {
     request = draft = text.trim().slice(0, 120);
     result = null;
     note = null;
-    coProducer.setOutcome(null);
     if (!request) { searching = 0; note = ['Опишіть звук словами.', 'Describe the sound in words.']; return refresh(); }
     refresh();
     const asked = soundFinder.read(request), found = soundFinder.find(asked, Object.values(bank));
@@ -105,8 +101,8 @@ const producerSounds = (() => {
     try {
       if (keysMode) assign(id);
       else await place(id);
-      if (documentStore.revision === revision + 1) coProducer.setOutcome(before);
-    } catch (e) { coProducer.setOutcome(null, [tr(e.message)]); }
+      if (documentStore.revision === revision + 1) report(before);
+    } catch (e) { note = problem(e); }
     finally { adding = false; refresh(); }
   }
   function finderView() {
@@ -175,7 +171,6 @@ const producerSounds = (() => {
     forget();
     working = true;
     clipNote = null;
-    coProducer.setOutcome(null);
     refresh();
     try { plan = await audioTools.preview({ operation:'pitch-to-midi' }); }
     catch (e) { clipNote = problem(e); }
@@ -199,8 +194,8 @@ const producerSounds = (() => {
     refresh();
     try {
       await audioTools.apply(id, layer => dress(layer, key));
-      coProducer.setOutcome(before);
-    } catch (e) { coProducer.setOutcome(null, [tr(e.message)]); }
+      report(before);
+    } catch (e) { clipNote = problem(e); }
     finally { plan = null; working = false; refresh(); }
   }
   function rejectInstrument() {
@@ -298,7 +293,9 @@ const producerSounds = (() => {
   }
 
   return {
-    refresh, tools,
+    refresh, onChange(fn) { report = fn; },
+    // A new search or measurement from the chat. The words of a person or a model start it, nothing is sent.
+    find, measure:run, focusClip:chooseClip,
     actions: {
       finderView, clipView, levelsView, chooseClip, chooseInstrument, hearInstrument, rejectInstrument, searchOnlineFound:searchOnline,
       draftSound(text) { draft = text; },

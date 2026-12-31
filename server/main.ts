@@ -11,6 +11,8 @@ import { check, text, capacity, maxBody, projectRoute, report } from './projects
 import { audioSchema, partBytes, readPart, storePart } from './audio.ts';
 import { normalizeEmail, oauth, trustedOrigin } from './oauth.ts';
 import { assistant } from './ai.ts';
+import { chatBytes, chatRoute, chatSchema } from './chat.ts';
+import { assistantApprovalBytes } from './assistant-protocol.ts';
 import { beatRequestBytes } from './beat-protocol.ts';
 import { partApprovalBytes } from './part-protocol.ts';
 import { soundLibrary } from './sounds.ts';
@@ -53,6 +55,10 @@ export function studio({file, standalone = readFileSync(new URL('../dist/Studio.
   let auth: ReturnType<typeof oauth> | undefined;
   check(Number.isSafeInteger(daily) && daily >= 0 && daily <= 100000);
   if (['openai','free'].includes(env.STUDIO_AI_PROVIDER ?? '')) daily = Math.min(daily,8);
+  // The owner of the server may give more credits a day for the free engines. The limits of each engine,
+  // of a minute and of all users together stay as they are. Any other value leaves the usual number.
+  const credits = env.STUDIO_FREE_DAILY_CREDITS ?? '';
+  if (env.STUDIO_AI_PROVIDER === 'free' && /^[1-9]\d{0,2}$/.test(credits) && +credits <= 200) daily = +credits;
   const html = Buffer.from(standalone
     .replace('<html ','<html data-local="true" ')
     .replace("connect-src 'none'", "connect-src 'self'")
@@ -77,6 +83,7 @@ export function studio({file, standalone = readFileSync(new URL('../dist/Studio.
   librarySchema(db);
   accountSchema(db);
   audioSchema(db,clock());
+  chatSchema(db);
   const vst=vstBridge(env,!!external);
   const ai = assistant({db,clock,daily,env,provider,timeout,lookup});
   const sounds = soundLibrary({fetcher:soundFetch,clock});
@@ -146,13 +153,14 @@ export function studio({file, standalone = readFileSync(new URL('../dist/Studio.
     }
     const match = /^\/api\/projects(?:\/([0-9a-f-]{36}))?$/.exec(path);
     const sound = /^\/api\/projects\/([0-9a-f-]{36})\/audio\/([0-9a-f]{64})$/.exec(path);
+    const chat = /^\/api\/projects\/([0-9a-f-]{36})\/chat$/.exec(path);
     const session = () => db.prepare(`SELECT id,name,users.email,period,spent,g.email AS google FROM users JOIN sessions
       ON users.id=sessions.owner LEFT JOIN google_sessions g ON g.hash=sessions.hash
       WHERE sessions.hash=? AND expires>?`).get(hash,clock()) as Session | undefined;
     check(session(),401,'Увійдіть знову');
     const part = path === '/api/audio' && method === 'POST' ? await read(req,/^application\/octet-stream$/i,partBytes) : null;
     const body = method === 'GET' || part ? null : await json(req,(match && ['PUT','POST'].includes(method) || path==='/api/vst' && vst.list().length) ? maxBody :
-      path === '/api/parts/approve' ? partApprovalBytes : path === '/api/beat' ? beatRequestBytes : 4096);
+      path === '/api/parts/approve' ? partApprovalBytes : path === '/api/beat' ? beatRequestBytes : path === '/api/assistant/approve' ? assistantApprovalBytes : chat ? chatBytes : 4096);
     const user = session();
     check(user,401);
     const {id,name,email} = user;
@@ -177,7 +185,7 @@ export function studio({file, standalone = readFileSync(new URL('../dist/Studio.
       check(session()?.id===id,401);
       return output;
     }
-    if (method === 'POST' && ['/api/mix','/api/mix/approve','/api/blueprint','/api/blueprint/approve','/api/actions','/api/actions/approve','/api/parts','/api/parts/approve','/api/beat','/api/reference','/api/mastering'].includes(path))
+    if (method === 'POST' && ['/api/mix','/api/mix/approve','/api/blueprint','/api/blueprint/approve','/api/actions','/api/actions/approve','/api/assistant','/api/assistant/approve','/api/parts','/api/parts/approve','/api/beat','/api/reference','/api/mastering'].includes(path))
       return ai.route(path,body,session,hash);
     if (path === '/api/logout' && method === 'POST') {
       db.prepare('DELETE FROM sessions WHERE hash=?').run(hash);
@@ -209,7 +217,8 @@ export function studio({file, standalone = readFileSync(new URL('../dist/Studio.
       if(part)result=storePart(db,id,part,clock());
       else if(path.startsWith('/api/library/')&&method==='POST'){
         result=libraryAction(db,id,path.slice('/api/library/'.length),body,clock());
-      } else if(match){
+      } else if(chat)result=chatRoute(db,id,chat[1],method,body,clock());
+      else if(match){
         const key=match[1];
         if(!key && method==='GET')result=dashboard(db,id,clock());
         else{

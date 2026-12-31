@@ -172,7 +172,6 @@ async function saveProjectName(name) {
 function openListed(id) {
   const row = sessionState.projects.find(o => o.id === id);
   if (!row) return;
-  sessionState.message = '';
   sessionState.saveState = offlineFailures.has(id) ? 'Не збережено · експортуйте JSON' : 'Збережено';
   projectRows.opened(row);
   switchTo(copy(row.x), copy(row.history), false);
@@ -206,7 +205,6 @@ function startProject(x) {
   stopListening();
   unusedName(x);
   if (hosted) return localDesk.newProject(x);
-  sessionState.message = '';
   switchTo(x);
 }
 function showTemplates() {

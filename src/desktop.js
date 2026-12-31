@@ -1,6 +1,5 @@
 import { refreshProject, refreshSelection, refreshViewport } from './workspace.js';
 import { audible, decode, live, play, playing } from './audio.js';
-import { coProducer } from './coproducer.js';
 import { browserVisible, browserWidth, midiRegions, producerWidth } from './desk.js';
 import { tr } from './i18n.js';
 import { commit, rec } from './io.js';
@@ -265,8 +264,9 @@ function refreshTimeline(timeline) {
 
 function drawProducer() {
   if(!$("aside")||!documentStore.active)return;
-  coProducer.prepare();
-  // A new element: a consent given for the old request must not stay ticked.
+  // The element stays, so the chat keeps the typed text, the focus and the place in the messages.
+  const chat = $("aside").querySelector("studio-producer");
+  if (chat) return chat.refresh();
   $("aside").innerHTML = '<studio-producer style="display:contents"></studio-producer>';
 }
 let waveObserver;

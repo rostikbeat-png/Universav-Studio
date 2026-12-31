@@ -39,7 +39,7 @@ function mountEditor(inStudio, left, modalSide) {
     ${inStudio && side ? '<div class="grip"></div>' : ''}
     <aside id="aside" class="${modalSide ? 'open' : ''}"></aside></div>`;
   mountShell('<div class="frame"><studio-rail></studio-rail><button class="menuShade" tabindex="-1" aria-hidden="true"></button><div class="stage">' +
-    transport() + frame + '</div></div>');
+    transport() + frame + (inStudio ? '<studio-producer-prompt></studio-producer-prompt>' : '') + '</div></div>');
   $('app').querySelector('.menuShade').onclick = () => $('app').querySelector('.frame').classList.remove('menuOpen');
   for (const grip of $('app').querySelectorAll('.workspace > .grip')) {
     grip.onpointerdown = event => resizeSide(event, grip.classList.contains('leftGrip'));

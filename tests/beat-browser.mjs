@@ -2,6 +2,7 @@ import { testPage } from './studio-fixture.mjs';
 import assert from 'node:assert/strict';
 import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { chatHelpers } from './chat-page.mjs';
 import { E, check as report, send, withStudio, openHostedPage } from './sound-page.mjs';
 
 // The model writes a whole beat: plan, consent, three requests one after another, listening, a new project.
@@ -14,7 +15,7 @@ async function wait(condition) {
     if (await E(`Boolean(${condition})`).catch(() => false)) return;
     await new Promise(ok => setTimeout(ok, 40));
   }
-  throw Error('timeout ' + condition + ' · ' + await E("problems.join('; ')+' '+($('aside')?.innerText??'').slice(0,300)"));
+  throw Error('timeout ' + condition + ' · ' + await E("problems.join('; ')+' '+($('aside')?.innerText??'').slice(-600)"));
 }
 const is = async (expression, expected, why) => assert.deepEqual(await E(expression), expected, why ?? expression);
 async function shot(name) {
@@ -44,6 +45,7 @@ const server = `
       return json({id:'00000000-0000-4000-8000-'+String(saved.length).padStart(12,'0'),name:body.project.name,version:(window.version=(window.version||0)+1),bytes:10,updated:Date.now()});}
     if(path==='library/revision')return json({version:1});
     if(path==='auth/providers')return json({});
+    if(path.endsWith('/chat'))return json(body?{id:body.message?.id}:{messages:[]});
     calls.push([path,body]);
     if(reply[path])return reply[path](body,json);
     if(path==='blueprint'){quota.remaining--;return json({token:'t',plan,model:body.model,...(window.article?{article}:{})})}
@@ -53,10 +55,8 @@ const server = `
     return json({error:'unexpected '+path},404);
   };`;
 const helpers = `
-  window.problems=[];addEventListener('error',e=>problems.push(e.message));addEventListener('unhandledrejection',e=>problems.push(String(e.reason?.message||e.reason)));
   window.heard=[];previewPart=(x,a,b)=>heard.push([x.tracks.map(t=>t.notes.length),a,b]);
-  window.kinds=()=>[...document.querySelectorAll('.beatSteps li')].map(e=>e.className);
-  window.set=(id,value)=>{const e=$(id);e.value=value;e.dispatchEvent(new Event('input',{bubbles:true}))};0`;
+  window.kinds=()=>[...document.querySelectorAll('.beatSteps li')].map(e=>e.className);0`;
 
 const dir = mkdtempSync(resolve('tests/chrome-'));
 try {
@@ -73,36 +73,43 @@ try {
           return write(row);
         };
       }`);
-      await E("switchTo(blankProject(16));tab='studio';side=true;refreshProject();coProducer.setTask(true);$('mixPrompt').value='trap 140 BPM';$('mixSend').click()");
-      for (let i = 0; i < 100 && !await E("!!$('mixApprove')"); i++) await new Promise(ok => setTimeout(ok, 30));
-      await is("[!!$('mixApprove'),!!$('beatForm'),$('mixApprove').className]", [true, false, 'primary']);
+      await E(chatHelpers);
+      await E("switchTo(blankProject(16));tab='studio';side=true;refreshProject();say('створи trap 140 BPM')");
+      await wait("$('planRules')");
+      await is("[!!$('planModel'),$('planRules').className]", [false, 'primary']);
+      await E("$('planCancel').click()");
+      await wait('done()');
     });
     const page = resolve(dir, 'hosted.html');
     writeFileSync(page, testPage().replace(/<html/, '<html data-local').replace('<script', `<script>${server}</script><script`));
     await openHostedPage(page);
     await wait("typeof hosted!=='undefined'&&hosted&&$('newLocal')");
+    await E(chatHelpers);
     await E(helpers);
     if (await E('language') !== 'uk') await E('toggleLanguage()');
     // A plan for this wish. The project that is open has notes of its own.
     const open = async (engine = router) => {
       await E("$('beatReject')?.click();window.reply={};calls.length=heard.length=problems.length=0;lift=0;quota.remaining=8;localDesk.refresh()");
       await E("{const x=blankProject(16);x.name='My song';x.tracks[3].notes=[{n:60,s:0,d:4,v:.7}];switchTo(x);tab='studio';side=true;refreshProject()};localDesk.flush()");
-      await E(`coProducer.select('${engine}',true);set('mixPrompt','біт у стилі Travis Scott');$('mixConsent').click();$('mixSend').click()`);
-      await wait("$('mixApprove')&&!$('mixApprove').disabled");
+      await E(`coProducer.selectModel('${engine}');producerConsent.revoke();producerConsent.give('${engine}','chat');say('зроби біт у стилі Travis Scott')`);
+      await wait("$('planRules')&&!$('planRules').disabled");
       await E("window.before=[JSON.stringify(p),documentStore.revision,saved.length];0");
     };
     const same = () => is("[JSON.stringify(p)===before[0],documentStore.revision===before[1],saved.length===before[2]]", [true, true, true], 'the open project and the list of projects stay as they were');
-    const begin = async () => { await E("$('beatConsent').click();$('beatStart').click()"); };
+    const begin = async () => { await E("$('planModel').click()"); await wait("$('consentYes')"); await E("$('consentYes').click()"); await wait("$('beatCard')"); };
 
     await check('the plan offers both ways, and the consent says what leaves the computer', async () => {
       await open();
-      await is("[$('beatConsent').required,$('beatConsent').checked,$('beatStart').textContent,$('mixApprove').textContent]",
-        [true, false, 'Модель напише ноти · 3 кр.', 'Створити новий проєкт за правилами студії · 0 кр.']);
-      assert.match(await E("$('beatConsent').parentElement.textContent"),
-        /3 зовнішні запити безкоштовного рівня API OpenRouter.*3 кредити.*Написати ще раз.*опис треку, план .* ноти та вибрані звуки, які модель уже написала.*Дані ваших проєктів не передаються\. Платні моделі не підставляються/);
+      await is("[$('planModel').textContent,$('planRules').textContent]", ['Модель напише ноти · 3 кр.', 'Створити за правилами · 0 кр.']);
       await shot('beat-plan.png');
-      await E("$('beatStart').click();studio.actions.startBeat(new FormData())");
-      await is('[calls.length,producerBeat.busy()]', [1, false], 'nothing without the consent');
+      await E("$('planModel').click()");
+      await wait("$('chatConsent')");
+      assert.match(await E("$('chatConsent').textContent"),
+        /3 зовнішні запити безкоштовного рівня API OpenRouter.*3 кредити.*Написати ще раз.*опис треку, план .* ноти та вибрані звуки, які модель уже написала.*Дані ваших проєктів не передаються\. Платні моделі не підставляються/);
+      await shot('beat-consent.png');
+      await E("$('consentNo').click()");
+      await wait("$('planRules')");
+      await is("[calls.length,producerBeat.busy(),producerConsent.has('" + router + "','beat')]", [1, false, false], 'nothing without the consent, the plan is still here');
       await same();
     });
 
@@ -113,7 +120,7 @@ try {
       await is("calls.map(([path])=>path)", ['blueprint', 'beat', 'beat', 'beat']);
       await is("calls.slice(1).map(([,{request,...b}])=>[Object.keys(b).sort().join(),b.model,b.consent,b.prompt,b.beat.step,b.beat.written.map(w=>w.role).join(),JSON.stringify(b.beat.plan)===JSON.stringify(plan)])",
         ['', 'drums,percussion', 'drums,percussion,bass,chords'].map((roles, step) =>
-          ['beat,consent,model,prompt', router, 'external-free-beat-v2', 'біт у стилі Travis Scott 64 bars', step, roles, true]));
+          ['beat,consent,model,prompt', router, 'external-free-beat-v2', 'зроби біт у стилі Travis Scott 64 bars', step, roles, true]));
       await is("new Set(calls.slice(1).map(c=>c[1].request)).size", 3);
       await is("[kinds(),quota.remaining]", [['done', 'done', 'done'], 4]);
       await is("[...document.querySelectorAll('.beatSounds')].map(e=>e.textContent)",
@@ -123,7 +130,7 @@ try {
       await E("$('beatListen').click();[...document.querySelectorAll('.beatListen button')].at(-1).click()");
       await is("[heard.map(h=>[h[1],h[2]]),heard.every(h=>h[0].slice(0,6).every(n=>n>0))]", [[[0, 512], [448, 512]], true]);
       await E("$('beatSave').click()");
-      await wait("document.querySelector('.postCreate')");
+      await wait("/Створено «/.test(told())");
       await is("[saved.length-before[2],saved.at(-1).bpm,saved.at(-1).tracks[0].notes.map(n=>[n.s,n.n]).slice(0,2),p.bpm,p.name!=='My song',calls.length]", [1, 142, [[64, 36], [128, 36]], 142, true, 4]);
       assert.match(await E("saved.at(-1).log.at(-1)"), /Ноти написала модель OpenRouter Free$/);
       await is("[saved.at(-1).swing,saved.at(-1).kit,saved.at(-1).tracks.slice(0,4).map(t=>[t.inst,t.wave,t.inst==='sample'?bank[t.sample].cat:null,t.rack.map(f=>f.id+f.v).join()])[1],bank[p.tracks[3].sample].cat,p.tracks[3].inst,p.master.rack.map(f=>f.id+!!f.smooth)]",
@@ -138,8 +145,9 @@ try {
       await is("[calls.length,kinds()]", [1, ['waiting', 'todo', 'todo']], 'the plan was a request too');
       assert.match(await E("$('beatCountdown').textContent"), /Наступний запит через (5\d|6[01]) с/);
       await shot('beat-wait.png');
-      await E("coProducer.showParts();coProducer.showStudio();coProducer.setTask(false)");
-      await is("[!!$('beatCard'),producerParts.shown]", [true, false], 'the producer writes one thing at a time');
+      await E("say('зроби ще один біт у стилі drill')");
+      await wait("turn()==='failed'");
+      await is("[!!$('beatCard'),calls.length,/ще не збережено/.test(failed())]", [true, 1, true], 'the producer writes one beat at a time');
       await E("commit('x',()=>p.bpm=99)");
       await is("[p.bpm,!!$('beatCard')]", [99, true]);
       // Later: the time has come.
@@ -155,7 +163,7 @@ try {
       await E("$('beatPause').click();Date.now=realNow");
       await wait("$('beatReject')");
       await E("$('beatReject').click()");
-      await is("[!!$('beatCard'),!!$('mixForm'),saved.length===before[2],$('mixPrompt').value]", [false, true, true, 'біт у стилі Travis Scott']);
+      await is("[!!$('beatCard'),saved.length===before[2],/Біт відкинуто/.test($('chatLog').textContent)]", [false, true, true]);
     });
 
     await check('an error keeps what is written, the rules can finish the beat', async () => {
@@ -182,7 +190,7 @@ try {
       await E("reply.projects=(body,json)=>json({error:'Synthetic storage failure'},413);$('beatSave').click()");
       await wait("$('beatError')?.textContent.includes('Synthetic')&&$('beatSave')");
       await E("reply={};$('beatSave').click()");
-      await wait("document.querySelector('.postCreate')");
+      await wait("/Створено «/.test(told())");
       await is("[saved.at(-1).tracks[0].notes[0].s,saved.length-before[2]]", [66, 1]);
       assert.match(await E("saved.at(-1).log.at(-1)"), /За правилами студії: Мелодія \+ Атмосфера$/);
     });
@@ -191,8 +199,11 @@ try {
       await E("window.article='Travis Scott'");
       await open();
       await is("[$('beatArticle').value,calls.length]", ['Travis Scott', 1], 'nothing is looked up before the consent');
-      assert.match(await E("$('beatConsent').parentElement.textContent"), /шукає цю назву у Вікіпедії й додає до запитів кілька речень/);
-      await begin();
+      await E("$('planModel').click()");
+      await wait("$('chatConsent')");
+      await is('calls.length', 1);
+      assert.match(await E("$('chatConsent').textContent"), /шукає цю назву у Вікіпедії й додає до запитів кілька речень/);
+      await E("$('consentYes').click()");
       await wait("$('beatSave')");
       await is("calls.map(([path])=>path)", ['blueprint', 'reference', 'beat', 'beat', 'beat']);
       await is("[calls[1][1],calls.slice(2).every(c=>c[1].beat.facts==='His sound is dark & <b>heavy</b>.'),quota.remaining]",
@@ -220,13 +231,13 @@ try {
 
     await check('too few credits, a model without this task, and the way of the rules', async () => {
       await open(plain);
-      await is("[!!$('beatForm'),$('mixApprove').className]", [false, 'primary']);
+      await is("[!!$('planModel'),$('planRules').className]", [false, 'primary']);
       await open();
       await E("quota.remaining=2;localDesk.refresh()");
-      await wait("$('beatStart')?.disabled");
-      assert.match(await E("$('beatForm').textContent"), /потрібно 3 кредити, лишилося 2/);
-      await E("$('mixApprove').click()");
-      await wait("document.querySelector('.postCreate')");
+      await wait("$('planModel')?.disabled");
+      assert.match(await E("$('aside').querySelector('.pc-notesBy').textContent"), /потрібно 3 кредити, лишилося 2/);
+      await E("$('planRules').click()");
+      await wait("/Створено «/.test(told())");
       await is("[calls.map(c=>c[0]),saved.length-before[2]]", [['blueprint', 'blueprint/approve'], 1]);
     });
 
@@ -234,8 +245,8 @@ try {
       await E("window.article='Travis Scott'");
       await open();
       await E('toggleLanguage()');
-      await wait("$('beatStart')");
-      await is("[$('beatStart').textContent,/[а-яіїєґ]/i.test($('beatForm').textContent)]", ['The model writes the notes · 3 cr.', false]);
+      await wait("$('planModel')");
+      await is("[$('planModel').textContent,/[а-яіїєґ]/i.test(card('plan').textContent)]", ['The model writes the notes · 3 cr.', false]);
       await begin();
       await wait("$('beatSave')");
       await is("[$('beatSave').textContent,/[а-яіїєґ]/i.test($('beatCard').textContent)]", ['Save as a new project', false]);

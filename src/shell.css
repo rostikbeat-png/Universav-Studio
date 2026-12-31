@@ -223,7 +223,9 @@ input[type="range"].laneVolume { flex: 1; width: 40px; min-width: 40px; }
 @media (max-width: 1240px) { .exportBtn span, .chron small, .projectTitle svg { display: none; } .frame .exportBtn { padding: 0 9px; } .chron { width: 62px; } .readout select.tonal { width: 84px; } }
 
 /* Small screens: name row, transport row, timeline. The rail is a menu. */
+studio-producer-prompt { display: none; }
 @media (max-width: 1050px) {
+  studio-producer-prompt { display: block; flex: none; }
   .frame { padding-left: 0; }
   .rail { width: min(280px, 82vw); transform: translateX(-105%); transition: transform .16s; z-index: 18; }
   .rail .railItem { height: 46px; }

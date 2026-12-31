@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { studio } from '../studio';
 import { StudioIcon } from '../StudioIcon';
 import { OnlineCard } from './OnlinePanel';
-import { onSelection } from './ProducerSelector';
+import { onSelection } from '../selection';
 
 const { actions, tr } = studio;
 
@@ -28,7 +28,7 @@ function OnlineSearch({ online }: { online: NonNullable<ReturnType<typeof action
   </div>;
 }
 
-function SoundFinder() {
+export function SoundFinder() {
   const view = actions.finderView();
   const input = useRef<HTMLInputElement>(null);
   return <>
@@ -66,7 +66,7 @@ function Step({ title, text, children }: { title: string; text: string; children
   return <section className="card v soundStep"><b>{title}</b><small>{text}</small>{children}</section>;
 }
 
-function ClipTools() {
+export function ClipTools() {
   const view = actions.clipView();
   const { plan, busy } = view;
   if (!view.clips.length) return <>
@@ -95,20 +95,17 @@ function ClipTools() {
         {plan.warnings.map((text, i) => <small key={i}>{text}</small>)}
         <div className="row">
           <button type="button" onClick={actions.hearInstrument}>{tr("Слухати")}</button>
-          <button type="button" onClick={actions.stopPlan}>{tr("Зупинити")}</button>
+          <button type="button" onClick={actions.stopListening}>{tr("Зупинити")}</button>
         </div>
         <button type="button" className="primary" id="clip-apply" disabled={busy} onClick={actions.applyInstrument}>{tr("Застосувати · один крок Undo")}</button>
         <button type="button" onClick={actions.rejectInstrument}>{tr("Відхилити")}</button>
       </div>}
     </Step>
-    <Step title={tr("Лише ноти")} text={tr("Аудіо в MIDI на простому синтезаторі, з переглядом нот перед додаванням.")}>
-      <button type="button" disabled={blocked || !view.imported} onClick={() => actions.chooseTool('pitch')}>{tr("Відкрити")}</button>
-    </Step>
     <Step title={tr("Розділити на шари")} text={tr("Атаки, бас, центр і залишок: на доріжки або архівом WAV.")}>
       <button type="button" id="clip-layers" disabled={blocked} onClick={actions.layerMenu}>{tr("Відкрити")}</button>
     </Step>
     <Step title="Mid / Side" text={tr("Центр і боки стереозапису на двох нових доріжках.")}>
-      <button type="button" disabled={blocked || !view.imported} onClick={() => actions.chooseTool('mid-side')}>{tr("Відкрити")}</button>
+      <button type="button" id="clip-sides" disabled={blocked || !view.imported} onClick={() => actions.chatTool('midside')}>{tr("Відкрити")}</button>
     </Step>
     <Step title={tr("Нарізати на частини")} text={tr("За долями темпу, а якщо довжина не збігається, за атаками. Частини відкриються в редакторі кліпу.")}>
       <button type="button" id="clip-slice" disabled={busy || !view.clip} onClick={actions.sliceClip}>{tr("Нарізати")}</button>
@@ -116,7 +113,7 @@ function ClipTools() {
   </>;
 }
 
-function Levels() {
+export function Levels() {
   const { scope, scopes, busy, error, report } = actions.levelsView();
   const choice = useRef<HTMLSelectElement>(null);
   return <>
@@ -137,11 +134,4 @@ function Levels() {
     </div>}
     <small>{tr("Усе рахується на цьому комп’ютері й нічого не змінює. Темп і тональність є оцінками. Пік береться за семплами, це не true peak.")}</small>
   </>;
-}
-
-export const soundTools: Record<string, () => React.ReactNode> = { 'find-sound': SoundFinder, 'clip-tools': ClipTools, measure: Levels };
-
-export function ProducerSounds({ tool }: { tool: string }) {
-  const Tool = soundTools[tool];
-  return <div className="v producerSounds"><Tool key={tool} /></div>;
 }

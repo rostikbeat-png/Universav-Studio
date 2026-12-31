@@ -1,15 +1,8 @@
-import { coProducer } from './coproducer.js';
-import { drawProducer } from './desktop.js';
-import { language, tr } from './i18n.js';
-import { commit, creationStamp, saveGeneratedProject } from './io.js';
-import { bank, bpms, clamp, compose, copy, create, credits, distinct, dnaNames, fingerprint,
-  formNames, fxnames, grooveNames, harmNames, instruments, moods, num, palette, schemeNames,
-  sectionLabel, seed, soundName, styleNames, ton, uniq } from './music.js';
-import { bars, followSections, noteChanges, parseRequest, pitch, rand, ruleEdits, secAt, sections,
-  timbre, transpose } from './offline-core.ts';
-import { documentStore, editHistory, editorNavigation, editorSelection, hosted, sessionState,
-  viewport } from './state.js';
-import { fail, notify } from './ui.js';
+import { tr } from './i18n.js';
+import { bank, compose, copy, credits, dnaNames, fingerprint, formNames, fxnames, grooveNames, harmNames, instruments, moods,
+  num, palette, schemeNames, sectionLabel, seed, soundName, styleNames, ton, uniq } from './music.js';
+import { bars, followSections, parseRequest, pitch, rand, ruleEdits, secAt, sections, timbre, transpose } from './offline-core.ts';
+import { documentStore, editorNavigation, sessionState } from './state.js';
 
 function limits(x, sc = editorNavigation.scope) {
   let z = secAt(x, editorNavigation.bar);
@@ -61,49 +54,18 @@ function describe(x, old = documentStore.project) {
     .filter(Boolean)
     .join("\n");
 }
-function newBeat(style, s, variation, params = {}) {
-  let x = create(style, s, variation, params);
-  if (variation && documentStore.project && documentStore.project.style === style) {
-    if (x.bpm === documentStore.project.bpm && !params.bpm) x.bpm += 2;
-    if (x.key === documentStore.project.key && params.key == null) x.key = (x.key + 5) % 12;
-    if (x.scheme === documentStore.project.scheme) {
-      x.scheme = (x.scheme + 1) % 7;
-      x.sections = sections(x.scheme, bars(x));
-    }
-    if (x.harm === documentStore.project.harm) x.harm = (x.harm + 1) % 6;
-    compose(x, x.seed);
-  }
-  return distinct(x, savedPrints());
-}
-function localPlan(q, s = seed()) {
-  let x = copy(documentStore.project),
-    r = rand(s),
-    [a, b] = limits(x),
-    { fresh, style, bpm, key, length, seconds } = parseRequest(q);
-  if (fresh) {
-    let params = { ...key, dna: copy(documentStore.project.dna) };
-    if (bpm) params.bpm = num(bpm, 40, 240);
-    if (style < 0) style = documentStore.project.style;
-    if (seconds != null || length != null)
-      params.len = clamp(
-        length ?? Math.round((seconds * (bpm || bpms[style])) / 240),
-        8,
-        160,
-      );
-    let y = newBeat(style, s, true, params);
-    return {
-      x: y,
-      fresh: true,
-      a: 0,
-      b: bars(y) * 16,
-      msg: tr("Окремий проєкт · ") + styleNames[style] + "\n" + describe(y),
-    };
-  }
+// An edit of the open song by the rules of the studio, as a copy. Nothing is changed here. The place is optional:
+// a track and bars, one-based, the last bar included. Everything outside of it stays as it is.
+function localPlan(q, place = null, s = seed()) {
+  const project = documentStore.project, x = copy(project), r = rand(s);
+  const a = place?.from ? (place.from - 1) * 16 : 0, b = place?.to ? place.to * 16 : bars(x) * 16;
+  const { bpm, key } = parseRequest(q);
   const actions = ruleEdits(x, q, [a, b], r, {
     tr,
     isPiano: (t) => bank[t.sample]?.cat === "Піаніно",
   });
-  if (editorNavigation.scope === "all" && !documentStore.project.tracks.some((t) => t.lock)) {
+  if (place?.track) x.tracks = x.tracks.map((t, i) => i === place.track - 1 ? t : copy(project.tracks[i]));
+  if (!place && !project.tracks.some((t) => t.lock)) {
     if (bpm) {
       x.bpm = num(bpm, 40, 240);
       actions.push(x.bpm + " BPM");
@@ -117,76 +79,11 @@ function localPlan(q, s = seed()) {
     throw Error(
       tr("Не знайшов доступної партії або не розпізнав команду. Спробуйте підказку чи змініть область."),
     );
+  if (JSON.stringify(x) === JSON.stringify(project)) throw Error(tr("У цій області немає змін. Спробуйте іншу секцію."));
   return { x, a, b, msg: uniq(actions).join(" · ") };
 }
-const config = Object.freeze({on:false});
-let busy = false;
-const diff = (y) => noteChanges(y.fresh ? [] : documentStore.project.tracks, y.x.tracks);
-async function ask(q = sessionState.draft) {
-  if (coProducer.mixer()) return notify(tr("Виберіть продюсера за правилами для цієї дії"));
-  if (busy) return;
-  if (!q.trim()) {
-    notify(tr("Введіть завдання"));
-    return;
-  }
-  sessionState.draft = q;
-  sessionState.proposal = null;
-  busy = true;
-  let version = documentStore.revision;
-  sessionState.message = "";
-  drawProducer();
-  try {
-    const y = localPlan(q);
-    if (version !== documentStore.revision) throw Error(tr("Проєкт змінився, повторіть команду."));
-    y.changes = diff(y);
-    if (!y.changes && !y.fresh && y.x.bpm === documentStore.project.bpm && ton(y.x) === ton(documentStore.project))
-      throw Error(tr("У цій області немає змін. Спробуйте іншу секцію."));
-    sessionState.proposal = { ...y, version };
-  } catch (e) {
-    sessionState.message += " " + e.message;
-  } finally {
-    busy = false;
-    drawProducer();
-  }
-}
-// The producer with built-in rules: what its panel shows.
-function localProducerView() {
-  const y = sessionState.proposal, s = secAt(documentStore.project, editorNavigation.bar);
-  return {
-    hosted, busy, message: sessionState.message, warning:sessionState.message.includes(tr("Перехід")), undo:!!editHistory.past.length,
-    plan:y && {
-      fresh:!!y.fresh, again:!!y.fresh && !config.on, text:y.msg, changes:y.changes,
-      title:tr("План ·") + " " + (y.fresh ? tr("новий проєкт") : tr("такти ") + (1 + y.a / 16) + "–" + y.b / 16),
-    },
-    seed:documentStore.project.seed, dna:documentStore.project.dna.map((value, i) => ({name:dnaNames[i], value})), about:describe(documentStore.project), credits:credits(y?.x || documentStore.project),
-    draft: sessionState.draft, scope: editorNavigation.scope, scopes:[
-      ["all", tr("Увесь проєкт")],
-      ["section", sectionLabel(s) + " · " + (s.start + 1) + "–" + (s.start + s.bars)],
-      ["bar", tr("Такт ") + (editorNavigation.bar + 1)],
-    ],
-  };
-}
-async function approve() {
-  viewport.mobileOpen = false;
-  let y = sessionState.proposal;
-  if (!y || y.version !== documentStore.revision) return;
-  let report = y.msg + "\n" + y.changes;
-  sessionState.message = (sessionState.message ? sessionState.message + "\n" : "") + tr("Готово · ") + report;
-  sessionState.draft = "";
-  sessionState.proposal = null;
-  if (y.fresh) {
-    y.x.log.push(report);
-    try{
-      const result=await saveGeneratedProject(y.x,creationStamp());
-      if(result.opened){sessionState.message=tr("Готово · ")+report;drawProducer();}
-      else notify(language==="en"?"New track saved in Projects.":"Новий трек збережено у проєктах.");
-    }catch(e){sessionState.message=e.message;drawProducer();fail(e);}
-  } else {
-    editorSelection.note = null;
-    commit(report, () => {}, false, y.x);
-  }
-}
-function dimension(k) {
+// Another structure, other sounds or other melodies of this song, as a copy. Nothing is changed here.
+function variant(k) {
   let x = copy(documentStore.project),
     s = seed();
   if (k === "sounds") palette(x, s);
@@ -203,12 +100,10 @@ function dimension(k) {
     for (let i of [1, 3])
       if (!x.tracks[i].lock) x.tracks[i].notes = y.tracks[i].notes;
   }
-  sessionState.proposal = { x, a: 0, b: bars(x) * 16, msg: describe(x), version: documentStore.revision };
-  sessionState.proposal.changes = diff(sessionState.proposal);
-  sessionState.message = "";
-  drawProducer();
+  return { x, a: 0, b: bars(x) * 16, msg: describe(x) };
 }
-function veena() {
+// The song in words, for another program. `note`: what is typed in the chat now.
+function veena(note = "") {
   return (
     tr("Створи оригінальну композицію у стилі ") +
     styleNames[documentStore.project.style] +
@@ -268,8 +163,8 @@ function veena() {
       )
       .join("\n") +
     tr("\nЗалиш місце під вокал. Варіюй закінчення фраз і швидкість нот. Узгодь бас із бочкою. Зроби переходи та фінальну розв’язку, запропонуй варіанти, перевір піки й баланс. Не копіюй сторонніх мелодій.\n") +
-    sessionState.draft
+    note
   );
 }
 
-export { approve, ask, busy, describe, dimension, limits, localProducerView, savedPrints, veena };
+export { describe, limits, localPlan, savedPrints, variant, veena };

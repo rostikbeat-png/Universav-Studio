@@ -177,7 +177,7 @@ try {
   // For commands a project with very many tracks leaves no room. It says so and takes no credit.
   const crowded=structuredClone(project);crowded.tracks=Array.from({length:60},()=>structuredClone(project.tracks[4]));
   const huge=await call('projects',large,{project:crowded}),credit=[sent.length,await left(large),used()];
-  assert.match((await call('actions',large,ask('actions',{context},huge),400)).error,/Почати спочатку/);
+  assert.match((await call('actions',large,ask('actions',{context},huge),400)).error,/Очистіть чат/);
   assert.deepEqual([sent.length,await left(large),used()],credit);
   await call('actions',large,ask('actions',{},huge));
   await call('actions',large,ask('actions',{context:{target:{track:2}}},huge));

@@ -38,9 +38,9 @@ What smoke checks: every main page, editor pane and some dialogs, the English in
 
 ## Tests that look green but check nothing
 
-These files only export functions for `tests/browser.mjs`. Running them directly exits 0 and tests nothing:
-`coproducer-ui`, `creation-workflow`, `dialogs-browser`, `free-engine-ui`, `mastering-browser`, `online-browser`, `studio08`, `timeline-browser`.
+These files only export functions for other tests. Running them directly exits 0 and tests nothing:
+`chat-page`, `coproducer-ui`, `creation-workflow`, `dialogs-browser`, `free-engine-ui`, `mastering-browser`, `online-browser`, `studio08`, `timeline-browser`.
 
 ## Browser tests that verify does not run
 
-`tests/browser.mjs`, `tests/parts-browser.mjs`, `tests/beat-browser.mjs`, `tests/editor-browser.mjs`, `tests/saving-browser.mjs`, `tests/speed-browser.mjs`, `tests/audio-tools.mjs`, `tests/sound-browser.mjs`, `tests/timing-browser.mjs`, `tests/limiter-browser.mjs` and `tests/automation-browser.mjs` need Chrome and take longer. Run them with `npm run test:browser` and `npm run test:audio`. They find Chrome through `tests/chrome.mjs`. If they do not, set `CHROME_PATH`. `verify` runs `speed-browser.mjs` and `timing-browser.mjs` alone after the other tests, because they measure real time. `npm run test:speed` measures time: run it again on its own if it fails while other programs are busy.
+`tests/browser.mjs`, `tests/chat-browser.mjs`, `tests/beat-browser.mjs`, `tests/editor-browser.mjs`, `tests/saving-browser.mjs`, `tests/speed-browser.mjs`, `tests/audio-tools.mjs`, `tests/sound-browser.mjs`, `tests/timing-browser.mjs`, `tests/limiter-browser.mjs` and `tests/automation-browser.mjs` need Chrome and take longer. Run them with `npm run test:browser` and `npm run test:audio`. They find Chrome through `tests/chrome.mjs`. If they do not, set `CHROME_PATH`. `verify` runs `speed-browser.mjs` and `timing-browser.mjs` alone after the other tests, because they measure real time. `npm run test:speed` measures time: run it again on its own if it fails while other programs are busy.

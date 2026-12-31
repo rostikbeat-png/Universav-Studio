@@ -12,8 +12,8 @@ token decoded hz context bytes b64 decode clipBuf prepare warm preview graph voi
 stop play previewPart bounceRange bounce download readMidi offlineWrites saveNotice offlineFailures
 request store put projectRows init save listRow refreshIdentity changeRow showSaveNotice
 syncOffline storageAsked checkStorage status closeProject switchTo commit recall projectData projectFile
-fromJSON midiProject addAsset importFiles rec stream latency record place limits config
-busy ask approve dimension veena paths icon fail modal side navTo producerToggle tempo
+fromJSON midiProject addAsset importFiles rec stream latency record place limits
+veena variant paths icon fail modal side navTo producerToggle tempo
 goBar flip focusTrack promptPanel current addTrack newTrack editSections audition noteClick
 adjust channel fxMove fxPreset fxPanel hookIdea clipEdit pads clipboardNotes clipTools
 library results info homeMasthead snapshot openProject duplicate exportsPanel exportFiles checkMix
@@ -21,7 +21,7 @@ toggleBrowser stopSound midiRegions studioFrame two updateUndo rename helpPanel
 transport refreshProject setPanel splitter fitTimeline zoomTime transportUI setCycle
 toggleLoop cycleRange trackOptions arrange drawProducer rollA rollB resetPick selection
 editor pickOnly quantize editPick commitNotes showMixer measure audioTools mastering limiterCompare
-producerActions coProducer producerBeat producerParts onlineSource onlineImporting onlineStates
+producerActions coProducer freeEngines producerBeat producerChat producerConsent producerParts producerSounds producerTalk onlineSource onlineImporting onlineStates
 onlinePreview onlineState setSoundMode selectOnlineSource searchOnlineSounds previewOnlineSound
 importOnlineSound layerMenu homeState homeView projectCard projectAction trashAction showSection showTemplates
 useTemplate exportEverything changeShare customCycle journal sharing cycleDialog activateRange clipAction timelineHistory vstPanel localDesk
@@ -34,7 +34,7 @@ partRoles beatTone similarity audioWav analyzeMix bandLevels createLimiter separ
 const state = {
   editorNavigation: 'tab pane bar scope panelState',
   playbackState: 'loop metro cursor',
-  sessionState: 'projects draft proposal saveState message recalled armedTrack',
+  sessionState: 'projects saveState recalled armedTrack',
   viewport: 'mobileOpen zoom scrollToBar',
   editorSettings: 'velocity duration masterEdit slices sliceOrder',
   libraryFilters: 'loopMood cat query filterKey filterTempo favOnly page',

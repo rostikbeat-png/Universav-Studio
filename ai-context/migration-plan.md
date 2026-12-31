@@ -157,7 +157,7 @@ Small and independent pieces first.
   - [x] Limiter comparison
   - [x] Mastering
   - [x] Audio layers. `tests/audio-layers-browser.mjs` covers the three actions, undo and cancellation.
-  - [x] Local producer panel and the panel head: `web/islands/ProducerPanel.tsx` and `LocalProducer.tsx`. `tests/producer-panel-browser.mjs` passed on the page before and after.
+  - [x] Local producer panel and the panel head: `web/islands/ProducerPanel.tsx` and `LocalProducer.tsx`. `tests/producer-panel-browser.mjs` passed on the page before and after. Replaced later by the chat, `web/islands/ProducerChat.tsx` and `tests/chat-browser.mjs`.
   - [x] Save conflict notice, sign-in frame, paid arrangement dialog
   Check: the test runs on the page before and after the change with the same result, see `tests/dialogs-browser.mjs`.
 

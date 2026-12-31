@@ -168,7 +168,7 @@ async function settings({ C, guest }) {
 
 // Tables with rows of a user. A new one also belongs in remove() of server/accounts.ts.
 const userTables = { audio: 'owner', audio_use: 'owner', bin: 'owner', editors: 'member', identities: 'owner', listeners: 'member',
-  mix_requests: 'owner', projects: 'owner', sessions: 'owner' };
+  mix_requests: 'owner', producer_chat: 'author', projects: 'owner', sessions: 'owner' };
 function tablesOfUsers() {
   const found = {};
   for (const { name } of query("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")) {

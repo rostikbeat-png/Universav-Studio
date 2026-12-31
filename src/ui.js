@@ -11,7 +11,7 @@ import { bars, keys } from './offline-core.ts';
 import { autoScroll, resetPick, rollA, rollB } from './roll.js';
 import { sessionKeys } from './session.js';
 import { browserState, documentStore, editorNavigation, editorSelection, editorSettings, hosted,
-  playbackState, pref, remember, sessionState, viewport } from './state.js';
+  playbackState, pref, remember, viewport } from './state.js';
 
 const paths = {
   trash: "M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7",
@@ -134,7 +134,6 @@ function tempo(v) {
 }
 function goBar(b) {
   resetPick();
-  sessionState.proposal = null;
   let was = playing;
   stop(false);
   editorNavigation.bar = clamp(b, 0, bars(documentStore.project) - 1);

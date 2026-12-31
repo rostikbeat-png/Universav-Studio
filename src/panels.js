@@ -148,8 +148,7 @@ function duplicate() {
   let x = distinct(copy(documentStore.project), savedPrints());
   x.id = uid();
   x.name += tr(" · мутація");
-  sessionState.message = describe(x);
-  x.log.push(sessionState.message);
+  x.log.push(describe(x));
   switchTo(x);
 }
 function exportsPanel() {
