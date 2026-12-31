@@ -23,7 +23,8 @@
 .au-locked .au-box { cursor: default; }
 .au-locked .au-line, .au-locked .au-point { opacity: .5; }
 
-.au-panel { display: grid; gap: 12px; width: min(1100px, calc(100vw - 80px)); }
+dialog:has(.au-panel) { width: min(1140px, calc(100vw - 32px)); max-width: none; }
+.au-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .au-panel .row { flex-wrap: wrap; }
 .au-used { display: inline-block; width: 6px; height: 6px; margin-left: 7px; border-radius: 50%; background: var(--ac); }
 .au-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--round); background: var(--surface); padding: 0 14px 8px; }
