@@ -99,13 +99,37 @@ function buttonState(k, on) {
 }
 const dbText = (n) =>
   n > 1e-5 ? (20 * Math.log10(n)).toFixed(1) + " dB" : "−∞ dB";
-// Runs for every frame of playback. It reads all sizes before the first change: a size read after a change
-// makes the browser lay out the page once more.
+// While the song plays, the browser leads a line on its own: evenly in every frame, also when the page is busy.
+// The audio clock gives the moment `began` and corrects it. At rest the line stands on a whole pixel, so it is sharp.
+// `at` is the pixel of a step.
+const moves = new WeakMap();
+function moveLine(line, at, began) {
+  let move = moves.get(line);
+  if (began === null) {
+    line.style.transform = "translateX(" + Math.round(at(playbackState.cursor) * devicePixelRatio) / devicePixelRatio + "px)";
+    move?.cancel();
+    moves.delete(line);
+    return;
+  }
+  const { from, first, end, loops, step } = live.path, length = end - first,
+    way = [first, end].map((s) => "translateX(" + at(s) + "px)"), id = way.join();
+  if (move?.id !== id) {
+    move?.cancel();
+    move = line.animate(way.map((transform) => ({ transform })), { id, fill: "both", duration: Math.max(0, length * step),
+      iterations: loops ? Infinity : 1, iterationStart: loops ? (from - first) / length : 0 });
+    move.startTime = began;
+    moves.set(line, move);
+    // A difference of less than one block of the audio clock is only its noise.
+  } else if (Math.abs(move.startTime - began) > 10) move.startTime = began;
+}
+// Runs for every new level of the sound during playback. It reads all sizes before the first change: a size read after
+// a change makes the browser lay out the page once more.
 function transportUI(pk = 0, right = pk) {
   if (!$("play")) return;
-  const line = $("playline"), scroller = line && $("arr"),
+  const line = $("playline"), scroller = line && $("arr"), needle = $("needle"),
     ribbon = line && $("ribbon").offsetWidth, label = line && $("label0").offsetWidth,
-    seen = line && scroller.clientWidth, shift = line && scroller.scrollLeft;
+    seen = line && scroller.clientWidth, shift = line && scroller.scrollLeft,
+    field = needle && $("field").getBoundingClientRect().width, began = playing && live ? live.began() : null;
   if ($("play").dataset.run !== String(playing)) {
     $("play").dataset.run = playing;
     $("play").setAttribute("aria-pressed", String(playing));
@@ -126,16 +150,15 @@ function transportUI(pk = 0, right = pk) {
   $("elapsed").textContent = timerLabel(playbackState.cursor * unit(active), true);
   showMaster(pk, right);
   if (line) {
-    const x = (playbackState.cursor / (16 * bars(active))) * ribbon;
-    line.style.left = label + x + "px";
-    $("playhead").style.left = x + "px";
+    const at = (s) => (s / (16 * bars(active))) * ribbon, x = at(playbackState.cursor);
+    moveLine(line, (s) => label + at(s), began);
+    moveLine($("playhead"), at, began);
     if (playing && layoutState.autoFollow && seen > 0 && (x > shift + seen - label - 10 || x < shift - 4))
       scroller.scrollLeft = Math.max(0, x - 45);
   }
-  if ($("needle")) {
-    let pos = (playbackState.cursor - rollA) / (rollB - rollA);
-    $("needle").hidden = pos < 0 || pos >= 1;
-    $("needle").style.left = 100 * pos + "%";
+  if (needle) {
+    needle.hidden = playbackState.cursor < rollA || playbackState.cursor >= rollB;
+    moveLine(needle, (s) => ((s - rollA) / (rollB - rollA)) * field, began);
   }
   if ($("drumgrid") && $("drumgrid").dataset.step !== String(step)) {
     $("drumgrid").dataset.step = step;

@@ -38,7 +38,7 @@ Node 24 is the CI baseline. Run `npm ci` for TypeScript and Node development typ
 | `core/live-notes.ts` | Playing by hand: letters to notes, MIDI messages, held notes, grid, merging a recorded take, count-in and tap tempo. |
 | `core/auto-mix.ts`, `core/tone-match.ts` | Rules of the automatic mix (role of a track, fader, pan, equalizer, compressor, space) and the tone match of the master with a genre curve or a reference. |
 | `core/limiter.ts` | Look-ahead peak limiter from standard Web Audio nodes. No AudioWorklet, because the server CSP allows no script URLs. |
-| `core/audio-timing.ts` | Delays of the mix in sample frames, removal of the delay from a render, and the position of the first beat inside a recorded file. |
+| `core/audio-timing.ts` | Delays of the mix in sample frames, removal of the delay from a render, the position of the first beat inside a recorded file, and the averaged start of playback. |
 | `core/automation.ts` | Automation curves: value at a position, checks, moving with sections, the straight lines that playback schedules. |
 | `core/effects.ts` | Ids, ranges and extra numbers of rack effects, checks of the fields, links of sidechains (`tidyLinks()`). |
 | `core/effect-nodes.ts` | Sidechain, de-esser, expander, filter, utility and doubler from standard Web Audio nodes, and forms of older effects whose amount can move. |
@@ -54,7 +54,7 @@ Node 24 is the CI baseline. Run `npm ci` for TypeScript and Node development typ
 | `web/islands/StudioHeader.tsx`, `Transport.tsx` | Header, project title, undo/redo, playback, tempo, key and meter elements. BPM commits on native change. |
 | `web/islands/Timeline.tsx`, `web/timeline.ts` | The timeline mounts as one React root. Its ruler, toolbar, track controls, MIDI previews and audio waveforms share the typed TimelineActions interface. |
 | `workspace.js` | Mounts page layouts, updates the open project, selection and viewport independently and preserves scroll positions. |
-| `desktop.js` | Timeline mounting, clip drag and collision checks, side panel. `transportUI()` and `showMaster()` in `mixing.js` update the play icon, time and meters directly during playback. |
+| `desktop.js` | Timeline mounting, clip drag and collision checks, side panel. `transportUI()` and `showMaster()` in `mixing.js` update the play icon, time and meters directly during playback. `moveLine()` hands the playhead to the browser. |
 | `web/islands/`, `web/editor.ts` | Editor tabs, lyrics, instrument controls, effects, audio clips, slice pads, note controls, piano roll and drum grid. EditorActions defines their action interface. |
 | `editor.js`, `roll.js`, `mixing.js` | Editor mounting, selection, drag and resize gestures, guarded edits, playback updates and mixer operations. Audio decoding and the scheduler stay outside React. |
 | `desk.js`, `panels.js`, `online.js` | Sound browser, library, online sounds |
@@ -139,6 +139,7 @@ Saving never replaces work it has not seen:
 
 - At startup `src/main.js` calls `connectAudio()` once. It supplies the sample library, utilities, shared playback state, live project and position getters, preview controls and output handlers. `src/audio.js` imports only `offline-core.ts`. Browser playback and offline export still share `graph()` and `schedule()`.
 - The 28 ms scheduling timer uses `AudioContext.currentTime`. The output handler reads the stereo levels. `src/core/playback-display.ts` keeps the peaks and queues at most one animation frame. A stop cancels that frame and refreshes the position immediately. The timer and UI still share the browser main thread. Heavy synchronous work there can still delay scheduling.
+- The playhead, its triangle in the ruler and the needle of the piano roll are led by the browser. `moveLine()` in `desktop.js` gives each of them one linear animation for the whole way (`live.path`) that begins at `live.began()`. Later levels only correct a start that is more than 10 ms away, and a stop puts the line on a whole pixel. Do not move them from a script in every frame: `AudioContext.currentTime` goes in blocks of about 10 ms, so the line would tremble, and every such frame makes Chrome sort the layers of the page again (about 1 ms, measured on 31 December 2026). An animation of `transform` also goes on while the page is busy.
 - `tests/audio-transport.mjs` loads the engine in Node without a DOM and checks cancellation, cursor restore and independent peaks. `tests/editor-browser.mjs` holds frames in Chrome while the playback clock advances.
 
 - Live playback builds a per-session note index in `src/core/schedule-index.ts` before choosing the transport start time. Each note belongs to one four-step bucket by raw start position. The index stores offsets into the original array. A query expands the window for swing, preserves source order and leaves the exact time check to `schedule()`. The start of playback, seeks and loop restarts scan the notes directly to include earlier sustaining clips. Offline renders skip the index entirely.

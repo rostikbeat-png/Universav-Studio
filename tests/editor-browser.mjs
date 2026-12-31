@@ -243,6 +243,53 @@ await withStudio(async () => {
     assert.deepEqual(result, [[true, true, 1], [true, 'true'], 0, 'false']);
   });
 
+  // The browser leads the lines on its own, so a chosen moment of its animation shows the place without waiting for it.
+  await E(`window.step=()=>{const r=$('ribbon').getBoundingClientRect(),x=id=>$(id).getBoundingClientRect(),f=x('field');
+      return [(x('playline').left+1-r.left)/r.width*16*bars(p),(x('playhead').left+6-r.left)/r.width*16*bars(p),rollA+(x('needle').left-f.left)/f.width*(rollB-rollA)].map(s=>+s.toFixed(1))};
+    window.lines=()=>['playline','playhead','needle'].map(id=>$(id).getAnimations()[0]);
+    window.after=steps=>steps.map(n=>{lines().forEach(a=>{a.currentTime=n*unit(p)*1000});return step()});0`);
+  await check('three lines go with the song in steps, wait for the first sound and turn back in a loop', async () => {
+    const r = await E(`(async()=>{
+      const x=blankProject(8);x.bpm=240;x.sections=[{id:'i',start:0,bars:8,section:'Intro'}];switchTo(x,[],false);tab='studio';panelState='both';pane='notes';loop=false;focusTrack(3,0);
+      try{
+        await play(p,5,64);await until(()=>lines()[0]);const song=after([-2,0,10,40,900]);
+        zoomTime(3);const zoomed=after([10]);
+        stop();loop=true;
+        await play(p,20,32,16);await until(()=>lines()[0]);const turns=after([-2,0,5,11,13,29]);
+        // The position turns back as well. It began at 20.
+        await until(()=>cursor<19);return [song,zoomed,turns];
+      }finally{stop();loop=false}})()`);
+    const all = steps => steps.map(s => [s, s, s]);
+    assert.deepEqual(r, [all([5, 5, 15, 45, 64]), all([15]), all([20, 20, 25, 31, 17, 17])], JSON.stringify(r));
+  });
+
+  await check('one movement lasts for the whole song and keeps to the audio clock', async () => {
+    const r = await E(`(async()=>{
+      try{
+        await play(p,0);await until(()=>lines()[0]);
+        const first=lines(),apart=()=>Math.abs((performance.now()-lines()[0].startTime)/1000-(context().currentTime-live.when));
+        await until(()=>cursor>3);await until(()=>apart()<.02);
+        const kept=lines().every((a,i)=>a===first[i]&&a.playState==='running');
+        // As if the headphones had changed: the line must not go on from the old moment.
+        lines().forEach(a=>{a.startTime-=400});await until(()=>apart()<.02);
+        return kept;
+      }finally{stop()}})()`);
+    assert.equal(r, true);
+  });
+
+  await check('a pause leaves the line sharp where the sound was cut, also when the timer is late', async () => {
+    const [late, places, moving, sharp] = await E(`(async()=>{
+      try{
+        await play(p,0);await until(()=>cursor>2);clearInterval(clock);const seen=cursor;await new Promise(r=>setTimeout(r,300));
+        studio.actions.togglePlay();
+        return [(cursor-seen)*unit(p),step().map(s=>Math.abs(s-cursor)*unit(p)),['playline','playhead','needle'].filter(id=>$(id).getAnimations().length),
+          ['playline','playhead','needle'].map(id=>$(id).style.transform).every(t=>/^translateX\\(\\d+px\\)$/.test(t))];
+      }finally{stop()}})()`);
+    assert.ok(late > .25, 'the timer was ' + late + ' s late');
+    assert.ok(places.every(v => v < .05), 'place against the position: ' + places);
+    assert.deepEqual([moving, sharp], [[], true]);
+  });
+
   await check('live scheduling sees moved notes, swing, boundary trims and held notes on loop restart', async () => {
     const result = await E(`(async () => {
       const originalVoice = voice, originalSchedule = schedule;

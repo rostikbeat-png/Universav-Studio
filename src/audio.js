@@ -2,7 +2,7 @@ import { createScheduleIndex } from './core/schedule-index.ts';
 import { amountRange, bars, ceilingOf, clipFades, createDeEsser, createDoubler, createDuck, createExpander,
   createFilter, createLimiter, createMovingClip, createMovingCrush, createMovingDrive, createUtility,
   crossEnvelope, curveLine, effectFrames, finalLimit, inPath, isMoving, isSmoothLimit, keyFrames,
-  lineAt, lineWindow, mixDelays, rackFrames, rand, removeDelay, secAt, songTail, sourceTrack, stretch, unit,
+  lineAt, lineWindow, mixDelays, rackFrames, rand, removeDelay, secAt, songTail, sourceTrack, steadyMoment, stretch, unit,
   validMasterProcessing } from './offline-core.ts';
 
 // The application wires the sample library and transport once, before the first session.
@@ -811,8 +811,19 @@ async function play(x = host.project(), from = host.playback.cursor, to = bars(x
     U = unit(x),
     wrap = cycle !== null && host.playback.loop,
     origin = from;
+  // The position after `raw` steps: it waits for the first sound, and a loop goes back to its start.
+  const place = (raw) => {
+    const at = Math.max(origin, raw);
+    return wrap && at >= to ? cycle + ((at - to) % (to - cycle)) : at;
+  };
+  const passed = () => c.currentTime - when, begin = steadyMoment();
   playing = true;
-  live = { bus, meter, split: lr, x, cycle, when, invalidateNotes: index.invalidate };
+  live = { bus, meter, split: lr, x, cycle, when, invalidateNotes: index.invalidate,
+    position: () => Math.min(to, place(origin + passed() / U)),
+    // For a display that moves on its own: the way in steps, the milliseconds of a step and the moment of the first
+    // sound on the clock of the page.
+    path: { from: origin, first: wrap ? cycle : origin, end: to, loops: wrap, step: U * 1000 },
+    began: () => begin(performance.now() - passed() * 1000) };
   for (let s = 0; s < countIn; s += 4)
     clickAt(c, x, bus, s, when + bus.aligned - (countIn - s) * U, host.playback.click ?? true);
   let lap = 0;
@@ -824,8 +835,7 @@ async function play(x = host.project(), from = host.playback.cursor, to = bars(x
       stop(true, to >= bars(x) * 16 ? songTail(x) + bus.delay : 0);
       return;
     }
-    host.playback.cursor = Math.max(origin, raw);
-    if (wrap && host.playback.cursor >= to) host.playback.cursor = cycle + ((host.playback.cursor - to) % (to - cycle));
+    host.playback.cursor = place(raw);
     let until = raw + 0.23 / U;
     while (scheduled < until && (wrap || scheduled < to)) {
       let offset = wrap ? lap * (to - cycle) : 0,
@@ -861,8 +871,11 @@ async function play(x = host.project(), from = host.playback.cursor, to = bars(x
   clock = setInterval(tick, 28);
 }
 function togglePlay() {
-  if (playing) stop(false);
-  else host.resume();
+  if (playing) {
+    // The timer has seen the position up to 28 ms ago, and the line has moved on since.
+    if (live) host.playback.cursor = live.position();
+    stop(false);
+  } else host.resume();
 }
 function previewPart(x, start, end) {
   const pending = play(x, start, end, null, true), ticket = token;

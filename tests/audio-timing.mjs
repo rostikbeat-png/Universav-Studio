@@ -1,8 +1,8 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { blockStart, codecDelay, compressorFrames, mixDelays, removeDelay, sameStart, songTail, takeLead } from '../src/core/audio-timing.ts';
+import { blockStart, codecDelay, compressorFrames, mixDelays, removeDelay, sameStart, songTail, steadyMoment, takeLead } from '../src/core/audio-timing.ts';
 
-after(() => console.log('PASS mix delays, removal of the delay, Opus warm-up, first block and lead of a take'));
+after(() => console.log('PASS mix delays, removal of the delay, Opus warm-up, first block and lead of a take, steady start of playback'));
 
 const comp = (v = .5, on = true) => ({ id: 'comp', v, on });
 const song = (racks, master = []) => ({ tracks: racks.map(rack => ({ rack })), master: { rack: master } });
@@ -75,6 +75,20 @@ test('recordings are compared from the first sample, without the cut end', () =>
   assert.equal(sameStart(a, cut), true);
   assert.equal(sameStart(a, a.slice(480)), false);
   assert.equal(sameStart(a, a.slice(0, 7000)), false, 'too short to tell');
+});
+
+test('the start of playback is steady although the audio clock goes in blocks', () => {
+  // A look every 28 ms at a clock that goes in blocks of `block` ms. The sound began at 1000.
+  const look = (now, block, late = 0) => now - Math.floor((now - 1000 - late) / block) * block;
+  for (const block of [2.67, 10.67, 42.67]) {
+    const begin = steadyMoment(), seen = Array.from({ length: 200 }, (_, k) => begin(look(1040 + k * 28.3, block))).slice(40);
+    assert.ok(Math.max(...seen) - Math.min(...seen) < block * .3, block + ': ' + Math.min(...seen) + ' to ' + Math.max(...seen));
+    assert.ok(seen.every(v => v > 1000 && v < 1000 + block), 'inside the block');
+  }
+  // The sound stood still for 300 ms: the new start counts at once, not after a long approach.
+  const begin = steadyMoment();
+  for (let k = 0; k < 40; k++) begin(look(1040 + k * 28.3, 10.67));
+  assert.ok(Math.abs(begin(look(2800, 10.67, 300)) - 1305) < 6);
 });
 
 test('the lead of a take adds all delays and survives missing browser values', () => {

@@ -6859,6 +6859,10 @@ SOFTWARE.
 		for (let i = 0; i < n; i++) if (Math.abs(a[i] - b[i]) > 1e-6) return false;
 		return true;
 	}
+	function steadyMoment() {
+		let moment = NaN;
+		return (seen) => moment = Math.abs(seen - moment) < 50 ? moment + (seen - moment) / 8 : seen;
+	}
 	function takeLead(t) {
 		const input = Number.isFinite(t.input) ? Math.min(1, Math.max(0, t.input)) : 0;
 		return Math.max(0, t.beat - t.file + input + t.codec);
@@ -9868,6 +9872,11 @@ SOFTWARE.
 		lr.connect(right, 1);
 		const index = createScheduleIndex(x.tracks);
 		let bus = graph(c, x, meter), when = c.currentTime + .05 + countIn * unit(x), scheduled = from, first = true, U = unit(x), wrap = cycle !== null && host.playback.loop, origin = from;
+		const place = (raw) => {
+			const at = Math.max(origin, raw);
+			return wrap && at >= to ? cycle + (at - to) % (to - cycle) : at;
+		};
+		const passed = () => c.currentTime - when, begin = steadyMoment();
 		playing = true;
 		live = {
 			bus,
@@ -9876,7 +9885,16 @@ SOFTWARE.
 			x,
 			cycle,
 			when,
-			invalidateNotes: index.invalidate
+			invalidateNotes: index.invalidate,
+			position: () => Math.min(to, place(origin + passed() / U)),
+			path: {
+				from: origin,
+				first: wrap ? cycle : origin,
+				end: to,
+				loops: wrap,
+				step: U * 1e3
+			},
+			began: () => begin(performance.now() - passed() * 1e3)
 		};
 		for (let s = 0; s < countIn; s += 4) clickAt(c, x, bus, s, when + bus.aligned - (countIn - s) * U, host.playback.click ?? true);
 		let lap = 0;
@@ -9887,8 +9905,7 @@ SOFTWARE.
 				stop(true, to >= bars(x) * 16 ? songTail(x) + bus.delay : 0);
 				return;
 			}
-			host.playback.cursor = Math.max(origin, raw);
-			if (wrap && host.playback.cursor >= to) host.playback.cursor = cycle + (host.playback.cursor - to) % (to - cycle);
+			host.playback.cursor = place(raw);
 			let until = raw + .23 / U;
 			while (scheduled < until && (wrap || scheduled < to)) {
 				let offset = wrap ? lap * (to - cycle) : 0, edge = to + offset, end = Math.min(edge, until);
@@ -9911,8 +9928,10 @@ SOFTWARE.
 		clock = setInterval(tick, 28);
 	}
 	function togglePlay() {
-		if (playing) stop(false);
-		else host.resume();
+		if (playing) {
+			if (live) host.playback.cursor = live.position();
+			stop(false);
+		} else host.resume();
 	}
 	function previewPart(x, start, end) {
 		const pending = play(x, start, end, null, true), ticket = token;
@@ -20122,9 +20141,32 @@ SOFTWARE.
 		button.setAttribute("aria-pressed", String(on));
 	}
 	var dbText = (n) => n > 1e-5 ? (20 * Math.log10(n)).toFixed(1) + " dB" : "−∞ dB";
+	var moves = /* @__PURE__ */ new WeakMap();
+	function moveLine(line, at, began) {
+		let move = moves.get(line);
+		if (began === null) {
+			line.style.transform = "translateX(" + Math.round(at(playbackState.cursor) * devicePixelRatio) / devicePixelRatio + "px)";
+			move?.cancel();
+			moves.delete(line);
+			return;
+		}
+		const { from, first, end, loops, step } = live.path, length = end - first, way = [first, end].map((s) => "translateX(" + at(s) + "px)"), id = way.join();
+		if (move?.id !== id) {
+			move?.cancel();
+			move = line.animate(way.map((transform) => ({ transform })), {
+				id,
+				fill: "both",
+				duration: Math.max(0, length * step),
+				iterations: loops ? 1e400 : 1,
+				iterationStart: loops ? (from - first) / length : 0
+			});
+			move.startTime = began;
+			moves.set(line, move);
+		} else if (Math.abs(move.startTime - began) > 10) move.startTime = began;
+	}
 	function transportUI(pk = 0, right = pk) {
 		if (!$("play")) return;
-		const line = $("playline"), scroller = line && $("arr"), ribbon = line && $("ribbon").offsetWidth, label = line && $("label0").offsetWidth, seen = line && scroller.clientWidth, shift = line && scroller.scrollLeft;
+		const line = $("playline"), scroller = line && $("arr"), needle = $("needle"), ribbon = line && $("ribbon").offsetWidth, label = line && $("label0").offsetWidth, seen = line && scroller.clientWidth, shift = line && scroller.scrollLeft, field = needle && $("field").getBoundingClientRect().width, began = playing && live ? live.began() : null;
 		if ($("play").dataset.run !== String(playing)) {
 			$("play").dataset.run = playing;
 			$("play").setAttribute("aria-pressed", String(playing));
@@ -20142,15 +20184,14 @@ SOFTWARE.
 		$("elapsed").textContent = timerLabel(playbackState.cursor * unit(active), true);
 		showMaster(pk, right);
 		if (line) {
-			const x = playbackState.cursor / (16 * bars(active)) * ribbon;
-			line.style.left = label + x + "px";
-			$("playhead").style.left = x + "px";
+			const at = (s) => s / (16 * bars(active)) * ribbon, x = at(playbackState.cursor);
+			moveLine(line, (s) => label + at(s), began);
+			moveLine($("playhead"), at, began);
 			if (playing && layoutState.autoFollow && seen > 0 && (x > shift + seen - label - 10 || x < shift - 4)) scroller.scrollLeft = Math.max(0, x - 45);
 		}
-		if ($("needle")) {
-			let pos = (playbackState.cursor - rollA) / (rollB - rollA);
-			$("needle").hidden = pos < 0 || pos >= 1;
-			$("needle").style.left = 100 * pos + "%";
+		if (needle) {
+			needle.hidden = playbackState.cursor < rollA || playbackState.cursor >= rollB;
+			moveLine(needle, (s) => (s - rollA) / (rollB - rollA) * field, began);
 		}
 		if ($("drumgrid") && $("drumgrid").dataset.step !== String(step)) {
 			$("drumgrid").dataset.step = step;

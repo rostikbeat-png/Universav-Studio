@@ -117,6 +117,14 @@ export function sameStart(a: Float32Array, b: Float32Array) {
   return true;
 }
 
+// The audio clock goes forward in blocks of about 10 ms, so one look at it can be a whole block late. The returned
+// function takes every new measurement of one moment, in milliseconds, and gives the average. A larger difference
+// is no block: the sound stood still, for example because the headphones changed.
+export function steadyMoment() {
+  let moment = NaN;
+  return (seen: number) => moment = Math.abs(seen - moment) < 50 ? moment + (seen - moment) / 8 : seen;
+}
+
 // Position inside the recorded file, in seconds, of the moment when the performer heard the first
 // beat. `file` and `beat` are on the same clock; `input` is the delay that the device reports.
 export function takeLead(t: { file: number; beat: number; input: number; codec: number }) {
