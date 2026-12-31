@@ -71,7 +71,7 @@ export function Mixer() {
   if (!project) return null;
   return <>
     <div className="masteringEntry">
-      <button className="primary" id="masteringBtn" onClick={actions.mastering}>{tr("ШІ мастеринг")}</button>
+      <button className="primary" id="masteringBtn" onClick={() => actions.openMixMaster()}>{tr("Міксування й мастеринг")}</button>
       {project.master.processing?.enabled && <small>{tr("Мастеринг · УВІМК.")}</small>}
     </div>
     <div id="mix">

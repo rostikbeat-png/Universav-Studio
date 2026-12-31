@@ -56,7 +56,8 @@ export interface Track {
   regions?: { start: number; bars: number }[];
   auto: Record<string, number>;
   // `smooth` selects the look-ahead limiter. A `limit` without it is the hard clip of older projects.
-  rack: { id: string; v: number; on: boolean; gains?: number[]; smooth?: boolean }[];
+  // `auto` marks a card made by the automatic mix or the master: the next run replaces it.
+  rack: { id: string; v: number; on: boolean; gains?: number[]; smooth?: boolean; auto?: boolean }[];
 }
 
 // Editable v2 document. Samples are referenced by ID in the editor.

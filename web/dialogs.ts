@@ -1,5 +1,8 @@
 import type { Project, Section, Track } from '../src/core/project.d.ts';
 
+import type { MixGenre } from '../src/core/tone-match.ts';
+import type { ToneMatch } from './mix-master';
+
 export type SectionKind = Section['id'] | 'plain';
 
 type LimiterMetrics = { peak: number; lufs: number; crest: number };
@@ -14,6 +17,11 @@ export type MasterTone = Pick<MasterPlan, 'low' | 'mid' | 'high' | 'ratio' | 'th
 export interface MasterReport {
   plan: MasterPlan; model: string; before: MasterMetrics; after: MasterMetrics;
   overloaded: boolean; target: number;
+  // Highest sample peak of the master and how many dB of the peaks the limiter takes.
+  ceiling: number; cut: number;
+  // The eight bands of the tone match, null when nothing audible changes.
+  gains: number[] | null;
+  compared: { genre?: MixGenre; name?: string } | null;
   limits: Record<keyof MasterTone, { minimum: number; maximum: number }>;
 }
 type MasterTarget = MasterPlan['target'];
@@ -27,6 +35,7 @@ export interface DialogActions {
   masteringControls(): {
     chosen: MasterTarget; engine: MasterEngine; busy: boolean; targets: Record<MasterTarget, number>;
     available: boolean; enabled?: boolean; cancelLabel: string;
+    match: ToneMatch; amount: number; reference: { name: string; lufs: number; peak: number } | null;
   };
   masterTarget(target: MasterTarget): void;
   masterEngine(engine: MasterEngine): void;

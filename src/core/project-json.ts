@@ -188,6 +188,7 @@ export function finishProjectImport(
       .map(f=>({
         ...fx(f.id,num(f.v,f.id==='eq'?-12:0,f.id==='eq'?12:1)),
         on:f.on!==false,
+        ...(f.auto===true?{auto:true}:{}),
         ...(f.id==='limit'&&f.smooth===true?{smooth:true}:{}),
         ...(f.id==='eq8'?{gains:Array.from({length:8},(_,i)=>num(f.gains?.[i],-12,12,0))}:{})
       }));

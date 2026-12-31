@@ -2,6 +2,7 @@ import { studio } from '../src/studio.js';
 import type { TimelineActions } from './timeline';
 import type { DialogActions } from './dialogs';
 import type { LiveActions } from './live';
+import type { MixActions } from './mix-master';
 import type * as Editor from './editor';
 import { useCallback, useRef, useSyncExternalStore } from 'react';
 
@@ -35,7 +36,7 @@ export interface Studio {
   notify(): void;
   commit(label: string, fn: (project: Project) => void, keep?: boolean): void;
   tr(key: string): string;
-  actions: ProducerActions & ProducerSoundActions & Editor.EditorActions & TimelineActions & DialogActions & LiveActions & {
+  actions: ProducerActions & ProducerSoundActions & Editor.EditorActions & TimelineActions & DialogActions & LiveActions & MixActions & {
     transportView(): {
       bpm: number; tone: string; tones: Record<string, string>; producerVisible: boolean;
     };
@@ -157,7 +158,6 @@ export interface Studio {
     adjust(index: number, field: 'vol' | 'pan', value: number): void;
     flip(index: number, field: 'mute' | 'solo' | 'lock'): void;
     decibels(value: number): string;
-    mastering(): void;
     effects(index: number): void;
     mountIcon(element: HTMLElement, name: Editor.TrackIcon | 'moon' | 'wind' | 'audio-waveform' | 'layers-2' | 'git-branch' | 'arrow-up-right' | 'workflow' | 'dice-5' | 'send' | 'scissors' | 'crosshair' | 'zoom-in' | 'zoom-out' | 'square-pen' | 'copy-plus' | 'magnet' | 'arrows-up-from-line' | 'ellipsis' | 'maximize-2' | 'minimize-2' | 'text' | 'open' | 'lock' | 'keyboard' | 'cable' | 'chevron-down' | 'check' | 'mix' | 'heart' | 'left' | 'right' | 'play' | 'stop' | 'plus' | 'lib' | 'close' | 'studio' | 'upload' | 'layers' | 'trash' | 'loop' | 'copy' | 'export' | 'pen' | 'activity' | 'spark' | 'sliders-vertical' | 'settings' | 'logo' | 'folder' | 'circle-question-mark' | 'undo' | 'redo' | 'back' | 'rec' | 'metro', size?: number): void;
     renderFile(index: number, test?: boolean): Promise<void>;

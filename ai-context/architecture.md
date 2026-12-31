@@ -34,6 +34,8 @@ Node 24 is the CI baseline. Run `npm ci` for TypeScript and Node development typ
 | `music.js` | Project model, composing rules, `$`, `esc`, `copy` |
 | `core/edit-history.ts` | Typed undo and redo stacks. Retains 18 edits in memory and exports the last 12 undo entries in the existing offline format. Snapshots share the tracks that did not change, so they are read-only: clone before editing. |
 | `core/document-store.ts` | Owns active document, revision and session status. Normal edits preserve document identity for playback. Opening, restoring and applying an approved replacement publish a new reference. The dashboard placeholder is inactive. |
+| `core/live-notes.ts` | Playing by hand: letters to notes, MIDI messages, held notes, grid, merging a recorded take, count-in and tap tempo. |
+| `core/auto-mix.ts`, `core/tone-match.ts` | Rules of the automatic mix (role of a track, fader, pan, equalizer, compressor, space) and the tone match of the master with a genre curve or a reference. |
 | `core/limiter.ts` | Look-ahead peak limiter from standard Web Audio nodes. No AudioWorklet, because the server CSP allows no script URLs. |
 | `core/audio-timing.ts` | Delays of the mix in sample frames, removal of the delay from a render, and the position of the first beat inside a recorded file. |
 | `core/project-rows.ts` | Offline project rows in IndexedDB. Reads and writes a row in one transaction and refuses to overwrite a version that this tab did not open or write. |
@@ -53,6 +55,8 @@ Node 24 is the CI baseline. Run `npm ci` for TypeScript and Node development typ
 | `session.js`, `account.js` | Project home page; server mode: sign-in, sync, sharing (`localDesk`) |
 | `coproducer.js`, `producer.js`, `producer-actions.js`, `producer-sounds.js` | Assistant: rules, AI plans, sounds and audio, preview, apply. `drawProducer()` first calls `coProducer.prepare()`, which drops what no longer fits the project, then creates one `<studio-producer>` (`web/islands/ProducerPanel.tsx`). `coProducer.body()` says which part it shows |
 | `analysis.js`, `audio-tools.js`, `mastering.js`, `separate.js` | Sound analysis and processing |
+| `live-play.js`, `web/islands/LivePlay.tsx` | Letter keys, Web MIDI, recording of notes, count-in, click settings. Components: `studio-play-keys`, `studio-midi-input`, `studio-count-in`. |
+| `mix-master.js`, `web/islands/MixMaster.tsx`, `Mastering.tsx` | The Mix & Master window: parts, automatic mix, master. `mastering.js` holds the last step. |
 | `i18n.js`, `english.js` | `tr()` and the English dictionary. Ukrainian text is the key |
 | `icons.js`, `fflate.cjs`, `pack.json` | Icons, ZIP library and sounds. Do not read them, they are huge |
 
@@ -117,6 +121,14 @@ Saving never replaces work it has not seen:
 - A take stays on the bar line. Its `from` hides the part of the file before the moment when the performer heard the first beat: output delay (`getOutputTimestamp`), input delay (`getSettings().latency`), the delay of the mix and the 6.5 ms that Chrome's Opus encoder adds without declaring it.
 - The browser does not tell which 10 ms block starts a `MediaRecorder` file. Three short probe recorders start 2.5 ms apart before the take. A probe with the same first samples got the same block.
 - The offset is measured once, when playback starts. An edit during recording restarts playback, and the rest of that take is then late by the gap.
+
+## Playing by hand and the automatic mix
+
+- A count-in starts playback before the bar of the take. The take begins at the bar line as without a count-in. `tests/timing-browser.mjs` checks both.
+- A note played by hand goes through the instrument and effects of its track, but not through the mastering stage while the transport is stopped.
+- Recorded notes use the output delay of `heardAt()` in `io.js`, so they land where the player heard the beat.
+- A rack card with `auto: true` was made by AutoMix or the master. The next run replaces only these cards. The effects of the user stay, except that an existing reverb takes the common amount.
+- AutoMix measures 20 seconds of the busiest place. The master renders the whole song at least four times, so a long song takes a minute or more.
 
 ## Limiters
 

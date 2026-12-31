@@ -4,6 +4,7 @@ import { dialogsControls } from './actions/dialogs.js';
 import { editorControls } from './actions/editor.js';
 import { libraryControls } from './actions/library.js';
 import { liveControls } from './actions/live.js';
+import { mixControls } from './actions/mix.js';
 import { producerControls } from './actions/producer.js';
 import { timelineControls } from './actions/timeline.js';
 import { transportControls } from './actions/transport.js';
@@ -29,6 +30,7 @@ const studio = {
     ...libraryControls,
     ...audioControls,
     ...liveControls,
+    ...mixControls,
   },
 };
 

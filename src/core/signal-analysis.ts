@@ -218,5 +218,5 @@ export const signalAnalysis = (() => {
       return {n:g.n,s:round(s,5),d:round(d,5),v:round(cap(Math.sqrt(mean(g.rms))*.95,.12,.95),3)};
     }).filter(n=>n.d!==null && n.d>0);
   }
-  return { round, mean, signalStats, tempo, spectrum, pitchFrames, segments };
+  return { fft, round, mean, signalStats, tempo, spectrum, pitchFrames, segments };
 })();

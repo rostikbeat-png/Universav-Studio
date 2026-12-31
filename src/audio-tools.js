@@ -323,7 +323,7 @@ const audioTools = (() => {
     });
   }
   function cancel(id) {if(pending?.plan.id===id){pending=null;return true;}return false;}
-  return Object.freeze({analyze,measure,preview,apply,cancel,supports:operation=>['pitch-to-midi','mid-side'].includes(operation),message});
+  return Object.freeze({analyze,measure,standardSignal,preview,apply,cancel,supports:operation=>['pitch-to-midi','mid-side'].includes(operation),message});
 })();
 
 export { audioTools };

@@ -30,4 +30,6 @@ export * from './core/time-stretch.ts';
 export * from './core/signal-analysis.ts';
 export * from './core/sound-search.ts';
 export * from './core/mix-advice.ts';
+export * from './core/tone-match.ts';
+export * from './core/auto-mix.ts';
 export * from './separate-signal.ts';

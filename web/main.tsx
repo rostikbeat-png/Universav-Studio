@@ -34,7 +34,7 @@ import { SectionsDialog } from './islands/SectionsDialog';
 import { FragmentDialog, LoopRange, ProjectNotes } from './islands/ArrangeDialogs';
 import { SessionHistory, SoundDetails, TextBrief, TrashDialog } from './islands/SessionDialogs';
 import { AudioLayers } from './islands/AudioLayers';
-import { MasteringDialog } from './islands/Mastering';
+import { MixMaster } from './islands/MixMaster';
 import { LimiterCompare } from './islands/LimiterCompare';
 import { ArrangementReport, SaveNotice, ShareDialog, VstDialog } from './islands/AccountDialogs';
 
@@ -89,5 +89,5 @@ defineIsland('studio-vst', VstDialog);
 defineIsland('studio-arrangement-report', ArrangementReport);
 defineIsland('studio-save-notice', SaveNotice);
 defineIsland('studio-limiter-compare', LimiterCompare);
-defineIsland('studio-mastering', MasteringDialog);
+defineIsland('studio-mix-master', MixMaster);
 defineIsland('studio-audio-layers', AudioLayers);

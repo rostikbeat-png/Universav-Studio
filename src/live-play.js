@@ -96,27 +96,27 @@ const keysView = () => {
 };
 
 // ---- MIDI devices
-const midi = { state: 'off', chosen: 'all', access: null };
-const midiInputs = () => midi.access ? [...midi.access.inputs.values()].filter(i => i.state !== 'disconnected') : [];
-const midiReady = () => midi.state === 'on' && midiInputs().length > 0;
+const device = { state: 'off', chosen: 'all', access: null };
+const midiInputs = () => device.access ? [...device.access.inputs.values()].filter(i => i.state !== 'disconnected') : [];
+const midiReady = () => device.state === 'on' && midiInputs().length > 0;
 function midiText() {
-  if (midi.state === 'none') return tr('Цей браузер не працює з MIDI-пристроями. Спробуйте Chrome або Edge.');
-  if (midi.state === 'refused') return tr('Браузер не дав доступу до MIDI. Дозвольте його в налаштуваннях сайту й натисніть ще раз.');
-  if (midi.state === 'asking') return tr('Дозвольте доступ до MIDI у вікні браузера.');
-  if (midi.state === 'on' && !midiInputs().length) return tr('MIDI-пристрій не знайдено. Під’єднайте його, він з’явиться тут.');
+  if (device.state === 'none') return tr('Цей браузер не працює з MIDI-пристроями. Спробуйте Chrome або Edge.');
+  if (device.state === 'refused') return tr('Браузер не дав доступу до MIDI. Дозвольте його в налаштуваннях сайту й натисніть ще раз.');
+  if (device.state === 'asking') return tr('Дозвольте доступ до MIDI у вікні браузера.');
+  if (device.state === 'on' && !midiInputs().length) return tr('MIDI-пристрій не знайдено. Під’єднайте його, він з’явиться тут.');
   return '';
 }
 function listenMidi() {
   const inputs = midiInputs();
-  for (const input of midi.access.inputs.values()) {
-    const wanted = inputs.includes(input) && (midi.chosen === 'all' || midi.chosen === input.id);
+  for (const input of device.access.inputs.values()) {
+    const wanted = inputs.includes(input) && (device.chosen === 'all' || device.chosen === input.id);
     if (!wanted) silence('midi ' + input.id);
     input.onmidimessage = wanted ? receiveMidi : null;
   }
   // The unplugged device is not in the list any more, but its notes can still sound.
-  for (const id of midi.known ?? []) if (!inputs.some(i => i.id === id)) silence('midi ' + id);
-  midi.known = inputs.map(i => i.id);
-  if (midi.chosen !== 'all' && !inputs.some(i => i.id === midi.chosen)) { midi.chosen = 'all'; listenMidi(); }
+  for (const id of device.known ?? []) if (!inputs.some(i => i.id === id)) silence('midi ' + id);
+  device.known = inputs.map(i => i.id);
+  if (device.chosen !== 'all' && !inputs.some(i => i.id === device.chosen)) { device.chosen = 'all'; listenMidi(); }
 }
 function receiveMidi(e) {
   const event = midiEvent(e.data), source = 'midi ' + e.target.id, time = (e.timeStamp || performance.now()) / 1000;
@@ -126,35 +126,35 @@ function receiveMidi(e) {
   else if (event) silence(source);
 }
 async function connectMidi() {
-  if (midi.state === 'asking') return;
-  if (!navigator.requestMIDIAccess) midi.state = 'none';
+  if (device.state === 'asking') return;
+  if (!navigator.requestMIDIAccess) device.state = 'none';
   else {
-    midi.state = 'asking';
+    device.state = 'asking';
     notifyViews();
     try {
-      midi.access = await navigator.requestMIDIAccess({ sysex: false });
-      midi.access.onstatechange = () => { if (midi.state === 'on') listenMidi(); notifyViews(); };
-      midi.state = 'on';
-      midi.chosen = 'all';
+      device.access = await navigator.requestMIDIAccess({ sysex: false });
+      device.access.onstatechange = () => { if (device.state === 'on') listenMidi(); notifyViews(); };
+      device.state = 'on';
+      device.chosen = 'all';
       listenMidi();
       prepareTrack();
-    } catch { midi.state = 'refused'; }
+    } catch { device.state = 'refused'; }
   }
   if (midiText()) notify(midiText());
   notifyViews();
 }
 function chooseMidi(id) {
   if (id === 'off') {
-    for (const input of midi.access?.inputs.values() ?? []) { input.onmidimessage = null; silence('midi ' + input.id); }
-    midi.state = 'off';
+    for (const input of device.access?.inputs.values() ?? []) { input.onmidimessage = null; silence('midi ' + input.id); }
+    device.state = 'off';
   } else {
-    midi.chosen = id;
+    device.chosen = id;
     listenMidi();
   }
   notifyViews();
 }
-const midiView = () => ({ state: midi.state, chosen: midi.chosen, text: midiText(),
-  inputs: midi.state === 'on' ? midiInputs().map(({ id, name }) => ({ id, name: name || id })) : [] });
+const midiView = () => ({ state: device.state, chosen: device.chosen, text: midiText(),
+  inputs: device.state === 'on' ? midiInputs().map(({ id, name }) => ({ id, name: name || id })) : [] });
 
 // ---- Recording of notes
 // The track that Record writes notes to. Null: it records audio as always.

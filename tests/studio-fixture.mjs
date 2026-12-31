@@ -20,7 +20,7 @@ library results info homeMasthead snapshot openProject blank duplicate exportsPa
 stems toggleBrowser stopSound midiRegions studioFrame two updateUndo rename helpPanel
 masthead transport refreshProject setPanel splitter fitTimeline zoomTime transportUI setCycle
 livePlay heardAt toggleLoop cycleRange trackOptions arrange drawProducer rollA rollB resetPick selection
-editor pickOnly quantize editPick commitNotes showMixer measure audioTools mastering limiterCompare
+editor pickOnly quantize editPick commitNotes showMixer measure audioTools mastering mixMaster limiterCompare
 producerActions coProducer producerBeat producerParts onlineSource onlineImporting onlineStates
 onlinePreview onlineState setSoundMode selectOnlineSource searchOnlineSounds previewOnlineSound
 importOnlineSound layerMenu shelfRows homeHero shelfMap shelf shelfDo showBin customCycle

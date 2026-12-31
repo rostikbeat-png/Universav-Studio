@@ -26,7 +26,6 @@ const audioControls = {
   adjust: (index, field, value) => adjust(index, field, value),
   flip: (index, field) => flip(index, field),
   decibels: value => dbText(value),
-  mastering: () => mastering.open(),
   masteringControls: () => mastering.controls(),
   masterTarget: target => mastering.setTarget(target),
   masterEngine: engine => mastering.setEngine(engine),
