@@ -11,7 +11,9 @@ const dir = mkdtempSync(resolve('tests/sound-chrome-'));
 const chrome = spawn(chromeExe, ['--headless=new', '--remote-debugging-pipe', '--no-first-run', '--disable-sync',
   '--disable-background-networking', '--disable-component-update', '--disable-default-apps', '--disable-extensions',
   '--mute-audio', '--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND',
-  '--autoplay-policy=no-user-gesture-required', '--user-data-dir=' + resolve(dir, 'profile'), 'about:blank'],
+  '--autoplay-policy=no-user-gesture-required',
+  // A page that asks for a microphone gets the test tone of Chrome, never a real device.
+  '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--user-data-dir=' + resolve(dir, 'profile'), 'about:blank'],
 { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'], env: { ...process.env, TMP: dir, TEMP: dir } });
 let seq = 0, stream = '', sessionId;
 const pending = new Map();

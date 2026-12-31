@@ -24,6 +24,7 @@ export * from './core/vocal-pitch.ts';
 export * from './core/project-similarity.ts';
 export * from './core/audio-buffer.ts';
 export * from './core/limiter.ts';
+export * from './core/live-notes.ts';
 export * from './core/audio-timing.ts';
 export * from './core/time-stretch.ts';
 export * from './core/signal-analysis.ts';

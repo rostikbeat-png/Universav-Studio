@@ -19,13 +19,13 @@ adjust channel fxMove fxPreset fxPanel hookIdea clipEdit pads clipboardNotes cli
 library results info homeMasthead snapshot openProject blank duplicate exportsPanel renderFile
 stems toggleBrowser stopSound midiRegions studioFrame two updateUndo rename helpPanel
 masthead transport refreshProject setPanel splitter fitTimeline zoomTime transportUI setCycle
-toggleLoop cycleRange trackOptions arrange drawProducer rollA rollB resetPick selection
+livePlay heardAt toggleLoop cycleRange trackOptions arrange drawProducer rollA rollB resetPick selection
 editor pickOnly quantize editPick commitNotes showMixer measure audioTools mastering limiterCompare
 producerActions coProducer producerBeat producerParts onlineSource onlineImporting onlineStates
 onlinePreview onlineState setSoundMode selectOnlineSource searchOnlineSounds previewOnlineSound
 importOnlineSound layerMenu shelfRows homeHero shelfMap shelf shelfDo showBin customCycle
 journal sharing cycleDialog activateRange clipAction timelineHistory vstPanel localDesk
-hosted editorSelection editorNavigation editHistory documentStore pref validMasterProcessing bars unit
+layoutState hosted editorSelection editorNavigation editHistory documentStore pref validMasterProcessing bars unit
 projectSecs secAt copySectionToEnd createEditHistory createDocumentStore createProjectRows
 createEditorSelection createEditorNavigation midi prepareProjectImport finishProjectImport
 pitch scale sections mid nearest grooves progress transpose createProjectCommands projectChanges
@@ -33,7 +33,7 @@ partRoles beatTone similarity audioWav analyzeMix createLimiter separateSignal
 `.trim().split(/\s+/);
 const state = {
   editorNavigation: 'tab pane bar scope panelState',
-  playbackState: 'loop metro cursor',
+  playbackState: 'loop metro cursor countIn noteGrid',
   sessionState: 'projects draft proposal saveState message recalled armedTrack',
   viewport: 'mobileOpen zoom scrollToBar',
   editorSettings: 'velocity duration masterEdit slices sliceOrder',

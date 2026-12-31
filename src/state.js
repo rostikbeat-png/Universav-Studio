@@ -25,6 +25,10 @@ const playbackState = {
   loop: false,
   metro: false,
   cursor: 0,
+  // Sound of the metronome, bars before a recording and the grid for recorded notes.
+  click: { volume: pref("clickVolume", 0.69), accent: pref("clickAccent", true) },
+  countIn: pref("countIn", 0),
+  noteGrid: pref("noteGrid", true),
 };
 const sessionState = {
   projects: [],

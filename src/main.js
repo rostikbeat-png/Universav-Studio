@@ -5,6 +5,7 @@ import { stopSound } from './desk.js';
 import { resumeRange, transportUI } from './desktop.js';
 import { tr } from './i18n.js';
 import { importFiles, init } from './io.js';
+import { livePlay } from './live-play.js';
 import { measure } from './mixing.js';
 import { bank, clamp, idsOf, noteSample, num, soundProfiles, trapZone, uniq } from './music.js';
 import { documentStore, editorNavigation, hosted, playbackState } from './state.js';
@@ -28,7 +29,7 @@ connectAudio({
   stopPreview: stopSound,
   onError: error => fail(error),
   onLevels: (left, right) => display.update(measure(left), measure(right)),
-  onStop: display.stop,
+  onStop() { livePlay.transportStopped(); display.stop(); },
 });
 
 function startStudio() {

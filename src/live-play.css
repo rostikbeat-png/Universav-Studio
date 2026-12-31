@@ -1,0 +1,25 @@
+/* Playing by hand: keys, MIDI, metronome menu and count-in. Prefix lp-. */
+.lp-row{display:inline-flex;align-items:center;gap:2px;height:34px}
+.lp-row>button,.lp-row>select{min-height:34px;height:34px;padding-block:0;font-size:13px;border-radius:var(--round-small)}
+.lp-row>.square{min-width:34px;padding:0}
+.lp-row>button.on{background:var(--navy);border-color:var(--navy-line);color:var(--ac)}
+.lp-step{min-width:24px;padding-inline:4px}
+.lp-octave{min-width:26px;text-align:center;font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}
+.lp-device{max-width:150px;text-overflow:ellipsis;background:var(--field);border-color:var(--line)}
+.lp-trouble{color:var(--warn)}
+.lp-menu{min-width:22px;padding-inline:4px;gap:2px}
+.lp-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.lp-panel{position:fixed;inset:auto;margin:0;width:260px;padding:12px;gap:10px;background:var(--surface);color:var(--ink);border:1px solid var(--edge);border-radius:var(--round);box-shadow:0 12px 32px #000a;font-size:13px}
+.lp-panel:popover-open{display:grid}
+.lp-panel fieldset{border:0;margin:0;padding:0;min-width:0}
+.lp-panel legend{padding:0 0 6px;color:var(--sub);font-size:12px}
+.lp-choice{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.lp-choice button{padding:0 4px;min-height:32px;font-size:12px;border-color:var(--line)}
+.lp-choice button.on{background:var(--navy);border-color:var(--navy-line);color:var(--ac)}
+.lp-line{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:28px}
+.lp-line input[type=range]{width:110px}
+.lp-line button{touch-action:manipulation;min-height:32px;border-color:var(--line);background:var(--card)}
+.lp-row :focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+.lp-count{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);z-index:30;display:grid;justify-items:center;gap:2px;padding:14px 28px;background:var(--surface);border:1px solid var(--edge);border-radius:var(--round);box-shadow:0 12px 32px #000a;pointer-events:none}
+.lp-count small{color:var(--sub);font-size:12px}
+.lp-count b{color:var(--danger);font-size:64px;line-height:1;font-weight:650;font-variant-numeric:tabular-nums}

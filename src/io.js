@@ -6,6 +6,7 @@ import { stopSound } from './desk.js';
 import { drawProducer, transportUI, updateUndo } from './desktop.js';
 import { current } from './editor.js';
 import { english } from './english.js';
+import { livePlay } from './live-play.js';
 import { language, locale, tr } from './i18n.js';
 import { $, bank, blankProject, copy, defaultRoles, fx, fxnames, idsOf, instruments, kit, num,
   projectBase, schemeNames, sectionNames, soundProfiles, styleNames, track, uid, waveforms } from './music.js';
@@ -584,6 +585,13 @@ function startProbe(source) {
   };
 }
 async function startRecording() {
+  // Notes from the letter keys or a MIDI device go into a track with an instrument.
+  const lane = livePlay.noteTarget();
+  if (lane) {
+    const recorder = await livePlay.recordNotes(lane);
+    if (recorder) rec = recorder;
+    return refreshProject();
+  }
   if (!navigator.mediaDevices?.getUserMedia)
     throw Error(tr("Для мікрофона відкрийте localhost або HTTPS"));
   const project=documentStore.project;
@@ -601,6 +609,7 @@ async function startRecording() {
   });
   try {
     let c = context(), beat = null;
+    const countIn = playbackState.countIn;
     const input = stream.getAudioTracks()[0].getSettings().latency || 0;
     latency = 1000 * (input + (c.baseLatency || 0) + (c.outputLatency || 0));
     // The clock and the first microphone blocks must be running before the file starts.
@@ -609,9 +618,11 @@ async function startRecording() {
     rec = new MediaRecorder(stream);
     rec.ondataavailable = (e) => data.push(e.data);
     rec.onstop = async () => {
+      const early = countIn > 0 && (beat === null || performance.now() / 1000 < beat);
       stream.getTracks().forEach((t) => t.stop());
       stop();
       refreshProject();
+      if (early) return notify(tr("Запис зупинено під час відліку"));
       try {
         const file = new Uint8Array(await new Blob(data).arrayBuffer());
         let e = await addAsset(
@@ -635,8 +646,10 @@ async function startRecording() {
       recorder.start();
     }
     refreshProject();
-    play(documentStore.project, at).then(() => {
-      if (live?.x === project) beat = heardAt(c, live.when + live.bus.delay);
+    play(documentStore.project, at, undefined, null, false, countIn * 16).then(() => {
+      if (live?.x !== project) return;
+      beat = heardAt(c, live.when + live.bus.delay);
+      livePlay.countDown(beat, unit(project), countIn * 4);
     }).catch(fail);
   } catch (e) {
     stream.getTracks().forEach((t) => t.stop());
@@ -687,7 +700,7 @@ async function place(id, s = editorNavigation.bar * 16, take = false, options = 
 }
 
 export { addAsset, adoptVersion, changeRow, closeProject, commit, conflictName, creationCurrent,
-  creationStamp, db, download, editorIdle, importFiles, init, latency, offlineFailures,
+  creationStamp, db, download, editorIdle, heardAt, importFiles, init, latency, offlineFailures,
   paintSaveNotice, place, projectData, projectFile, projectRows, put, rec, recall, record,
   refreshIdentity, request, requireCreationSource, save, saveGeneratedProject, saveNotice,
   showSaveNotice, status, storageText, store, switchTo, syncOffline };

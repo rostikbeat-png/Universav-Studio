@@ -61,7 +61,7 @@ const tests = readdirSync('tests').filter(f => f.endsWith('.mjs')).filter(f => {
 // These measure real time. Next to three other tests they would measure how busy the computer is,
 // so they run alone, after the rest.
 // audio-storage writes more than a hundred megabytes: on a hard disk shared with the browsers it took over a minute, alone 15 s.
-const ALONE = ['speed-browser.mjs', 'timing-browser.mjs', 'audio-storage.mjs'];
+const ALONE = ['speed-browser.mjs', 'timing-browser.mjs', 'play-browser.mjs', 'audio-storage.mjs'];
 const drain = async queue => {
   for (let f; (f = queue.shift());) {
     const r = await run(process.execPath, ['tests/' + f]);

@@ -167,6 +167,11 @@ await withStudio(async () => {
     onGrid(await E(`takes([],[0,1,0,1,0,1],.025)`), 'offsets of 6 takes'));
   await check('recorded pulses return to the grid with a compressor in the project', async () =>
     onGrid(await E(`takes([fx('comp',.5)],[0,1,1],.025)`), 'offsets of 3 takes'));
+  await check('a count-in of one bar does not move a take', async () => {
+    await E('countIn=1');
+    try { return onGrid(await E(`takes([],[0,1],.025)`), 'offsets of 2 takes'); }
+    finally { await E('countIn=0'); }
+  });
   await check('a slower input device is compensated too', async () =>
     onGrid(await E(`takes([],[0,1],.12)`), 'offsets of 2 takes'));
 });

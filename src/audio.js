@@ -594,25 +594,22 @@ function schedule(
   });
   if (click)
     for (let s = Math.ceil(start / 4) * 4; s < end; s += 4)
-      voice(
-        c,
-        {
-          inst: "synth",
-          kind: 3,
-          wave: "sine",
-          second: "sine",
-          detune: 0,
-          attack: 0.001,
-          release: 0.01,
-          map: {},
-        },
-        { n: s % 16 ? 86 : 93, v: 0.69, d: 0.33 },
-        late + (s - start) * u,
-        b.master.input,
-        u,
-        x,
-        b.nodes,
-      );
+      clickAt(c, x, b, s, late + (s - start) * u, click);
+}
+const clickTrack = { inst: "synth", kind: 3, wave: "sine", second: "sine", detune: 0, attack: 0.001, release: 0.01, map: {} };
+// One beat of the metronome. `true` instead of settings gives the defaults.
+function clickAt(c, x, b, s, at, { volume = 0.69, accent = true }) {
+  voice(c, clickTrack, { n: accent && s % 16 === 0 ? 93 : 86, v: volume, d: 0.33 }, at, b.master.input, unit(x), x, b.nodes);
+}
+// Notes recorded in earlier laps of a loop sound in the next ones before they are saved.
+function scheduleTake(c, x, b, take, start, end, when, lap) {
+  const u = unit(x), strip = b.strips[take.track];
+  for (const n of take.notes) {
+    const s = n.s + (Number.isInteger(n.s) && n.s % 2 ? x.swing : 0);
+    if (n.lap >= lap || s < start || s >= end) continue;
+    const at = when + (s - start) * u;
+    voice(c, x.tracks[take.track], n, at, strip.synth, u, x, b.nodes, 0, [at + strip.wait, strip.input]);
+  }
 }
 function stop(reset = true) {
   token++;
@@ -628,7 +625,7 @@ function stop(reset = true) {
   } else if (reset) host.playback.cursor = host.resetPosition();
   host.onStop();
 }
-async function play(x = host.project(), from = host.playback.cursor, to = bars(x) * 16, cycle = null, audition = false) {
+async function play(x = host.project(), from = host.playback.cursor, to = bars(x) * 16, cycle = null, audition = false, countIn = 0) {
   stop(false);
   // Capture before sample loading so cancellation also restores a paused position.
   if (audition) previewCursor = host.playback.cursor;
@@ -646,7 +643,8 @@ async function play(x = host.project(), from = host.playback.cursor, to = bars(x
   lr.connect(right, 1);
   const index = createScheduleIndex(x.tracks);
   let bus = graph(c, x, meter),
-    when = c.currentTime + 0.05,
+    // The count-in lies before the first beat, so the position and a take do not move.
+    when = c.currentTime + 0.05 + countIn * unit(x),
     scheduled = from,
     first = true,
     U = unit(x),
@@ -654,6 +652,8 @@ async function play(x = host.project(), from = host.playback.cursor, to = bars(x
     origin = from;
   playing = true;
   live = { bus, meter, x, cycle, when, invalidateNotes: index.invalidate };
+  for (let s = 0; s < countIn; s += 4)
+    clickAt(c, x, bus, s, when + bus.aligned - (countIn - s) * U, host.playback.click ?? true);
   let lap = 0;
   function tick() {
     if (ticket !== token) return;
@@ -677,10 +677,11 @@ async function play(x = host.project(), from = host.playback.cursor, to = bars(x
         end - offset,
         when + (scheduled - origin) * U,
         first,
-        host.playback.metro,
+        host.playback.metro && (host.playback.click ?? true),
         to,
         index,
       );
+      if (live.take) scheduleTake(c, x, bus, live.take, scheduled - offset, end - offset, when + (scheduled - origin) * U, lap);
       scheduled = end;
       first = false;
       if (end === edge) {
@@ -732,6 +733,61 @@ async function bounce(x, stem = -1, raw = false) {
   return buffer;
 }
 
-export { ac, audible, b64, bounce, bounceRange, bytes, cache, clipBuf, context, decode, decoded,
-  delaysOf, graph, live, play, playing, preview, previewNode, previewPart, schedule, silencePreview,
+// ---- Notes played by hand
+// While the transport stands still a played track has a graph of its own: its effects, its fader and the master.
+let monitor = null;
+const MONITOR_IDLE = 8000;
+function handStrip(c, x, index, key) {
+  if (playing && live?.x === x) return [live.bus.strips[index], null];
+  if (monitor?.key !== key) {
+    // The tail of the previous sound may finish.
+    if (monitor) { clearTimeout(monitor.timer); setTimeout(monitor.bus.dispose, MONITOR_IDLE / 2); }
+    monitor = { key, held: 0, timer: 0, bus: graph(c, x, c.destination, index) };
+  }
+  clearTimeout(monitor.timer);
+  monitor.held++;
+  return [monitor.bus.strips[index], monitor];
+}
+// Starts a note that sounds until endNote(). `key` changes when the track has to be built again.
+// Drums are single hits and end by themselves. Other notes end after a while too, so nothing can hang.
+function beginNote(x, index, n, v, key) {
+  const c = context(), t = x.tracks[index], note = { n, v, s: 0, d: 1 }, id = host.samples.noteSample(t, note);
+  const held = { drum: t.inst === "drum", tail: host.utils.clamp(t.release, 0.02, 2), nodes: [], gate: null, over: false };
+  const start = () => {
+    if (held.over && !held.drum) return;
+    const [strip, own] = handStrip(c, x, index, key);
+    held.monitor = own;
+    held.gate = c.createGain();
+    held.gate.connect(strip.input);
+    if (!held.drum) note.d = (t.kind === 1 || t.kind === 4 ? 30 : 8) / unit(x);
+    voice(c, t, note, c.currentTime, held.gate, unit(x), x, held.nodes);
+    if (held.over) leaveMonitor(held);
+  };
+  if (!id || cache[id]) start();
+  else decode(id).then((b) => { cache[id] = b; start(); }).catch(host.onError);
+  return held;
+}
+function leaveMonitor(held) {
+  const own = held.monitor;
+  held.monitor = null;
+  if (!own || --own.held) return;
+  own.timer = setTimeout(() => {
+    own.bus.dispose();
+    if (monitor === own) monitor = null;
+  }, MONITOR_IDLE);
+}
+function endNote(held) {
+  if (held.over) return;
+  held.over = true;
+  if (!held.gate) return;
+  leaveMonitor(held);
+  if (held.drum) return;
+  const now = ac.currentTime, gain = held.gate.gain;
+  gain.setValueAtTime(1, now);
+  gain.exponentialRampToValueAtTime(0.00001, now + held.tail);
+  for (const node of held.nodes) node.stop(now + held.tail + 0.01);
+}
+
+export { ac, audible, b64, beginNote, bounce, bounceRange, bytes, cache, clipBuf, context, decode, decoded,
+  delaysOf, endNote, graph, live, play, playing, preview, previewNode, previewPart, schedule, silencePreview,
   stop, togglePlay, voice, warm };
