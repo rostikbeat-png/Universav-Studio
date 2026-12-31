@@ -1,5 +1,5 @@
 import { refreshProject } from './workspace.js';
-import { b64, bytes, previewPart } from './audio.js';
+import { b64, bytes, previewPart, releaseSounds } from './audio.js';
 import { coProducer } from './coproducer.js';
 import { drawProducer } from './desktop.js';
 import { locale, tr } from './i18n.js';
@@ -194,6 +194,7 @@ const localDesk = (() => {
     rows = await api("projects");
     resetAtMidnight();
     documentStore.close(blankProject());
+    releaseSounds();
     editorSelection.track = 3;
     editorNavigation.tab = "projects";
     sessionState.saveState = "Чернетка · до першої зміни";

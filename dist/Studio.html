@@ -9091,8 +9091,20 @@ SOFTWARE.
 			n.rev
 		].join(":");
 	}
-	var projectClips = /* @__PURE__ */ new WeakMap();
-	var madeClip = (id, x) => projectClips.get(x)?.get(id) ?? processed.get(id);
+	var sounds = /* @__PURE__ */ new WeakMap();
+	var madeClip = (id, x) => sounds.get(x)?.clips.get(id) ?? processed.get(id);
+	var fileOf = (id, x) => sounds.get(x)?.files.get(id) ?? cache[id];
+	var SPARE = 256 * 2 ** 20;
+	var sizeOf = (buffers) => buffers.reduce((sum, b) => sum + b.length * b.numberOfChannels * 4, 0);
+	function releaseSounds(spare = 0, x) {
+		if (spare && sizeOf(Object.values(cache)) <= spare) return;
+		const keep = new Set([host.project(), x].flatMap((y) => y ? y.tracks.flatMap(host.samples.idsOf) : []));
+		const extra = Object.keys(cache).filter((id) => !keep.has(id));
+		if (spare && sizeOf(extra.map((id) => cache[id])) <= spare) return;
+		for (const id of extra) delete cache[id];
+		for (const id of [...decoded.keys()]) if (!keep.has(id)) decoded.delete(id);
+		for (const id of [...processed.keys()]) if (!keep.has(id.split(":")[0])) processed.delete(id);
+	}
 	async function clipBuf(n, x) {
 		const b = await decode(n.src), id = clipId(n, x, b);
 		if (!id) return b;
@@ -9100,28 +9112,32 @@ SOFTWARE.
 		if (!made) {
 			const start = n.from || 0, end = n.to || b.duration;
 			made = stretch(b, start, end, n.sync ? n.d * unit(x) : end - start, n.shift || 0, n.rev, (options) => new AudioBuffer(options), () => Error(host.utils.tr("Некоректна тривалість кліпу")));
-			if (processed.size > 256) processed.delete(processed.keys().next().value);
 			processed.set(id, made);
+			while (processed.size > 1 && (processed.size > 257 || sizeOf([...processed.values()]) > SPARE)) processed.delete(processed.keys().next().value);
 		}
 		return made;
 	}
 	async function prepare(x) {
-		await Promise.all(host.utils.uniq(x.tracks.flatMap(host.samples.idsOf)).map(decode));
-		const clips = /* @__PURE__ */ new Map();
+		const ids = host.utils.uniq(x.tracks.flatMap(host.samples.idsOf)), clips = /* @__PURE__ */ new Map();
+		const buffers = await Promise.all(ids.map(decode)), files = new Map(ids.map((id, i) => [id, buffers[i]]));
 		for (let t of x.tracks) for (let n of t.notes) if (n.src) {
-			const made = await clipBuf(n, x), id = clipId(n, x, await decode(n.src));
+			const made = await clipBuf(n, x), id = clipId(n, x, files.get(n.src) ?? await decode(n.src));
 			if (id) clips.set(id, made);
 		}
-		projectClips.set(x, clips);
+		sounds.set(x, {
+			files,
+			clips
+		});
+		return files;
 	}
 	function clipKey(n, x) {
-		const b = cache[n.src], id = clipId(n, x, b);
+		const b = fileOf(n.src, x), id = clipId(n, x, b);
 		return id && madeClip(id, x) || b;
 	}
 	var cache = {};
 	async function warm(x) {
-		await prepare(x);
-		for (let id of host.utils.uniq(x.tracks.flatMap(host.samples.idsOf))) cache[id] = await decode(id);
+		for (const [id, b] of await prepare(x)) cache[id] = b;
+		releaseSounds(SPARE, x);
 	}
 	function preview(b) {
 		let c = context();
@@ -9191,7 +9207,7 @@ SOFTWARE.
 			const t = x.tracks.find((t) => t.rack.includes(f));
 			if (!t || t.rack.slice(0, t.rack.indexOf(f)).some((e) => (e.id === "comp" || e.id === "double") && inPath(e))) return false;
 			return t.notes.every((n) => {
-				const id = host.samples.noteSample(t, n), b = cache[id] && (n.src ? clipKey(n, x) : cache[id]);
+				const id = host.samples.noteSample(t, n), b = id && fileOf(id, x) && (n.src ? clipKey(n, x) : fileOf(id, x));
 				return n.muted || !b || b.numberOfChannels === 1;
 			});
 		};
@@ -9587,10 +9603,11 @@ SOFTWARE.
 			return;
 		}
 		let id = host.samples.noteSample(t, n);
-		if (id && cache[id]) {
+		const file = id && fileOf(id, x);
+		if (file) {
 			const synth = [at, bus];
 			if (samples) [at, bus] = samples;
-			let o = c.createBufferSource(), b = n.src ? clipKey(n, x) : cache[id];
+			let o = c.createBufferSource(), b = n.src ? clipKey(n, x) : file;
 			o.buffer = b;
 			let rate = n.src || t.map[n.n] ? 1 : 2 ** ((n.n - (zone?.root ?? host.samples.bank[id].n ?? 60)) / 12);
 			o.playbackRate.value = rate;
@@ -13532,7 +13549,10 @@ SOFTWARE.
 				...row,
 				removed: Date.now()
 			}));
-			if (documentStore.project.id === id) documentStore.close(blankProject());
+			if (documentStore.project.id === id) {
+				documentStore.close(blankProject());
+				releaseSounds();
+			}
 		}
 		refreshProject();
 	}
@@ -18362,11 +18382,13 @@ SOFTWARE.
 	function closeProject() {
 		resetEditorView();
 		documentStore.close(blankProject());
+		releaseSounds();
 		navTo("projects");
 	}
 	function switchTo(x, h = [], persist = true) {
 		resetEditorView();
 		documentStore.open(x, h);
+		releaseSounds();
 		if (persist) save();
 		refreshProject();
 	}
@@ -21090,6 +21112,7 @@ SOFTWARE.
 			rows = await api("projects");
 			resetAtMidnight();
 			documentStore.close(blankProject());
+			releaseSounds();
 			editorSelection.track = 3;
 			editorNavigation.tab = "projects";
 			sessionState.saveState = "Чернетка · до першої зміни";

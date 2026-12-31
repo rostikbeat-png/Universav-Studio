@@ -8,7 +8,7 @@ english language locale labels toggleLanguage $ copy clamp num uid seed range mo
 PACK bank pool soundName source credit styleNames sectionNames schemeNames icons waveforms
 instruments kit fxnames fx limiter track palette soundProfiles trapZone applyTrapSound
 compose projectBase blankProject create idsOf credits ac live previewNode playing clock
-token decoded hz context bytes b64 decode clipBuf prepare warm preview graph voice schedule
+token decoded cache processed hz context bytes b64 decode clipBuf prepare warm preview graph voice schedule
 stop play previewPart bounceRange bounce download readMidi offlineWrites saveNotice offlineFailures
 request store put projectRows init save listRow refreshIdentity changeRow showSaveNotice
 syncOffline storageAsked checkStorage status closeProject switchTo commit recall projectData projectFile

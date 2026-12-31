@@ -63,10 +63,26 @@ function clipId(n, x, b) {
   const end = n.to || b.duration;
   return [n.src, start, end, n.sync ? n.d * unit(x) : end - start, semi, n.rev].join(":");
 }
-// All clips that a prepared project needs, for as long as the project itself is in use. `processed` holds only the
-// latest ones of all projects, so a long song or a render that takes a while cannot rely on it.
-const projectClips = new WeakMap();
-const madeClip = (id, x) => projectClips.get(x)?.get(id) ?? processed.get(id);
+// The sounds a prepared project needs: `files` as decoded and `clips` made from them, for as long as the project itself
+// is in use. `cache`, `decoded` and `processed` are shared by all projects and lose what is not needed now, see
+// releaseSounds(), so playback and a render that takes a while cannot rely on them.
+const sounds = new WeakMap();
+const madeClip = (id, x) => sounds.get(x)?.clips.get(id) ?? processed.get(id);
+const fileOf = (id, x) => sounds.get(x)?.files.get(id) ?? cache[id];
+// A minute of stereo is 23 MB. So much may stay that the open project does not need, and so much of made clips.
+const SPARE = 256 * 2 ** 20;
+const sizeOf = (buffers) => buffers.reduce((sum, b) => sum + b.length * b.numberOfChannels * 4, 0);
+// Frees the sounds that neither the open project nor `x` needs, when they take more than `spare` bytes.
+// A sound that is needed again is decoded again.
+function releaseSounds(spare = 0, x) {
+  if (spare && sizeOf(Object.values(cache)) <= spare) return;
+  const keep = new Set([host.project(), x].flatMap((y) => y ? y.tracks.flatMap(host.samples.idsOf) : []));
+  const extra = Object.keys(cache).filter((id) => !keep.has(id));
+  if (spare && sizeOf(extra.map((id) => cache[id])) <= spare) return;
+  for (const id of extra) delete cache[id];
+  for (const id of [...decoded.keys()]) if (!keep.has(id)) decoded.delete(id);
+  for (const id of [...processed.keys()]) if (!keep.has(id.split(":")[0])) processed.delete(id);
+}
 async function clipBuf(n, x) {
   const b = await decode(n.src), id = clipId(n, x, b);
   if (!id) return b;
@@ -76,28 +92,30 @@ async function clipBuf(n, x) {
     made = stretch(b, start, end, n.sync ? n.d * unit(x) : end - start, n.shift || 0, n.rev,
       (options) => new AudioBuffer(options),
       () => Error(host.utils.tr("Некоректна тривалість кліпу")));
-    if (processed.size > 256) processed.delete(processed.keys().next().value);
     processed.set(id, made);
+    while (processed.size > 1 && (processed.size > 257 || sizeOf([...processed.values()]) > SPARE))
+      processed.delete(processed.keys().next().value);
   }
   return made;
 }
 async function prepare(x) {
-  await Promise.all(host.utils.uniq(x.tracks.flatMap(host.samples.idsOf)).map(decode));
-  const clips = new Map();
+  const ids = host.utils.uniq(x.tracks.flatMap(host.samples.idsOf)), clips = new Map();
+  const buffers = await Promise.all(ids.map(decode)), files = new Map(ids.map((id, i) => [id, buffers[i]]));
   for (let t of x.tracks) for (let n of t.notes) if (n.src) {
-    const made = await clipBuf(n, x), id = clipId(n, x, await decode(n.src));
+    const made = await clipBuf(n, x), id = clipId(n, x, files.get(n.src) ?? await decode(n.src));
     if (id) clips.set(id, made);
   }
-  projectClips.set(x, clips);
+  sounds.set(x, { files, clips });
+  return files;
 }
 function clipKey(n, x) {
-  const b = cache[n.src], id = clipId(n, x, b);
+  const b = fileOf(n.src, x), id = clipId(n, x, b);
   return id && madeClip(id, x) || b;
 }
 let cache = {};
 async function warm(x) {
-  await prepare(x);
-  for (let id of host.utils.uniq(x.tracks.flatMap(host.samples.idsOf))) cache[id] = await decode(id);
+  for (const [id, b] of await prepare(x)) cache[id] = b;
+  releaseSounds(SPARE, x);
 }
 function preview(b) {
   let c = context();
@@ -168,7 +186,7 @@ function graph(c, x, dest, stem = -1, raw = false) {
     const t = x.tracks.find((t) => t.rack.includes(f));
     if (!t || t.rack.slice(0, t.rack.indexOf(f)).some((e) => (e.id === 'comp' || e.id === 'double') && inPath(e))) return false;
     return t.notes.every((n) => {
-      const id = host.samples.noteSample(t, n), b = cache[id] && (n.src ? clipKey(n, x) : cache[id]);
+      const id = host.samples.noteSample(t, n), b = id && fileOf(id, x) && (n.src ? clipKey(n, x) : fileOf(id, x));
       return n.muted || !b || b.numberOfChannels === 1;
     });
   };
@@ -508,11 +526,12 @@ function voice(c, t, n, time, bus, u, x, nodes, offset = 0, samples = null, cros
     o.connect(sat);sat.connect(g).connect(bus);nodes.push(o);if(c===ac)o.onended=()=>o.done=true;o.start(at);o.stop(at+d+r+.01);return;
   }
   let id = host.samples.noteSample(t,n);
-  if (id && cache[id]) {
+  const file = id && fileOf(id, x);
+  if (file) {
     const synth = [at, bus];
     if (samples) [at, bus] = samples;
     let o = c.createBufferSource(),
-      b = n.src ? clipKey(n, x) : cache[id];
+      b = n.src ? clipKey(n, x) : file;
     o.buffer = b;
     let rate = n.src || t.map[n.n] ? 1 : 2 ** ((n.n - (zone?.root ?? host.samples.bank[id].n ?? 60)) / 12);
     o.playbackRate.value = rate;
@@ -941,5 +960,5 @@ function endNote(held) {
 }
 
 export { ac, audible, b64, beginNote, bounce, bounceRange, bytes, cache, clipBuf, context, decode, decoded,
-  delaysOf, endNote, graph, live, play, playing, preview, previewNode, previewPart, renderNotes, schedule, silencePreview,
+  delaysOf, endNote, graph, live, play, playing, preview, previewNode, previewPart, releaseSounds, renderNotes, schedule, silencePreview,
   stop, togglePlay, voice, warm };

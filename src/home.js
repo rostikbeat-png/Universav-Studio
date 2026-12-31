@@ -1,7 +1,7 @@
 import { refreshProject } from './workspace.js';
 import { localDesk } from './account.js';
 import { archiveCodec } from './archive.js';
-import { playing, previewPart, stop } from './audio.js';
+import { playing, previewPart, releaseSounds, stop } from './audio.js';
 import { stopSound } from './desk.js';
 import { timerLabel } from './desktop.js';
 import { locale, tr } from './i18n.js';
@@ -159,7 +159,7 @@ async function projectAction(id, op, value) {
     if (documentStore.project.id === id) documentStore.project.name = value;
   } else if (op === 'trash') {
     await changeRow(id, row => ({ ...row, removed: Date.now() }));
-    if (documentStore.project.id === id) documentStore.close(blankProject());
+    if (documentStore.project.id === id) { documentStore.close(blankProject()); releaseSounds(); }
   }
   refreshProject();
 }

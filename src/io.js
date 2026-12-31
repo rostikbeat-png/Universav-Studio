@@ -1,7 +1,7 @@
 import { refreshProject } from './workspace.js';
 import { archiveCodec } from './archive.js';
 import { localDesk } from './account.js';
-import { b64, bytes, context, decode, decoded, live, play, playing, stop } from './audio.js';
+import { b64, bytes, context, decode, decoded, live, play, playing, releaseSounds, stop } from './audio.js';
 import { stopSound } from './desk.js';
 import { drawProducer, transportUI, updateUndo } from './desktop.js';
 import { current } from './editor.js';
@@ -320,11 +320,13 @@ function resetEditorView() {
 function closeProject() {
   resetEditorView();
   documentStore.close(blankProject());
+  releaseSounds();
   navTo("projects");
 }
 function switchTo(x, h = [], persist = true) {
   resetEditorView();
   documentStore.open(x, h);
+  releaseSounds();
   if (persist) save();
   refreshProject();
 }
