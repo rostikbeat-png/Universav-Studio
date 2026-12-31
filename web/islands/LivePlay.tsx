@@ -1,4 +1,4 @@
-import { useId, useRef } from 'react';
+import { useRef } from 'react';
 import { studio, useStudioSelector } from '../studio';
 import { show } from '../nativeChange';
 import { StudioIcon } from '../StudioIcon';
@@ -49,7 +49,7 @@ const steps: Record<number, string> = { 4: '1/4', 2: '1/8', 1: '1/16', .5: '1/32
 
 export function CountIn() {
   useNews();
-  const id = useId(), panel = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null);
+  const id = 'clickMenu', panel = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null);
   const { countIn, volume, accent, grid, step, tapped, bpm } = actions.metronomeView();
   const label = tr("Метроном і відлік");
   // The panel is above the page, so the bar cannot cut it off. Its place is set when it opens.

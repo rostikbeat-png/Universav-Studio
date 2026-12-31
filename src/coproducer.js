@@ -1,7 +1,7 @@
 import { localDesk } from './account.js';
 import { labels, language, tr } from './i18n.js';
 import { bpms, create, mode, sectionLabel, seed, styleNames } from './music.js';
-import { aiTasks, freeEngines, gptModels, keys, mixModels, originalFocus, originalGenres, parseKey, patterns, pitch,
+import { aiTasks, fallbackGenre, freeEngines, gptModels, keys, mixModels, originalFocus, originalGenres, parseKey, patterns, pitch,
   planPlace, planSections, planVelocity, qwenModels, secAt, talkConsent, validateBlueprint } from './offline-core.ts';
 import { documentStore, hosted } from './state.js';
 
@@ -207,7 +207,7 @@ const coProducer = (() => {
     // They know no artists, so a style without a genre needs a model.
     if (!cfg.genre && /(?:^|\s)(?:у|в) стил|(?:^|\s)як (?:у|в) |style of|sounds? like|type beat/i.test(input))
       throw Error(t("Правила студії не знають виконавців. Назвіть жанр або оберіть у списку модель ШІ: вона зрозуміє.","The studio rules do not know artists. Name a genre or choose an AI model in the list: it will understand."));
-    const genre = cfg.genre || "ambient", index = originalGenres.indexOf(genre);
+    const genre = cfg.genre || fallbackGenre(input), index = originalGenres.indexOf(genre);
     const key = (cfg.key || (index===6?"C major":"D minor")).split(" ");
     const focus = ["ambient","cinematic strings","lo-fi"].includes(genre)?"atmosphere":
       ["house","dnb","hard techno","drill","phonk","dark trap"].includes(genre)?"bass":"lead";

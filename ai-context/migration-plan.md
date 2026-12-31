@@ -1,6 +1,6 @@
 # Migration plan
 
-Updated for version 0.18 (29 December 2026). Unfinished work and the order of the next tasks: section 4 of `docs/HANDOFF.md`.
+Updated for version 0.18 (31 December 2026). Unfinished work and the order of the next tasks: section 4 of `docs/HANDOFF.md`.
 
 Do the steps in order. One step = one branch = one review. Mark a step with `[x]` only when its check passes. If a step says **ask**, the project owner decides.
 
@@ -18,6 +18,22 @@ Do the steps in order. One step = one branch = one review. Mark a step with `[x]
 | Package manager | npm | Comes with Node |
 
 The owner can change a decision. Then change this table first.
+
+## Phase R. A studio like Veena (owner, 31 December 2026)
+
+The owner wants the studio to be as close as possible to https://daw.veena.studio/ in layout, workflow and abilities, with our own name, code, icons, texts and sounds. The audio engine, the Node server and SQLite stay. Rules of the look: `ai-context/design.md`.
+
+- [x] **R.1 One palette**, black and blue, in `src/tokens.css`.
+- [x] **R.2 The studio page**: rail, sound library, timeline, one lower editor (piano roll or beat, mixer, effects, lyrics), producer on the right, phone layout.
+- [x] **R.3 English interface only.** Ukrainian is off, not deleted.
+- [x] **R.4 Producer as a chat** over `/api/assistant`: options to listen to, apply or skip, a report, history kept with the project. Check: `tests/chat-browser.mjs`, `tests/assistant-api.mjs`.
+- [x] **R.5 Start page, projects, templates, sharing roles, account, export with progress, help.**
+- [x] **R.6 Sound**: more effects, automation curves, crossfades. Old projects build the same audio graph as before.
+- [x] **R.7 Playing by hand**: letter keys, Web MIDI, recording of notes, count-in, tap tempo. Check: `tests/play-browser.mjs`.
+- [x] **R.8 Mix & Master**: roles of the parts, automatic mix, master that matches a genre or a reference. Check: `tests/mix-browser.mjs`.
+- [ ] **R.9 The owner tries it**: the chat with a real model, beats and mixes by ear, a MIDI keyboard, a microphone.
+- [ ] **R.10 MP3 export (ask).** It needs an encoder as a new dependency.
+- [ ] **R.11 More free credits a day (ask).** `STUDIO_FREE_DAILY_CREDITS` is 8, a whole beat costs 4.
 
 ## Phase A. AI producer (first, owner's choice of 28 December 2026)
 

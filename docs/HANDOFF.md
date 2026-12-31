@@ -1,8 +1,17 @@
 # Universal Studio 0.18: technical handoff
 
-State of 30 December 2026. **To continue the work, read section 4 first.** Step statuses live in [migration-plan.md](../ai-context/migration-plan.md), the structure of the code in [architecture.md](../ai-context/architecture.md). If this file and the code disagree, trust the code.
+State of 31 December 2026. **To continue the work, read section 4 first.** Step statuses live in [migration-plan.md](../ai-context/migration-plan.md), the structure of the code in [architecture.md](../ai-context/architecture.md). If this file and the code disagree, trust the code.
 
 ## 1. Where the project stands
+
+**New direction since 31 December 2026:** the studio follows Veena in layout and workflow, see phase R in the plan. The work is on the branch `redesign` and its last merge on `agent-play`, nothing of it is pushed. The last run of `verify.mjs` was in a git worktree from a temporary copy of the script: 71 checks ok, only the browser smoke failed, because the copy did not find its neighbour file. The smoke passed when it was run from its own place. There is no fully green RESULT line for this state yet, and the parity of `build.py` was skipped. The numbers in section 2 are older and belong to `e4a332a`.
+
+Known limits of the new parts:
+- The master of a song of 24 bars took 36 s. It adds 8 dB at most, so a quiet mix can miss its target; the window says so.
+- There is one reverb: room, plate and hall change only its amount.
+- A sidechain effect without a source does nothing. A copied or restored project comes without its chat.
+- Only the owner of a project can send requests to the AI in it.
+- In a git worktree without its own `node_modules`, `verify.mjs` stops at the build. Run it from the main folder.
 
 Browser DAW with an AI CoProducer. The same code gives an offline page (`dist/Studio.html`, IndexedDB) and a server (Node 24, SQLite, optional Docker).
 

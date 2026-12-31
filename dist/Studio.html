@@ -3710,7 +3710,12 @@ SOFTWARE.
 		/r\s*&\s*b/,
 		/afro(?:beats?)?|dancehall|афро(?:біт)?|денсхол/,
 		/ambient|ембієнт/
-	].map((re) => new RegExp(String.raw`(?:^|[^\p{L}\p{M}\p{N}_])(?:${re.source})(?![\p{L}\p{M}\p{N}_])`, "iu"));
+	].map(wholeWord);
+	var beatWords = wholeWord(/hip[\s‐‑-]*hop|хіп[\s‐‑-]*хоп(?:у|ом|ов(?:ий|ого))?|rap|реп(?:у|ом|ов(?:ий|ого))?|beats?|біт(?:а|у|ом|и)?/);
+	function wholeWord(re) {
+		return new RegExp(String.raw`(?:^|[^\p{L}\p{M}\p{N}_])(?:${re.source})(?![\p{L}\p{M}\p{N}_])`, "iu");
+	}
+	var fallbackGenre = (q) => beatWords.test(q) ? "boom bap" : "ambient";
 	function parseKey(q) {
 		let m = q.match(/(?:^|\s)([a-g])([#♯b♭]?)[- ]*(minor|major|moll|dur|мінор|мажор|m)(?:$|[\s,.])/i);
 		return m ? {
@@ -12913,7 +12918,7 @@ SOFTWARE.
 		function localBlueprint(input) {
 			const cfg = promptParams(input);
 			if (!cfg.genre && /(?:^|\s)(?:у|в) стил|(?:^|\s)як (?:у|в) |style of|sounds? like|type beat/i.test(input)) throw Error(t("Правила студії не знають виконавців. Назвіть жанр або оберіть у списку модель ШІ: вона зрозуміє.", "The studio rules do not know artists. Name a genre or choose an AI model in the list: it will understand."));
-			const genre = cfg.genre || "ambient", index = originalGenres.indexOf(genre);
+			const genre = cfg.genre || fallbackGenre(input), index = originalGenres.indexOf(genre);
 			const key = (cfg.key || (index === 6 ? "C major" : "D minor")).split(" ");
 			const focus = [
 				"ambient",
@@ -25482,7 +25487,7 @@ SOFTWARE.
 	};
 	function CountIn() {
 		useNews();
-		const id = import_react.useId(), panel = import_react.useRef(null), button = import_react.useRef(null);
+		const id = "clickMenu", panel = import_react.useRef(null), button = import_react.useRef(null);
 		const { countIn, volume, accent, grid, step, tapped, bpm } = actions$35.metronomeView();
 		const label = tr$36("Метроном і відлік");
 		const place = () => {

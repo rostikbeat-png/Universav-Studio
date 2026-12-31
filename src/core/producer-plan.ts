@@ -24,7 +24,14 @@ export const patterns = [
   /r\s*&\s*b/,
   /afro(?:beats?)?|dancehall|афро(?:біт)?|денсхол/,
   /ambient|ембієнт/,
-].map(re => new RegExp(String.raw`(?:^|[^\p{L}\p{M}\p{N}_])(?:${re.source})(?![\p{L}\p{M}\p{N}_])`, 'iu'));
+].map(wholeWord);
+// The rules have no style of this name. The nearest one is boom bap, ambient has no drums.
+const beatWords = wholeWord(/hip[\s‐‑-]*hop|хіп[\s‐‑-]*хоп(?:у|ом|ов(?:ий|ого))?|rap|реп(?:у|ом|ов(?:ий|ого))?|beats?|біт(?:а|у|ом|и)?/);
+function wholeWord(re: RegExp) {
+  return new RegExp(String.raw`(?:^|[^\p{L}\p{M}\p{N}_])(?:${re.source})(?![\p{L}\p{M}\p{N}_])`, 'iu');
+}
+// The style of a new song when the words name none of the list.
+export const fallbackGenre = (q: string) => beatWords.test(q) ? 'boom bap' : 'ambient';
 // Reads a key such as "F# minor" or "Bb мажор". Without one the result is empty.
 export function parseKey(q: string): Partial<Tonality> {
   let m = q.match(

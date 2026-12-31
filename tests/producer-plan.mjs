@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { followSections, parseKey, parseRequest, patterns, ruleEdits, transpose } from '../src/core/producer-plan.ts';
+import { fallbackGenre, followSections, parseKey, parseRequest, patterns, ruleEdits, transpose } from '../src/core/producer-plan.ts';
 import { rand } from '../src/core/composition.ts';
 import { originalGenres } from '../src/mix-plan.mjs';
 
@@ -32,6 +32,12 @@ for (const [q, style] of [['«ПОП-хіт»', 6], ['ло-фай', 5], ['Кін
   ['lo‑fi', 5], ["drum'n'bass", 9], ['average energy, Rage!', 3], ['попередній такт, стиль рок', 11]]) {
   request(q, { style });
 }
+for (const q of ['зроби хіп-хоп біт 92 BPM', 'make a hip-hop beat', 'Hip Hop', 'запиши реп', 'створи новий біт']) {
+  request(q, { style: -1 });
+  assert.equal(fallbackGenre(q), 'boom bap', q);
+}
+request('lo-fi hip hop beat', { style: 5 });
+for (const q of ['спокійна музика для сну', 'репетиція', 'wrap it up', 'орбіта']) assert.equal(fallbackGenre(q), 'ambient', q);
 for (const [q, key, mode] of [['C мажор', 0, 'major'], ['a moll', 9, 'minor'], ['у d мінор, швидше', 2, 'minor'],
   ['C♯ minor', 1, 'minor'], ['cb dur', 11, 'major'], ['B# major', 0, 'major'], ['Am', 9, 'minor']])
   assert.deepEqual(parseKey(q), { key, mode }, q);
