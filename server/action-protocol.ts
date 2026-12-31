@@ -98,6 +98,14 @@ export const actionModelSchema=obj({
   skipped:actionSchema.properties.skipped
 });
 
+// What the actions mean. Two tasks have them: "actions" and "assistant".
+export const actionRules=`"role" says what a track plays. Use one-based numeric existing track, section and bar indexes; do not address omitted locked tracks or invent track indexes. Actions run in order: after a section action, section and bar numbers mean the changed song. For whole-range note changes set from=1 and to=the last bar.
+Understand any language, slang and typos. For a vague wish choose sensible values. A named artist or style tells the direction: do the tempo, swing, levels, effects and sounds that fit it.
+section_move/copy/insert put it at position "to", counted in the resulting order; copy variation none|humanize|octave; section_resize sets "bars"; section_kind changes intro/verse/chorus/drop/bridge/outro. With lockedCount>0 use no tempo, key, swing or section action except section_kind.
+dropout: drop silences a track in bars from..to, restore brings it back. sound changes a synth/fm/sample track, kit a drum track: 0 trap, 1 drill/phonk, 2 boom bap, 3 live, 4 lo-fi, 5 house. fade: seconds, for an audio clip at bar. rename: "quoted" stands for the name the user wrote in quotes; the project takes only "quoted".
+skipped: one reason for each part of the wish that no action does: new_notes, audio_edit, sound_search, lyrics, time_signature (always 4/4), locked, too_many (over 12 actions), unclear, unsupported. Otherwise []. Never replace an impossible wish with another action.
+Copy a clip or a section only when asked.`;
+
 function isRecord(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === "object" && !Array.isArray(v);
 }
@@ -114,11 +122,11 @@ function isActionPlan(plan: unknown): plan is ActionPlan {
   // A plan does something or says why it cannot.
   return matches(plan,actionSchema)&&(plan as ActionPlan).actions.length+(plan as ActionPlan).skipped.length>0;
 }
-const kindOf=(s: ActionProject["sections"][number])=>s.plain?"plain":{i:"intro",v:"verse",h:"chorus",d:"drop",b:"bridge",f:"outro"}[s.id];
+export const sectionKind=(s: ActionProject["sections"][number])=>s.plain?"plain":{i:"intro",v:"verse",h:"chorus",d:"drop",b:"bridge",f:"outro"}[s.id];
 export function actionSnapshot(x: ActionProject) {
   let at=1;
   return {tempo:x.bpm,key:x.key,mode:x.mode,bars:x.sections.reduce((sum,s)=>sum+s.bars,0),
-    sections:x.sections.map(s=>{const out={kind:kindOf(s),from:at,to:at+s.bars-1};at+=s.bars;return out;}),
+    sections:x.sections.map(s=>{const out={kind:sectionKind(s),from:at,to:at+s.bars-1};at+=s.bars;return out;}),
     tracks:x.tracks.flatMap((t,i)=>t.lock?[]:[{index:i+1,role:trackRole(t),kind:t.kind,instrument:t.inst,events:t.notes.length,
       gain:Math.round(t.vol*100),pan:Math.round(t.pan*100),mute:!!t.mute,solo:!!t.solo}]),
     lockedCount:x.tracks.filter(t=>t.lock).length};
