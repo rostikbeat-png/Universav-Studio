@@ -19,6 +19,8 @@ export * from './core/part-options.ts';
 export * from './core/beat-sounds.ts';
 export * from './core/beat.ts';
 export * from './core/producer-talk.ts';
+export * from './core/producer-wish.ts';
+export * from './core/song-snapshot.ts';
 export * from './core/reference-analysis.ts';
 export * from './core/vocal-pitch.ts';
 export * from './core/project-similarity.ts';

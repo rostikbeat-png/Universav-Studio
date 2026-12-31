@@ -122,11 +122,11 @@ function isActionPlan(plan: unknown): plan is ActionPlan {
   // A plan does something or says why it cannot.
   return matches(plan,actionSchema)&&(plan as ActionPlan).actions.length+(plan as ActionPlan).skipped.length>0;
 }
-export const sectionKind=(s: ActionProject["sections"][number])=>s.plain?"plain":{i:"intro",v:"verse",h:"chorus",d:"drop",b:"bridge",f:"outro"}[s.id];
+const kindOf=(s: ActionProject["sections"][number])=>s.plain?"plain":{i:"intro",v:"verse",h:"chorus",d:"drop",b:"bridge",f:"outro"}[s.id];
 export function actionSnapshot(x: ActionProject) {
   let at=1;
   return {tempo:x.bpm,key:x.key,mode:x.mode,bars:x.sections.reduce((sum,s)=>sum+s.bars,0),
-    sections:x.sections.map(s=>{const out={kind:sectionKind(s),from:at,to:at+s.bars-1};at+=s.bars;return out;}),
+    sections:x.sections.map(s=>{const out={kind:kindOf(s),from:at,to:at+s.bars-1};at+=s.bars;return out;}),
     tracks:x.tracks.flatMap((t,i)=>t.lock?[]:[{index:i+1,role:trackRole(t),kind:t.kind,instrument:t.inst,events:t.notes.length,
       gain:Math.round(t.vol*100),pan:Math.round(t.pan*100),mute:!!t.mute,solo:!!t.solo}]),
     lockedCount:x.tracks.filter(t=>t.lock).length};

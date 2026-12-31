@@ -4,7 +4,8 @@ import { check, text } from './projects.ts';
 import { configuredProvider,openaiPolicy,verifiedOpenaiUser } from './provider.ts';
 import { freePolicy,verifiedFreeUser } from './free-providers.ts';
 import { safeBrief } from './brief.ts';
-import { assistantSnapshot, repairAssistant, validateAssistant } from './assistant-protocol.ts';
+import { repairAssistant, validateAssistant } from './assistant-protocol.ts';
+import { assistantSnapshot } from '../src/core/song-snapshot.ts';
 import { actionSnapshot, repairActions, validateActions } from './action-protocol.ts';
 import { repairBeat, repairBlueprint, repairMix, repairParts } from './plan-repair.ts';
 import { partContext, partEffort, validatePartRequest, validateParts } from './part-protocol.ts';
@@ -335,7 +336,7 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
       uuid(body.request) && text(body.prompt,400) && safeBrief(body.prompt),
       400,'Потрібні модель, згода та короткий запит без посилань, адрес і файлів.');
     const conversation = talks ? body.context : undefined;
-    check(conversation===undefined || validTalk(conversation,task),400,'Попередні запити не вдалося прочитати. Натисніть «Почати спочатку» й надішліть ще раз.');
+    check(conversation===undefined || validTalk(conversation,task),400,'Попередні запити не вдалося прочитати. Очистіть чат і надішліть ще раз.');
     permit(user,choice);
     const project = read();
     let part: PartRequest | undefined;
@@ -346,7 +347,7 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
     check(!conversation?.target || talkPlaceExists(project,conversation.target),400,'Вибраної доріжки або тактів уже немає чи доріжку заблоковано. Виберіть інше місце.');
     const sent = {...context(project,part,talk),...(conversation?{context:conversation}:{})};
     check(!conversation?.previous || inputOf({model:body.model,prompt:body.prompt,...sent}).length<=talkLimits.input,
-      400,'Проєкт завеликий, щоб надсилати ще й попередні запити. Натисніть «Почати спочатку» й надішліть ще раз.');
+      400,'Проєкт завеликий, щоб надсилати ще й попередні запити. Очистіть чат і надішліть ще раз.');
     check(task!=='mix' || mixSnapshot(project).tracks.length,409,'Усі доріжки захищено');
     if(free) {
       check(choice!.tasks.includes(task),400,'Selected free model does not support this task.');
