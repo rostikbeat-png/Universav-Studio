@@ -11,8 +11,9 @@ import { project } from './project.mjs';
 const dir = mkdtempSync(resolve('tests/local-'));
 const file = resolve(dir,'test.sqlite');
 let now = Date.UTC(2026,1,1,23,59), app, origin;
+const log = [];
 async function begin() {
-  app = studio({file:pathToFileURL(file),daily:2,clock:()=>now});
+  app = studio({file:pathToFileURL(file),daily:2,clock:()=>now,log:line=>log.push(line)});
   app.listen(0,'127.0.0.1');
   await once(app,'listening');
   origin = `http://127.0.0.1:${app.address().port}`;
@@ -190,6 +191,27 @@ try {
     await lib('purge',A,{id:team.id});
     await lib('restore',A,{id:team.id},404);
     console.log('PASS restore from the trash keeps the address, version, members and chat of a project');
+  }
+
+  // An unexpected failure leaves a line for the owner of the server, without anything of the user in it.
+  {
+    assert.deepEqual(log,[],'refused requests are not failures');
+    const row=(await call('projects','POST',A,{project})).body,at='projects/'+row.id;
+    const broken=data=>{const db=new DatabaseSync(file);db.prepare('UPDATE projects SET data=? WHERE id=?').run(data,row.id);db.close();};
+    broken('Private words {\n    at secret/place.ts:1:1');
+    assert.deepEqual((await call(at,'GET',A,undefined,500)).body,{error:'Помилка локального сервера'});
+    assert.equal(log.length,1);
+    assert.match(log[0],/^2026-\d\d-\d\dT[\d:.]+Z 500 GET \/api\/projects\/:id SyntaxError at .*server\/projects\.[jt]s:\d+:\d+/);
+    for(const word of ['Private','secret',row.id])assert.ok(!log[0].includes(word),log[0]);
+    // A page that asks again and again does not fill the disk.
+    for(let i=0;i<30;i++)await call(at,'GET',A,undefined,500);
+    assert.equal(log.length,20);
+    now+=60000;
+    await call(at,'GET',A,undefined,500);
+    assert.deepEqual([log.length,log[20].endsWith('500 and 11 more before')],[22,true]);
+    broken(JSON.stringify(project));
+    await call(at,'DELETE',A,row);await lib('purge',A,{id:row.id});
+    console.log('PASS log of failures: route and place in the code, no data of the user, at most 20 lines a minute');
   }
 
   await call(path,'GET',A,undefined,404);

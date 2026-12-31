@@ -14,6 +14,7 @@ import { audioSchema, partBytes, readPart, storePart } from './audio.ts';
 import { normalizeEmail, oauth, trustedOrigin } from './oauth.ts';
 import { assistant } from './ai.ts';
 import { chatBytes, chatRoute, chatSchema } from './chat.ts';
+import { failureLog } from './failures.ts';
 import { assistantApprovalBytes } from './assistant-protocol.ts';
 import { beatRequestBytes } from './beat-protocol.ts';
 import { partApprovalBytes } from './part-protocol.ts';
@@ -23,7 +24,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AssistantOptions } from './ai.ts';
 
 type StudioOptions = Partial<Omit<AssistantOptions,'db'>> & {
-  file: string | URL; soundFetch?: typeof fetch; standalone?: string;
+  file: string | URL; soundFetch?: typeof fetch; standalone?: string; log?: (line: string) => void;
 };
 type Session = {id:number; name:string; email:string; period:number; spent:number; google:string|null};
 type Account = {id:number; salt:string|null; hash:Uint8Array|null};
@@ -69,7 +70,7 @@ async function json(req: IncomingMessage, limit: number) {
   return data as Record<string,unknown>;
 }
 
-export function studio({file, standalone = readFileSync(new URL('../dist/Studio.html',import.meta.url),'utf8'), daily = 8, clock = Date.now, env = {}, provider, timeout, soundFetch, lookup}: StudioOptions) {
+export function studio({file, standalone = readFileSync(new URL('../dist/Studio.html',import.meta.url),'utf8'), daily = 8, clock = Date.now, env = {}, provider, timeout, soundFetch, lookup, log = console.error}: StudioOptions) {
   const external = trustedOrigin(env.STUDIO_HTTPS_ORIGIN);
   const localOrigin = env.STUDIO_LOCAL_ORIGIN;
   let auth: ReturnType<typeof oauth> | undefined;
@@ -263,6 +264,7 @@ export function studio({file, standalone = readFileSync(new URL('../dist/Studio.
       return result;
     } catch (e) { db.exec('ROLLBACK'); throw e; }
   }
+  const failed = failureLog(log,clock);
   const server = createServer({requestTimeout:30000},async (req,res) => {
     res.setHeader('Cache-Control','no-store');
     res.setHeader('X-Content-Type-Options','nosniff');
@@ -274,6 +276,8 @@ export function studio({file, standalone = readFileSync(new URL('../dist/Studio.
     } catch (error) {
       const e = error as Error & {status?:number; missing?:string[]; retry?:number};
       res.statusCode = e.status || 500;
+      // A browser that left in the middle of its own request is not a failure of the server.
+      if (res.statusCode === 500 && (req.complete || !req.destroyed)) failed(req.method ?? '',req.url ?? '',error);
       res.end(JSON.stringify({error:e.status ? e.message : 'Помилка локального сервера',missing:e.missing,retry:e.retry}));
     }
   });
