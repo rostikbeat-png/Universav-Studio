@@ -167,6 +167,31 @@ try {
   assert.equal((await lib('bin',A)).body.length,1);
   console.log('PASS sharing, revoke, conflict, restore, independent duplicate, bin');
 
+  // A project comes back from the trash as it was: the same address and version, its members and its chat.
+  {
+    const team=(await call('projects','POST',A,{project})).body,at='projects/'+team.id,say=(who,text)=>call(at+'/chat','POST',who,{message:{id:crypto.randomUUID(),role:'user',text}});
+    const seen=async who=>(await call(at+'/chat','GET',who)).body.messages.map(m=>[m.text,m.mine]);
+    await lib('invite',A,{id:team.id,email:b.email});
+    await say(A,'Перше');await say(B,'Друге');await say(A,'Третє');
+    const last=(await call(at,'PUT',B,{version:team.version,project:{...project,memo:'Team'}})).body;
+    for(const role of ['editor','listener']){
+      await lib('role',A,{id:team.id,email:b.email,role});
+      await call(at,'DELETE',A,last);
+      for(const who of [A,B]){await call(at,'GET',who,undefined,404);await call(at+'/chat','GET',who,undefined,404);}
+      await lib('restore',B,{id:team.id},404);
+      const back=(await lib('restore',A,{id:team.id})).body;
+      assert.deepEqual([back.id,back.version],[team.id,last.version]);
+      assert.equal((await call(at,'GET',B)).body.project.memo,'Team');
+      assert.deepEqual((await lib('members',A,{id:team.id})).body.map(m=>[m.email,m.role]),[[b.email,role]]);
+      assert.deepEqual(await seen(A),[['Перше',true],['Друге',false],['Третє',true]]);
+      assert.deepEqual(await seen(B),[['Перше',false],['Друге',true],['Третє',false]]);
+    }
+    await call(at,'DELETE',A,last);
+    await lib('purge',A,{id:team.id});
+    await lib('restore',A,{id:team.id},404);
+    console.log('PASS restore from the trash keeps the address, version, members and chat of a project');
+  }
+
   await call(path,'GET',A,undefined,404);
   for (let i=0;i<64;i++) await call('projects','POST',A,{project});
   await call('projects','POST',A,{project},413);

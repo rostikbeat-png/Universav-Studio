@@ -179,7 +179,7 @@ try {
   assert.equal(binned.bytes, head.bytes);
   const restored = await call('library/restore', 'POST', B, { id: first.id });
   assert.ok((await send(`projects/${restored.id}/audio/${h2}`, 'GET', B)).data.equals(two));
-  const twin = await call('library/copy', 'POST', B, { id: restored.id, version: 1 });
+  const twin = await call('library/copy', 'POST', B, { id: restored.id, version: restored.version });
   await call('projects/' + restored.id, 'DELETE', B, restored);
   await call('library/purge', 'POST', B, { id: restored.id });
   assert.ok((await send(`projects/${twin.id}/audio/${h2}`, 'GET', B)).data.equals(two), 'the copy keeps its audio');
@@ -228,6 +228,8 @@ try {
   {
     const db = new DatabaseSync(file);
     db.prepare('DELETE FROM bin WHERE id=?').run(purged.id);
+    // The trash of such a server has no saved version.
+    db.prepare('DELETE FROM bin_version WHERE project=?').run(archived.id);
     db.close();
   }
   await begin();
@@ -235,6 +237,7 @@ try {
   assert.ok(!hashes().includes(orphan));
   assert.ok(hashes().includes(pending), 'an upload still waiting for its project survives');
   const restoredSound = await call('library/restore', 'POST', D, { id: archived.id });
+  assert.deepEqual([restoredSound.id === archived.id, restoredSound.version], [false, 1]);
   assert.ok((await send(`projects/${restoredSound.id}/audio/${keep}`, 'GET', D)).data.equals(one));
   assert.ok((await send(`projects/${taken.id}/audio/${h2}`, 'GET', E)).data.equals(two));
   console.log('PASS restart removes only abandoned audio after a purge by an older server');

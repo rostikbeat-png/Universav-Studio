@@ -90,9 +90,11 @@ export function accounts(db: DatabaseSync,clock: () => number,{attempt,derive}: 
     db.prepare('DELETE FROM audio WHERE owner=?').run(id);
     db.prepare('DELETE FROM editors WHERE member=?').run(id);
     db.prepare('DELETE FROM listeners WHERE member=?').run(id);
+    db.prepare('DELETE FROM bin_members WHERE member=?').run(id);
     db.prepare('DELETE FROM mix_requests WHERE owner=?').run(id);
     // Wishes written in a project of somebody else.
     db.prepare('DELETE FROM producer_chat WHERE author=?').run(id);
+    db.prepare('DELETE FROM bin_chat WHERE author=?').run(id);
     db.prepare('DELETE FROM sessions WHERE owner=?').run(id);
     db.prepare('DELETE FROM identities WHERE owner=?').run(id);
     db.prepare('DELETE FROM users WHERE id=?').run(id);

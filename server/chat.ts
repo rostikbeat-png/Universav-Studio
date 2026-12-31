@@ -1,5 +1,5 @@
 // The history of the chat with the producer. It belongs to the project: who can open the project can read it, and it
-// goes away with the project. Only what the user saw is here. The text of a message never leaves for a model from here.
+// goes to the trash and comes back with the project. Only what the user saw is here. The text of a message never leaves for a model from here.
 import { check } from './projects.ts';
 import { accessible } from './library.ts';
 import type { DatabaseSync } from 'node:sqlite';

@@ -167,7 +167,7 @@ async function settings({ C, guest }) {
 }
 
 // Tables with rows of a user. A new one also belongs in remove() of server/accounts.ts.
-const userTables = { audio: 'owner', audio_use: 'owner', bin: 'owner', editors: 'member', identities: 'owner', listeners: 'member',
+const userTables = { audio: 'owner', audio_use: 'owner', bin: 'owner', bin_chat: 'author', bin_members: 'member', editors: 'member', identities: 'owner', listeners: 'member',
   mix_requests: 'owner', producer_chat: 'author', projects: 'owner', sessions: 'owner' };
 function tablesOfUsers() {
   const found = {};
@@ -189,7 +189,12 @@ async function removal({ A, C, owner, guest, song, part }) {
   await request('projects/' + spare.id, 'DELETE', A, JSON.stringify({ version: 1 }), 200);
   await upload(randomBytes(16), A);
   await get(`projects/${song.id}/audio/${part}`, C);
-  assert.deepEqual(left(ownerId), ['audio', 'audio_use', 'bin', 'editors', 'projects', 'sessions']);
+  // A project of somebody else in the trash still knows its members and their messages.
+  const gone = await post('projects', C, { project });
+  await post('library/invite', C, { id: gone.id, email: owner.email, role: 'editor' });
+  await post(`projects/${gone.id}/chat`, A, { message: { id: randomUUID(), role: 'user', text: 'Wish' } });
+  await request('projects/' + gone.id, 'DELETE', C, JSON.stringify({ version: 1 }), 200);
+  assert.deepEqual(left(ownerId), ['audio', 'audio_use', 'bin', 'bin_chat', 'bin_members', 'editors', 'projects', 'sessions']);
 
   await post('account/delete', A, { email: guest.email, password: owner.password }, 400);
   await post('account/delete', A, { email: owner.email, password: guest.password }, 403);
@@ -199,6 +204,9 @@ async function removal({ A, C, owner, guest, song, part }) {
   assert.equal(cookie, 'us05=');
   await get('me', A, 401);
   assert.deepEqual([left(ownerId), id(owner.email)], [[], undefined]);
+  const back = await post('library/restore', C, { id: gone.id });
+  assert.deepEqual([back.id, await post('library/members', C, { id: back.id }), (await get(`projects/${back.id}/chat`, C)).messages], [gone.id, [], []]);
+  await request('projects/' + back.id, 'DELETE', C, JSON.stringify({ version: back.version }), 200);
   // The shared project is gone for its listener, everything of the listener is still there.
   await get('projects/' + song.id, C, 404);
   await get(`projects/${song.id}/audio/${part}`, C, 404);

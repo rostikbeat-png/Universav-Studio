@@ -20,7 +20,12 @@ export function librarySchema(db: DatabaseSync){
     CREATE INDEX IF NOT EXISTS by_editor ON editors(member);
     CREATE TABLE IF NOT EXISTS listeners(project TEXT REFERENCES projects(id) ON DELETE CASCADE, member INTEGER REFERENCES users, PRIMARY KEY(project,member));
     CREATE INDEX IF NOT EXISTS by_listener ON listeners(member);
-    CREATE TABLE IF NOT EXISTS previews(project TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,version INTEGER,info TEXT);`);
+    CREATE TABLE IF NOT EXISTS previews(project TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,version INTEGER,info TEXT);
+    CREATE TABLE IF NOT EXISTS bin_version(project TEXT PRIMARY KEY REFERENCES bin(id) ON DELETE CASCADE,version INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS bin_members(project TEXT NOT NULL REFERENCES bin(id) ON DELETE CASCADE,
+      member INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,role TEXT NOT NULL,PRIMARY KEY(project,member));
+    CREATE TABLE IF NOT EXISTS bin_chat(project TEXT NOT NULL REFERENCES bin(id) ON DELETE CASCADE,id TEXT NOT NULL,
+      author INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,at INTEGER NOT NULL,data TEXT NOT NULL,PRIMARY KEY(project,id));`);
 }
 // Occupancy bitmaps stay bounded even for long recordings with many MIDI events.
 function geometry(x: Project,len: number){
@@ -37,8 +42,37 @@ function expire(db: DatabaseSync,now: number){
 export function archive(db: DatabaseSync,owner: number,id: string,now: number){
   expire(db,now);
   db.prepare('INSERT INTO bin SELECT id,owner,name,?,bytes,data FROM projects WHERE owner=? AND id=?').run(now,owner,id);
+  // What the deletion of the project removes together with it: restore() brings it back.
+  db.prepare('INSERT INTO bin_version SELECT id,version FROM projects WHERE owner=? AND id=?').run(owner,id);
+  const keep=db.prepare('INSERT INTO bin_members VALUES(?,?,?)');
+  for(const {id:member,role} of members(db,id))keep.run(id,member,role);
+  db.prepare('INSERT INTO bin_chat SELECT project,id,author,at,data FROM producer_chat WHERE project=? ORDER BY rowid').run(id);
   // archive and deletion share the transaction in handle().
   check(storageUsage(db,owner,true).used<=capacity,413,'Кошик заповнений. Відновіть проєкти або звільніть місце.');
+}
+// Brings a project back under the same address and version, with its members and its chat. Shares the transaction in
+// handle(): when the account has no room for the project, it stays in the trash as it was.
+function restore(db: DatabaseSync,user: number,id: string,data: string,now: number){
+  const version=db.prepare('SELECT version FROM bin_version WHERE project=?').get(id)?.version as number|undefined;
+  const team=db.prepare('SELECT member,role FROM bin_members WHERE project=?').all(id) as {member:number; role:Role}[];
+  const chat=db.prepare('SELECT id,author,at,data FROM bin_chat WHERE project=? ORDER BY rowid').all(id) as {id:string; author:number; at:number; data:string}[];
+  // The row leaves the trash first: an address in the trash is taken.
+  db.prepare('DELETE FROM bin WHERE owner=? AND id=?').run(user,id);
+  // A project deleted by an earlier version of the server has no saved version and gets a new address, as before.
+  const row=projectRoute(db,user,null,'POST',{project:JSON.parse(data),key:version===undefined?undefined:id},now);
+  check(row&&'id' in row&&typeof row.id==='string',500);
+  const project=row.id;
+  if(version!==undefined){
+    db.prepare('UPDATE projects SET version=? WHERE owner=? AND id=?').run(version,user,project);
+    row.version=version;
+  }
+  for(const {member,role} of team)share(db,project,member,role==='listener');
+  const say=db.prepare('INSERT INTO producer_chat(project,id,author,at,data) VALUES(?,?,?,?,?)');
+  for(const m of chat)say.run(project,m.id,m.author,m.at,m.data);
+  return row;
+}
+function share(db: DatabaseSync,project: string,member: number,listener: boolean){
+  db.prepare(listener?'INSERT INTO listeners VALUES(?,?)':'INSERT INTO editors VALUES(?,?)').run(project,member);
 }
 export const listenOnly='Проєкт відкрито лише для слухання. Щоб змінювати, зробіть копію.';
 // Editors have their own table since the first sharing, listeners got a second one. A server of an
@@ -78,8 +112,8 @@ export function libraryAction(db: DatabaseSync,user: number,op: string,b: unknow
   if(op==='restore'||op==='purge'){
     const item=db.prepare('SELECT data FROM bin WHERE owner=? AND id=?').get(user,b.id);
     check(item,404);
-    const result=op==='restore'?projectRoute(db,user,null,'POST',{project:JSON.parse(item.data as string)},now):{};
-    db.prepare('DELETE FROM bin WHERE owner=? AND id=?').run(user,b.id);
+    const result=op==='restore'?restore(db,user,b.id,item.data as string,now):{};
+    if(op==='purge')db.prepare('DELETE FROM bin WHERE owner=? AND id=?').run(user,b.id);
     releaseParts(db);
     return result;
   }
@@ -110,7 +144,7 @@ export function libraryAction(db: DatabaseSync,user: number,op: string,b: unknow
     check(member&&member!==user,400,'Потрібен інший зареєстрований користувач цього сервера.');
     if(op==='role')check(members(db,b.id).some(m=>m.id===member),404,'Цей користувач уже не має доступу.');
     forget(member);
-    if(op!=='revoke')db.prepare(wanted==='listener'?'INSERT INTO listeners VALUES(?,?)':'INSERT INTO editors VALUES(?,?)').run(b.id,member);
+    if(op!=='revoke')share(db,b.id,member,wanted==='listener');
   }
   return members(db,b.id).map(({id,...member})=>member);
 }
