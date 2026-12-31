@@ -1,13 +1,19 @@
 # Вхід у Universal Studio 0.5
 
-`Start-Local.cmd` або `node server/main.mjs` запускає Node.js 26 лише на `127.0.0.1:8767`.
-Відкрийте **http://127.0.0.1:8767/**. Порт 8766 залишено для 0.4.
+Адреса студії залежить від способу запуску. Сервер приймає лише одну точну адресу, на іншу відповідає 403.
+
+| Запуск | Адреса в браузері |
+| --- | --- |
+| Docker: `docker compose up -d --build --wait` | **http://localhost:8767/** |
+| Без Docker: `npm start` | **http://127.0.0.1:8767/** |
+
 Файл `dist/Studio.html` без сервера зберігає автономний режим без входу.
 
 Парольний вхід не потребує ключів. Зовнішній вхід потребує інтернету й дозволених cookies.
-Установлюйте змінні середовища **лише для процесу сервера** через захищені локальні засоби,
-потім перезапустіть його. Автоматичного читання `.env` немає. Не додавайте секретів у код,
-HTML, командний рядок, журнали, чат чи каталог студії. Не передавайте студії пароль Google.
+У Docker налаштування беруться з файлу `.env` поруч із `compose.yaml`; зразок у `.env.example`.
+Без Docker `.env` не читається: установлюйте змінні середовища **лише для процесу сервера** через захищені
+локальні засоби. Після зміни перезапустіть сервер, у Docker командою `docker compose up -d`.
+Не додавайте секретів у код, HTML, командний рядок, журнали, чат чи git. Не передавайте студії пароль Google.
 Доступність кнопки означає наявність локальних налаштувань; реєстрацію перевіряє сам провайдер.
 
 ## Google
@@ -16,11 +22,30 @@ HTML, командний рядок, журнали, чат чи каталог 
    Налаштуйте Google Auth Platform: Branding, Audience (за потреби додайте тестових користувачів)
    та Data Access. Студія запитує лише `openid email profile`.
 2. У Clients створіть OAuth-клієнт типу **Web application**. У **Authorized redirect URIs**
-   додайте точно `http://127.0.0.1:8767/api/auth/google/callback` без кінцевого `/`.
-   Використовуйте цю ж адресу хоста й порт у браузері. `localhost` не підходить для цієї збірки.
+   додайте точно одну з цих адрес, без кінцевого `/`:
+   - Docker: `http://localhost:8767/api/auth/google/callback`
+   - без Docker: `http://127.0.0.1:8767/api/auth/google/callback`
+   - HTTPS-домен: `<STUDIO_HTTPS_ORIGIN>/api/auth/google/callback`
 3. Задайте `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` цього вебклієнта та
-   `GOOGLE_CALLBACK` з точною адресою вище. Для майбутнього HTTPS-домену зареєструйте
-   і вкажіть натомість `<STUDIO_HTTPS_ORIGIN>/api/auth/google/callback`.
+   `GOOGLE_CALLBACK` з тією самою адресою. Студію відкривайте за тим самим хостом і портом:
+   `localhost` і `127.0.0.1` для входу є різними адресами.
+
+Якщо в Google уже записано `127.0.0.1`, а студія працює в Docker, додайте в `.env` рядок
+`STUDIO_LOCAL_ORIGIN=http://127.0.0.1:8767` і відкривайте саме цю адресу. Якщо змінюєте `STUDIO_PORT`,
+змініть порт і в адресах вище.
+
+### Якщо вхід не працює
+
+Причину пише журнал сервера: у Docker `docker compose logs studio-server`, без Docker вікно консолі.
+
+| Що видно | Що робити |
+| --- | --- |
+| Немає кнопки Google, у журналі `Google sign-in is off: …` | Виправте названий рядок налаштувань. Правильну адресу показано там само |
+| Google показує `redirect_uri_mismatch` | Адреси з `GOOGLE_CALLBACK` немає в **Authorized redirect URIs** |
+| `no cookie of this attempt in the browser` | Почніть вхід з адреси студії, указаної вище, у тому самому браузері |
+| `token request, status 401, invalid_client` | Перевірте `GOOGLE_CLIENT_ID` і `GOOGLE_CLIENT_SECRET` |
+| `unknown or expired attempt` | Минуло понад 5 хвилин або сервер перезапустився. Почніть вхід знову |
+| `time of the token, check the clock of the server` | Виправте час на комп’ютері; у Docker перезапустіть Docker Desktop |
 
 [Вебклієнти Google](https://developers.google.com/identity/protocols/oauth2/web-server) ·
 [OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect).
