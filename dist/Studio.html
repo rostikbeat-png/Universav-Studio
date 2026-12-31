@@ -9036,8 +9036,9 @@ SOFTWARE.
 	}
 	var ac, live, previewNode, playing = false, previewCursor = null, clock, token = 0, decoded = /* @__PURE__ */ new Map(), processed = /* @__PURE__ */ new Map();
 	var hz = (n) => 440 * 2 ** ((n - 69) / 12);
+	var RATE = 48e3;
 	function context() {
-		if (!ac) ac = new AudioContext();
+		if (!ac) ac = new AudioContext({ sampleRate: RATE });
 		if (ac.state === "suspended") ac.resume();
 		return ac;
 	}
@@ -9893,7 +9894,7 @@ SOFTWARE.
 	}
 	async function bounceRange(x, from, to) {
 		await warm(x);
-		const rate = 48e3, delay = delaysOf(x, -1, rate).total;
+		const rate = RATE, delay = delaysOf(x, -1, rate).total;
 		const c = new OfflineAudioContext(2, Math.ceil((to - from) * unit(x) * rate) + delay, rate);
 		const buffer = await renderNotes(c, x, graph(c, x, c.destination), from, to, to);
 		removeDelay(buffer, delay);
@@ -9901,7 +9902,7 @@ SOFTWARE.
 	}
 	async function bounce(x, stem = -1, raw = false) {
 		await warm(x);
-		let c = new OfflineAudioContext(2, Math.ceil((bars(x) * 16 * unit(x) + 2) * 48e3), 48e3);
+		let c = new OfflineAudioContext(2, Math.ceil((bars(x) * 16 * unit(x) + 2) * RATE), RATE);
 		const buffer = await renderNotes(c, x, graph(c, x, c.destination, stem, raw), 0, bars(x) * 16);
 		removeDelay(buffer, delaysOf(x, stem, c.sampleRate, raw).total);
 		return buffer;

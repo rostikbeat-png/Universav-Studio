@@ -56,5 +56,23 @@ await withStudio(async () => {
       try{return await Promise.race([bounce(x).then(()=>'no error',e=>e.message),new Promise(r=>setTimeout(r,20000,'hangs'))])}finally{OfflineAudioContext.prototype.createOscillator=own}})()`);
     assert.equal(r, 'broken note');
   });
+
+  // Many headphones and Bluetooth devices run at 44.1 kHz. The files must not be converted twice because of that.
+  await check('high notes stay clean on a 44.1 kHz device', async () => {
+    const r = await E(`(async()=>{const own=window.AudioContext,before=ac,out=[];
+      window.AudioContext=class extends own{constructor(o){super({sampleRate:44100,...o})}};ac=undefined;
+      try{for(const rate of [44100,48000])for(const hz of [1000,10000,15000]){
+        const b=new AudioBuffer({length:rate*2,sampleRate:rate,numberOfChannels:1});b.getChannelData(0).forEach((_,i,a)=>a[i]=.5*Math.sin(2*Math.PI*hz*i/rate));
+        const e=await addAsset('tone'+rate+hz+'.wav',new Uint8Array(audioWav(b,32))),x=song([audio('Tone',[{n:60,s:0,d:16,v:1,src:e.id,sync:false,shift:0}])]);
+        // Everything in half a second that is not the tone itself, against the tone.
+        const a=(await bounce(x)).getChannelData(0),n=24000;let s=0,c=0,all=0;
+        for(let i=0;i<n;i++){const w=2*Math.PI*hz*i/48000,v=a[n+i];s+=v*Math.sin(w);c+=v*Math.cos(w);all+=v*v}
+        const tone=(s*s+c*c)*2/n;out.push(10*Math.log10(Math.max(1e-20,all-tone)/tone))}
+        return out}
+      finally{await ac?.close();window.AudioContext=own;ac=before}})()`);
+    const text = r.map(v => v.toFixed(0)).join(', ') + ' dB';
+    assert.ok(r.every(v => v < -60), text);
+    return 'everything but the tone ' + text;
+  });
 });
 console.log('PASS export of large songs');

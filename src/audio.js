@@ -23,8 +23,11 @@ let ac,
   decoded = new Map(),
   processed = new Map();
 const hz = (n) => 440 * 2 ** ((n - 69) / 12);
+// The studio always works at the rate of its exports. At the rate of the device a 44.1 kHz output would have every file
+// converted twice, the second time roughly: high notes became dirty. The browser converts the output for the device.
+const RATE = 48000;
 function context() {
-  if (!ac) ac = new AudioContext();
+  if (!ac) ac = new AudioContext({ sampleRate: RATE });
   if (ac.state === "suspended") ac.resume();
   return ac;
 }
@@ -862,7 +865,7 @@ async function renderNotes(c, x, g, from, to, boundary = Infinity) {
 // The full mix between two positions, from silence at the first one.
 async function bounceRange(x, from, to) {
   await warm(x);
-  const rate = 48000, delay = delaysOf(x, -1, rate).total;
+  const rate = RATE, delay = delaysOf(x, -1, rate).total;
   const c = new OfflineAudioContext(2, Math.ceil((to - from) * unit(x) * rate) + delay, rate), g = graph(c, x, c.destination);
   const buffer = await renderNotes(c, x, g, from, to, to);
   removeDelay(buffer, delay);
@@ -872,8 +875,8 @@ async function bounce(x, stem = -1, raw = false) {
   await warm(x);
   let c = new OfflineAudioContext(
       2,
-      Math.ceil((bars(x) * 16 * unit(x) + 2) * 48000),
-      48000,
+      Math.ceil((bars(x) * 16 * unit(x) + 2) * RATE),
+      RATE,
     ),
     g = graph(c, x, c.destination, stem, raw);
   const buffer = await renderNotes(c, x, g, 0, bars(x) * 16);
