@@ -78,6 +78,13 @@ await withStudio(async () => {
     });
   });
 
+  await check('a solo does not change the automatic mix and stays on', async () => {
+    const told = await E(`(async()=>{await mixMaster.run();const a=mixMaster.view().report.after;commit('Solo',()=>{named('Соло тест').solo=true});
+      await mixMaster.run();const b=mixMaster.view().report.after;$('mixApply').click();const on=named('Соло тест').solo;recall();recall();return [a,b,on]})()`);
+    assert.deepEqual(told[0], told[1]);
+    assert.equal(told[2], true);
+  });
+
   await check('an edit during the analysis makes the result invalid', async () => {
     const error = await E(`(async()=>{const run=mixMaster.run().then(()=>'',e=>e.message);commit('Edit',()=>{p.bpm=121});return run})()`);
     assert.ok(error, 'must refuse');

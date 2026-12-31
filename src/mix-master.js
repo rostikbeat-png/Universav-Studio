@@ -44,6 +44,7 @@ const mixMaster = (() => {
     dialog.removeEventListener('close', onClose);
     forget();
     mastering.cancel();
+    stop(false);
   }
   // A change of a choice makes the prepared result out of date.
   const change = set => value => { forget(); applied = false; set(value); paint(); };
@@ -80,6 +81,8 @@ const mixMaster = (() => {
     applied = false;
     const i = ticket, s = { id:project().id, rev:documentStore.revision, signature:JSON.stringify(project()) },
       x = copy(project()), genreNow = currentGenre(), length = bars(x), barSeconds = 16 * unit(x);
+    // A solo is only for listening: the mix is made for all tracks that are switched on.
+    for (const t of x.tracks) t.solo = false;
     const list = x.tracks.map((t, index) => ({ t, index, role:roleOf(t, index) })).filter(p => active(p.t));
     if (!list.some(p => !p.t.lock)) throw Error(tr('Немає доріжок для міксування: вони порожні, вимкнені або заблоковані.'));
     busy = true;
