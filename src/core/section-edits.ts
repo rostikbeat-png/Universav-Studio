@@ -1,3 +1,4 @@
+import { cutCurve, editCurves, heldCurves, openCurve } from './automation.ts';
 import { moveSectionBack, splitAudioClip } from './clip-regions.ts';
 import { bars, unit } from './project-time.ts';
 
@@ -26,8 +27,11 @@ export function shiftSection(x: SectionSong, from: number, to: number) {
 }
 
 export function insertBars(x: SectionSong, at: number, id: SectionSong['sections'][number]['id'], count: number) {
+  // Curves hold their value through the new bars.
+  const start = (x.sections[at]?.start ?? bars(x)) * 16, curves = heldCurves(x, points => openCurve(points, start, count * 16));
   x.sections.push({ id, start: bars(x), bars: count });
   shiftSection(x, x.sections.length - 1, at);
+  curves();
 }
 
 // Deletes a section with everything that starts in it and closes the gap. A note held from an earlier
@@ -51,6 +55,7 @@ export function deleteSection(x: SectionSong, i: number) {
     for (const k of Object.keys(t.auto)) if (+k >= from) delete t.auto[k];
     return { notes: notes - t.notes.length, takes: takes - t.takes.length };
   });
+  editCurves(x, points => cutCurve(points, from * 16));
   for (const k of Object.keys(x.lyrics)) if (+k >= from) delete x.lyrics[k];
   x.sections.pop();
   return { lost, shorter, words };

@@ -6,7 +6,7 @@ import { commit, rec } from './io.js';
 import { mixMaster } from './mix-master.js';
 import { $, copy, limiter } from './music.js';
 import { audibleGains, finalLimit, genreCurve, masterModelSchema, masterTargets, masteringMetrics, masteringRule,
-  matchGains, projectSecs, qwenModels, roundMasterValue, toneBands, validMasterMetrics, validMasterProcessing,
+  toneGains, projectSecs, qwenModels, roundMasterValue, toneBands, validMasterMetrics, validMasterProcessing,
   validMasterTone } from './offline-core.ts';
 import { documentStore, editorNavigation, hosted } from './state.js';
 import { notify } from './ui.js';
@@ -74,7 +74,7 @@ const mastering=(()=>{
      delete x.master.processing;x.master.rack=x.master.rack.filter(f=>!(f.auto&&f.id==='eq8'));
      const curve=mode==='qwen'?null:wanted();
      let raw=await bounce(x,-1,true);guard(s,i);const base=metrics(raw),bands=curve&&toneBands(raw);raw=null;
-     const gains=curve&&bands?matchGains(bands,curve.bands,amount):null;
+     const gains=curve&&bands?toneGains(bands,curve.bands,amount):null;
      let tone=rule(base,target),model=tr("Локальний автоматичний");
      // The equalizer below already moves the tone.
      if(gains)tone={...tone,low:0,mid:0,high:0};

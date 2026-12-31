@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 export async function checkEditorPanes(E, wait) {
-  await E(`switchTo(blankProject(16)); current().notes.push({s:0,n:60,d:2,v:.8}); pickOnly(0); editor()`);
+  await E(`switchTo(blankProject(16)); panelState='both'; refreshProject(); current().notes.push({s:0,n:60,d:2,v:.8}); pickOnly(0); editor()`);
   assert.ok(await E(`$('field').querySelectorAll('.pitchRow').length===128 &&
     document.querySelectorAll('.pkey').length===128 && document.querySelector('.vStem.picked')!==null`));
   await E("document.querySelector('.noteEdit').click()");

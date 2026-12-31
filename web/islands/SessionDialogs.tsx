@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { studio } from '../studio';
 
 const { actions, tr } = studio;
@@ -11,32 +11,6 @@ export function SessionHistory() {
     <span className="grow">{label}</span>
     <button onClick={() => actions.rewindTo(index)}>{tr("До зміни")}</button>
   </div>).reverse();
-}
-
-function BinButton({ index, purge }: { index: number; purge: boolean }) {
-  const [busy, setBusy] = useState(false);
-  const run = async () => {
-    setBusy(true);
-    await actions.binAction(index, purge);
-    setBusy(false);
-  };
-  const place = purge ? { 'data-purge': index } : { 'data-restore': index };
-  return <button {...place} className={purge ? '' : 'primary'} disabled={busy} onClick={run}>
-    {purge ? tr("Видалити") : tr("Відновити")}
-  </button>;
-}
-
-export function TrashDialog() {
-  const { hosted, rows } = actions.binDialog();
-  return <>
-    <small>{hosted ? tr("Відновлення протягом 30 днів. Спільний доступ потрібно надати заново.")
-      : tr("Офлайн-копії зберігаються до ручного очищення.")}</small>
-    {rows.map(({ name, date }, index) => <div className="row" key={index}>
-      <b className="grow">{name}</b><small>{date}</small>
-      <BinButton index={index} purge={false}/><BinButton index={index} purge/>
-    </div>)}
-    {!rows.length && tr("Кошик порожній")}
-  </>;
 }
 
 // Library sounds are read-only. Own sounds have tags, a root note and a tempo.

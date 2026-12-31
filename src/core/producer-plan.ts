@@ -209,22 +209,6 @@ export function ruleEdits(
   return actions;
 }
 
-// Added and removed notes per track, compared by content.
-export function noteChanges(old: readonly Pick<PlanTrack, 'notes'>[], tracks: readonly Pick<PlanTrack, 'name' | 'notes'>[]) {
-  let rows: string[] = [];
-  tracks.forEach((t, i) => {
-    let before = old[i]?.notes || [],
-      after = t.notes;
-    let key = (n: PlanNote) => JSON.stringify(n),
-      A = new Set(before.map(key)),
-      B = new Set(after.map(key)),
-      plus = after.filter((n) => !A.has(key(n))).length,
-      minus = before.filter((n) => !B.has(key(n))).length;
-    if (plus || minus) rows.push(t.name + " +" + plus + " / −" + minus);
-  });
-  return rows.join(", ");
-}
-
 // Fills new sections with the bars of the old section of the same kind, repeated when it is shorter.
 export function followSections(x: Pick<Song, 'sections' | 'tracks'>, old: Song['sections']) {
   const like: Record<string, string> = { d: "h", b: "i" };

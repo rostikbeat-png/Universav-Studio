@@ -1,16 +1,18 @@
 import {vstBridge} from './vst.ts';
 import {dataRoot} from './data-root.mjs';
-import {libraryAction,accessible,dashboard,archive} from './library.ts';
-import {librarySchema} from './library.ts';
+import {libraryAction,accessible,dashboard,archive,librarySchema,listenOnly} from './library.ts';
+import {accountSchema,accounts,deviceName,passwords,sessionTime,validPassword} from './accounts.ts';
 import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
-import { randomBytes, createHash, scrypt, timingSafeEqual } from 'node:crypto';
+import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { check, text, capacity, maxBody, projectRoute, report } from './projects.ts';
 import { audioSchema, partBytes, readPart, storePart } from './audio.ts';
 import { normalizeEmail, oauth, trustedOrigin } from './oauth.ts';
 import { assistant } from './ai.ts';
+import { chatBytes, chatRoute, chatSchema } from './chat.ts';
+import { assistantApprovalBytes } from './assistant-protocol.ts';
 import { beatRequestBytes } from './beat-protocol.ts';
 import { partApprovalBytes } from './part-protocol.ts';
 import { soundLibrary } from './sounds.ts';
@@ -25,9 +27,6 @@ type Session = {id:number; name:string; email:string; period:number; spent:numbe
 type Account = {id:number; salt:string|null; hash:Uint8Array|null};
 
 const digest = (token: string) => createHash('sha256').update(token).digest('hex');
-const derive = (password: string,salt: string) => new Promise<Buffer>((resolve,reject) =>
-  scrypt(password,salt,64,{N:131072,r:8,p:1,maxmem:160*1024*1024},
-    (err,key) => err ? reject(err) : resolve(key)));
 const day = 86400000;
 async function read(req: IncomingMessage, type: RegExp, limit: number) {
   check(type.test(req.headers['content-type'] ?? ''),415);
@@ -56,8 +55,12 @@ export function studio({file, standalone = readFileSync(new URL('../dist/Studio.
   let auth: ReturnType<typeof oauth> | undefined;
   check(Number.isSafeInteger(daily) && daily >= 0 && daily <= 100000);
   if (['openai','free'].includes(env.STUDIO_AI_PROVIDER ?? '')) daily = Math.min(daily,8);
+  // The owner of the server may give more credits a day for the free engines. The limits of each engine,
+  // of a minute and of all users together stay as they are. Any other value leaves the usual number.
+  const credits = env.STUDIO_FREE_DAILY_CREDITS ?? '';
+  if (env.STUDIO_AI_PROVIDER === 'free' && /^[1-9]\d{0,2}$/.test(credits) && +credits <= 200) daily = +credits;
   const html = Buffer.from(standalone
-    .replace('<html lang="uk">','<html lang="uk" data-local="true">')
+    .replace('<html ','<html data-local="true" ')
     .replace("connect-src 'none'", "connect-src 'self'")
     .replace('Universal Studio 0.18 · Offline','Universal Studio 0.18 · Local'));
   const db = new DatabaseSync(file);
@@ -78,11 +81,14 @@ export function studio({file, standalone = readFileSync(new URL('../dist/Studio.
       bytes INTEGER,data TEXT);
     CREATE INDEX IF NOT EXISTS by_owner ON projects(owner,updated);`);
   librarySchema(db);
+  accountSchema(db);
   audioSchema(db,clock());
+  chatSchema(db);
   const vst=vstBridge(env,!!external);
   const ai = assistant({db,clock,daily,env,provider,timeout,lookup});
   const sounds = soundLibrary({fetcher:soundFetch,clock});
-  let attempts: number[] = [], hashing = 0;
+  const secrets = passwords(clock);
+  const account = accounts(db,clock,secrets);
   async function handle(req: IncomingMessage,res: ServerResponse) {
     const origin = external || localOrigin || `http://127.0.0.1:${req.socket.localPort}`;
     if (req.method === 'GET' && req.url === '/api/health') {
@@ -113,9 +119,11 @@ export function studio({file, standalone = readFileSync(new URL('../dist/Studio.
     function signIn(owner: number|bigint,googleEmail?: string|null) {
       const fresh = randomBytes(32).toString('hex');
       db.prepare('DELETE FROM sessions WHERE expires<=? OR hash=?').run(clock(),hash);
-      db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(fresh),owner,clock()+day);
+      db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(fresh),owner,clock()+sessionTime);
       if (googleEmail) db.prepare('INSERT INTO google_sessions VALUES(?,?)').run(digest(fresh),googleEmail);
-      cookie(fresh,86400);
+      const device = deviceName(req.headers['user-agent']);
+      if (device) db.prepare('INSERT INTO session_devices VALUES(?,?)').run(digest(fresh),device);
+      cookie(fresh,sessionTime/1000);
     }
     if (path.startsWith('/api/auth/')) {
       if (/^\/api\/auth\/google\/start$/.test(path) && method === 'POST') await json(req,4096);
@@ -124,21 +132,15 @@ export function studio({file, standalone = readFileSync(new URL('../dist/Studio.
     }
     if (method === 'POST' && ['/api/login','/api/register'].includes(path)) {
       check(!secure || path!=='/api/register',403,'Публічна реєстрація доступна лише через підтверджений Google.');
-      attempts = attempts.filter(time => time > clock()-60000);
-      check(attempts.length < 20 && hashing < 2,429,'Спробуйте за хвилину');
-      attempts.push(clock());
+      secrets.attempt();
       const {email:raw,password,name} = await json(req,4096);
       const email = normalizeEmail(raw);
       const register = path.endsWith('register');
-      check(typeof password === 'string' && password.length >= 12 && password.length <= 128 &&
+      check(validPassword(password) &&
         (!register || (typeof name === 'string' && text(name,60))));
       const user = db.prepare('SELECT id,salt,hash FROM users WHERE email=?').get(email) as Account | undefined;
       const salt = register || !user?.salt ? randomBytes(16).toString('hex') : user.salt;
-      let key;
-      // Several request bodies can finish concurrently after the initial rate check.
-      check(hashing < 2,429,'Спробуйте за хвилину');
-      hashing++;
-      try { key = await derive(password,salt); } finally { hashing--; }
+      const key = await secrets.derive(password,salt);
       let owner: number | bigint | undefined = user?.id;
       if (register) {
         const result = db.prepare('INSERT OR IGNORE INTO users(email,name,salt,hash) VALUES(?,?,?,?)')
@@ -151,13 +153,14 @@ export function studio({file, standalone = readFileSync(new URL('../dist/Studio.
     }
     const match = /^\/api\/projects(?:\/([0-9a-f-]{36}))?$/.exec(path);
     const sound = /^\/api\/projects\/([0-9a-f-]{36})\/audio\/([0-9a-f]{64})$/.exec(path);
+    const chat = /^\/api\/projects\/([0-9a-f-]{36})\/chat$/.exec(path);
     const session = () => db.prepare(`SELECT id,name,users.email,period,spent,g.email AS google FROM users JOIN sessions
       ON users.id=sessions.owner LEFT JOIN google_sessions g ON g.hash=sessions.hash
       WHERE sessions.hash=? AND expires>?`).get(hash,clock()) as Session | undefined;
     check(session(),401,'Увійдіть знову');
     const part = path === '/api/audio' && method === 'POST' ? await read(req,/^application\/octet-stream$/i,partBytes) : null;
     const body = method === 'GET' || part ? null : await json(req,(match && ['PUT','POST'].includes(method) || path==='/api/vst' && vst.list().length) ? maxBody :
-      path === '/api/parts/approve' ? partApprovalBytes : path === '/api/beat' ? beatRequestBytes : 4096);
+      path === '/api/parts/approve' ? partApprovalBytes : path === '/api/beat' ? beatRequestBytes : path === '/api/assistant/approve' ? assistantApprovalBytes : chat ? chatBytes : 4096);
     const user = session();
     check(user,401);
     const {id,name,email} = user;
@@ -171,12 +174,18 @@ export function studio({file, standalone = readFileSync(new URL('../dist/Studio.
       // The interface shows setup advice only to the owner of the server.
       return {id,name,email,capacity,owner:ai.isOwner(user),...(vst.list().length?{vst:vst.list()}:{}),quota:quota(current.period === period ? current.spent : 0),ai:await ai.status(current)};
     }
+    if (path === '/api/account' && method === 'GET') return account.view(id,hash);
+    if (path.startsWith('/api/account/') && method === 'POST') {
+      const result = await account.route(path.slice('/api/account/'.length),body!,user,hash,()=>session()?.id===id);
+      if (path.endsWith('/delete')) cookie('',0);
+      return result;
+    }
     if(method==='POST' && path==='/api/vst'){
       const output=await vst.render(body);
       check(session()?.id===id,401);
       return output;
     }
-    if (method === 'POST' && ['/api/mix','/api/mix/approve','/api/blueprint','/api/blueprint/approve','/api/actions','/api/actions/approve','/api/parts','/api/parts/approve','/api/beat','/api/reference','/api/mastering'].includes(path))
+    if (method === 'POST' && ['/api/mix','/api/mix/approve','/api/blueprint','/api/blueprint/approve','/api/actions','/api/actions/approve','/api/assistant','/api/assistant/approve','/api/parts','/api/parts/approve','/api/beat','/api/reference','/api/mastering'].includes(path))
       return ai.route(path,body,session,hash);
     if (path === '/api/logout' && method === 'POST') {
       db.prepare('DELETE FROM sessions WHERE hash=?').run(hash);
@@ -208,16 +217,18 @@ export function studio({file, standalone = readFileSync(new URL('../dist/Studio.
       if(part)result=storePart(db,id,part,clock());
       else if(path.startsWith('/api/library/')&&method==='POST'){
         result=libraryAction(db,id,path.slice('/api/library/'.length),body,clock());
-      } else if(match){
+      } else if(chat)result=chatRoute(db,id,chat[1],method,body,clock());
+      else if(match){
         const key=match[1];
         if(!key && method==='GET')result=dashboard(db,id,clock());
         else{
-          const owner=key?accessible(db,id,key).owner:id;
+          const {owner,role}=key?accessible(db,id,key):{owner:id,role:'owner'};
           check(id===owner || ['GET','PUT'].includes(method),403);
+          check(role!=='listener' || method==='GET',403,listenOnly);
           if(key && method==='DELETE')archive(db,id,key,clock());
           // New audio of an editor waits in the editor's account until the project is saved.
           result=projectRoute(db,owner,key,method,body,clock(),id);
-          if(key && owner!==id)(result as {shared?:boolean}).shared=true;
+          if(key && owner!==id)Object.assign(result as object,{shared:true,role});
         }
       }
       else if (path === '/api/analysis' && method === 'POST') {

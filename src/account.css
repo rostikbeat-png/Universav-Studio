@@ -1,0 +1,87 @@
+/* Dialogs about the account, access, export and help. Colours come from tokens.css. */
+
+#modal:has(.ac-account) { width:min(720px,96vw) }
+.ac-dialog { display:flex; flex-direction:column; gap:14px; font-size:13px; min-width:0; overflow-wrap:anywhere }
+.ac-dialog p { line-height:1.55; color:var(--sub) }
+.ac-dialog h3 { font-size:14px; font-weight:650 }
+.ac-dialog small { line-height:1.5 }
+.ac-dialog label { display:flex; flex-direction:column; gap:5px; font-size:12px; color:var(--sub) }
+#modal .ac-dialog :is(button,input,select) { border-radius:var(--round-small); font-size:13px; min-height:36px }
+#modal .ac-dialog :is(input,select) { background:var(--field); border:1px solid var(--line); color:var(--ink) }
+#modal .ac-dialog button:not(:where(.primary,.ghost)) { background:var(--card); border:1px solid var(--line); align-self:flex-start }
+#modal .ac-dialog button:not(:where(.primary)):hover:enabled { background:var(--hover); border-color:var(--edge) }
+#modal .ac-dialog .primary { background:var(--accent); border:1px solid var(--accent); color:#fff; font-weight:650 }
+#modal .ac-dialog .primary:hover:enabled { background:color-mix(in srgb,var(--accent) 86%,#fff) }
+#modal .ac-dialog button.danger { color:var(--danger) }
+#modal .ac-dialog :is(input[type=radio],input[type=checkbox]) { min-height:0; width:16px; height:16px; margin:0; padding:0; flex:none; accent-color:var(--ac) }
+.ac-error { color:var(--danger); font-size:13px; line-height:1.5; overflow-wrap:anywhere }
+.ac-error:empty { display:none }
+.ac-quiet { color:var(--muted) }
+.ac-line { display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0 }
+.ac-line b, .ac-line small { display:block }
+.ac-line b { font-weight:600; color:var(--ink) }
+.ac-line [role=status] { color:var(--sub); font-size:12px }
+.ac-box { display:flex; flex-direction:column; gap:12px; padding:14px; background:var(--surface); border:1px solid var(--line); border-radius:var(--round) }
+.ac-box.ac-line { flex-direction:row }
+.ac-box .ac-line + .ac-line { border-top:1px solid var(--line); padding-top:12px }
+.ac-danger { border-color:color-mix(in srgb,var(--danger) 35%,var(--line)) }
+.ac-danger form { display:flex; flex-direction:column; gap:12px }
+.ac-now { font-size:12px; color:var(--green) }
+
+.ac-account nav { order:0; width:auto; height:auto; display:flex; gap:2px; padding:3px; background:var(--surface); border:1px solid var(--line); border-radius:var(--round-small); flex-wrap:wrap }
+#modal .ac-account nav button { background:transparent; border-color:transparent; color:var(--sub); min-height:30px; padding:5px 11px; white-space:nowrap; flex:none }
+#modal .ac-account nav button.on { background:var(--navy); border-color:var(--navy-line); color:var(--ink) }
+.ac-meter { display:flex; flex-direction:column; gap:7px }
+.ac-meter b { font-size:16px; font-weight:650 }
+
+/* Credits stand in the account and in the panel of the producer. */
+.ac-credits { display:flex; flex-direction:column; gap:7px; padding:14px; background:var(--surface); border:1px solid var(--line); border-radius:var(--round); font-size:13px }
+.ac-credits small { line-height:1.55 }
+.ac-credits progress, .ac-dialog progress { width:100%; height:6px; accent-color:var(--ac) }
+.ac-credits .square { min-height:30px; min-width:30px; padding:5px }
+
+.ac-credits .providerState { display:flex; align-items:baseline; gap:7px }
+.ac-credits .providerState span { flex:none; align-self:center; margin:0 }
+
+.ac-invite { display:flex; align-items:flex-end; flex-wrap:wrap; gap:8px }
+.ac-invite .grow { flex-basis:220px }
+
+.ac-export fieldset { border:0; margin:0; padding:0; min-width:0 }
+.ac-export legend { font-size:12px; color:var(--sub); padding:0; margin-bottom:7px }
+.ac-kinds { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px }
+.ac-kinds legend { grid-column:1/-1 }
+.ac-kinds label { position:relative; padding:12px; gap:3px; border:1px solid var(--line); border-radius:var(--round-small); background:var(--surface); cursor:pointer }
+.ac-kinds label:hover { border-color:var(--edge) }
+.ac-kinds label.on { background:var(--navy); border-color:var(--navy-line) }
+.ac-kinds label:has(:focus-visible) { outline:2px solid var(--ac); outline-offset:1px }
+.ac-kinds b { font-size:13px; color:var(--ink) }
+#modal .ac-kinds input { position:absolute; opacity:0 }
+.ac-scope > label, .ac-tracks label { flex-direction:row; align-items:center; gap:9px; font-size:13px; color:var(--ink); min-height:30px; cursor:pointer }
+.ac-tracks { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:0 14px; max-height:190px; overflow:auto; margin:6px 0 0 25px; padding:3px }
+.ac-progress { display:flex; flex-direction:column; gap:6px; color:var(--sub); font-size:12px }
+.ac-progress:empty { display:none }
+.ac-mix { display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:8px; margin:0; padding:12px 14px; background:var(--surface); border:1px solid var(--line); border-radius:var(--round-small) }
+.ac-mix dt { font-size:12px; color:var(--sub) }
+.ac-mix dd { margin:2px 0 0; font-size:14px; font-weight:650; font-variant-numeric:tabular-nums }
+.ac-mix.bad div:last-child dd { color:var(--warn) }
+.ac-sources { white-space:pre-wrap; max-height:180px; overflow:auto; font-size:12px; color:var(--sub); margin-bottom:10px }
+
+.ac-help details { padding:9px 0 }
+.ac-help section > details:first-child { border-top:0; padding-top:0 }
+.ac-help ol { margin:0; padding-left:20px; color:var(--sub); line-height:1.6 }
+.ac-help li { margin-bottom:5px }
+.ac-keys { margin:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:7px 26px }
+.ac-keys div { display:flex; align-items:center; justify-content:space-between; gap:10px }
+.ac-keys dt { color:var(--sub) }
+.ac-keys dd { margin:0 }
+.ac-keys kbd { display:inline-block; padding:3px 8px; border:1px solid var(--edge); border-radius:6px; background:var(--raised); font-family:inherit; font-size:11px; font-weight:600; white-space:nowrap }
+
+/* Over the editor of a project that was shared for listening */
+.ac-listen { position:fixed; z-index:15; left:50%; bottom:16px; transform:translateX(-50%); display:flex; align-items:center; gap:12px; width:max-content; max-width:calc(100vw - 24px); padding:7px 8px 7px 14px; background:var(--raised); border:1px solid var(--edge); border-radius:var(--round); box-shadow:0 10px 30px #000a; font-size:13px }
+.ac-listen button { min-height:32px; font-size:13px; background:var(--accent); border-color:var(--accent); color:#fff; flex:none }
+
+@media (max-width:640px) {
+  #modal:has(.ac-dialog,.hm-templates) { padding:14px }
+  .ac-kinds { grid-template-columns:1fr }
+  .ac-listen { bottom:84px }
+}

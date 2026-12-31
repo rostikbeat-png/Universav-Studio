@@ -26,6 +26,8 @@ export interface Note {
   sync?: boolean;
   fadeIn?: number;
   fadeOut?: number;
+  // The overlap with the earlier clip is a crossfade, see core/crossfade.ts.
+  cross?: boolean;
 }
 
 type Waveform = 'sine' | 'square' | 'triangle' | 'sawtooth';
@@ -56,8 +58,21 @@ export interface Track {
   regions?: { start: number; bars: number }[];
   auto: Record<string, number>;
   // `smooth` selects the look-ahead limiter. A `limit` without it is the hard clip of older projects.
+  // `set`, `source` and `curve` belong to the newer effects and to automation, see core/effects.ts.
   // `auto` marks a card made by the automatic mix or the master: the next run replaces it.
-  rack: { id: string; v: number; on: boolean; gains?: number[]; smooth?: boolean; auto?: boolean }[];
+  rack: {
+    id: string; v: number; on: boolean; gains?: number[]; smooth?: boolean; auto?: boolean;
+    set?: Record<string, number>; source?: string; curve?: { s: number; v: number }[];
+  }[];
+  // Automation in steps: `vol` is a factor of the fader (0 to 1.5), `pan` replaces the pan. See core/automation.ts.
+  curves?: MixCurves;
+  // The name by which sidechains of other tracks find this one. Only a source of a sidechain has it.
+  link?: string;
+}
+
+export interface MixCurves {
+  vol?: { s: number; v: number }[];
+  pan?: { s: number; v: number }[];
 }
 
 // Editable v2 document. Samples are referenced by ID in the editor.
@@ -76,6 +91,7 @@ export interface Project {
     pan?: number;
     cut?: number;
     rack: Track['rack'];
+    curves?: MixCurves;
     processing?: {
       enabled: boolean;
       target: 'stream' | 'dynamic' | 'punch';

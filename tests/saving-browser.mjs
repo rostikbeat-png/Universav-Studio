@@ -141,13 +141,12 @@ async function staleList() {
   const a = await tab(offline, home), b = await tab(offline, home);
   const id = await a.E(`(async()=>{switchTo(blankProject(8));p.name='List';save();await ${settled};return p.id})()`);
   const c = await tab(offline, home);
-  const act = (t, name, answer = 'true') => t.E(`(async()=>{window.prompt=()=>${answer};window.confirm=()=>true;
-    if(tab!=='projects')navTo('projects');shelf();
-    await shelfDo(shelfRows.findIndex(r=>r.id===${JSON.stringify(id)}),'${name}')})()`);
+  const act = (t, name, value) => t.E(`(async()=>{window.confirm=()=>true;if(tab!=='projects')navTo('projects');
+    await projectAction(${JSON.stringify(id)},'${name}'${value ? `,${JSON.stringify(value)}` : ''})})()`);
   const row = async () => (await rows(a)).find(r => r.id === id);
   await edit(a, note);
   await a.E(settled);
-  await act(c, 'rename', "'Renamed'");
+  await act(c, 'rename', 'Renamed');
   assert.deepEqual([(await row()).name, (await row()).notes], ['Renamed', 1], 'rename keeps the newer notes');
   await act(c, 'trash');
   assert.deepEqual([(await row()).removed, (await row()).notes], [true, 1], 'trash keeps the newer notes');
@@ -158,14 +157,14 @@ async function staleList() {
   assert.equal((await rows(a)).filter(r => r.bpm === 77).length, 1);
   assert.match(await a.E("$('saveNotice').innerText"), /кошик/);
   // Restored in one tab, purged from the outdated trash list of another.
-  const bin = (t, button) => t.E(`(async()=>{window.confirm=()=>true;const i=archived.findIndex(r=>r.id===${JSON.stringify(id)});
-    await showBin();document.querySelector('[data-${button}="'+i+'"]').click()})()`);
+  const bin = (t, button) => t.E(`(async()=>{window.confirm=()=>true;await showSection('trash');
+    document.querySelector('.hm-trashRow[data-id="${id}"] [data-do=${button}]').click()})()`);
   await b.E("location.reload()");
   await b.wait(home + ' && archived.length');
   await bin(c, 'restore');
-  await c.wait("!$('modal').open");
+  await c.wait(`!document.querySelector('.hm-trashRow[data-id="${id}"]')`);
   await bin(b, 'purge');
-  await b.wait("$('err')?.textContent || !$('modal').open");
+  await b.wait("$('toast').textContent.includes('Проєкт уже відновлено')");
   assert.equal((await row())?.removed, false, 'a restored project is not purged by a stale list');
   await Promise.all([a.close(), b.close(), c.close()]);
   console.log('PASS rename, trash, restore and purge from a stale project list');
@@ -543,7 +542,7 @@ async function audioBesideProject() {
   assert.deepEqual([own.bpm, own.assets.map(x => [x.id, x.parts.length])], [141, [['uoldtake1', 1]]]);
   assert.deepEqual((await stored(b, old)).project.bpm, 94);
   // The owner removes the shared project for good. The copy still has its sound.
-  await b.E(`window.confirm=()=>true;localDesk.reloadRows().then(()=>localDesk.edit('${old}',true)).then(()=>localDesk.api('library/purge','POST',{id:'${old}'}))`);
+  await b.E(`window.confirm=()=>true;localDesk.reloadRows().then(()=>localDesk.trash('${old}')).then(()=>localDesk.api('library/purge','POST',{id:'${old}'}))`);
   const d = await tab(origin, signedIn, browserContextId);
   await d.E(`localDesk.open('${mine}')`);
   assert.equal(await heard(d), '17684 0.1');

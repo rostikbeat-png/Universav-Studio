@@ -6,9 +6,11 @@ export type TrackIcon = 'drum' | 'bass' | 'keys' | 'note' | 'waves' | 'audio-lin
 export interface EditorView {
   pane: Pane;
   name: string;
-  icon: TrackIcon;
   inst: Track['inst'];
+  place: string;
+  volume: number;
   expanded: boolean;
+  master: boolean;
 }
 
 export type InstrumentParam = 'cut' | 'duck' | 'attack' | 'release' | 'detune';
@@ -24,6 +26,12 @@ export interface EffectsView {
   kitNames: string[];
   waveforms: string[];
   sampleName: string;
+  // Index of the track, -1 for the master.
+  channel: number;
+  // Per effect of the rack: has an automation curve; the track that a sidechain listens to, or -1.
+  moving: boolean[];
+  sourceOf: number[];
+  sources: { name: string; index: number }[];
 }
 
 export interface AudioView {
@@ -124,10 +132,23 @@ export interface EditorActions {
   moveEffect(index: number, direction: -1 | 0 | 1): void;
   effectValue(index: number, value: number, band?: number): void;
   addEffect(id: string): void;
+  effectNumber(index: number, name: string, value: number): void;
+  effectSource(index: number, source: number): void;
   compareLimiter(index: number): void;
   showVst(): void;
   editorView(): EditorView;
   openPane(key: Pane): void;
+  openEditor(): void;
+  closeEditor(): void;
+  toggleDock(pane: Pane | 'masterFx'): void;
+  saveTrackMidi(): void;
+  trackLevel(field: 'vol' | 'pan', value: number): void;
+  previewLevel(field: 'vol' | 'pan', value: number): void;
+  instrumentView(): { icon: TrackIcon; group: string; sound: string; vol: number; pan: number; locked: boolean };
+  instrumentList(): { current: string; groups: { id: string; label: string; items: { id: string; label: string }[] }[] };
+  openInstruments(): void;
+  previewInstrument(id: string): void;
+  useSound(id: string): void;
   trackOptions(): void;
   expandEditor(): void;
   lyricsView(): { start: number; words: string; sections: {start: number; label: string}[] };

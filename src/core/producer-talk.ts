@@ -8,7 +8,7 @@ type TalkAction = { op: string } & Record<string, unknown>;
 // One request that a model answered and what became of its plan. It lives in the memory of the page.
 export interface TalkMemo {
   asked: string;
-  state: 'open' | 'applied' | 'undone' | 'rejected' | 'impossible';
+  state: 'open' | 'applied' | 'undone' | 'rejected' | 'impossible' | 'answered';
   changes: readonly string[];
   // The step of the undo history that has the change now.
   edit?: TalkEdit;
@@ -21,7 +21,7 @@ export interface TalkContext { previous?: { asked: string; result: string }[]; t
 // question and the answer together: with earlier requests the whole question stays below `input` characters.
 export const talkLimits = { turns: 4, asked: 200, result: 160, length: 1200, bytes: 2400, input: 6500 };
 
-const talkWords = { open: 'not applied', applied: 'applied', undone: 'undone', rejected: 'rejected', impossible: 'not possible' };
+const talkWords = { open: 'not applied', applied: 'applied', undone: 'undone', rejected: 'rejected', impossible: 'not possible', answered: 'answered' };
 // A result has fixed words and numbers only. The server refuses any other text here.
 export const talkResult = new RegExp(`^(?:${Object.values(talkWords).join('|')})(?:: [\\w #%.,;()>+/-]+)?$`);
 
@@ -52,9 +52,10 @@ function talkOutcome({ state, changes }: TalkMemo) {
 // The newest requests that fit, the oldest of them first, and the chosen place. Null when there is nothing to send.
 export function talkContext(project: TalkSong, memos: readonly TalkMemo[], target: TalkTarget | null, task: string): TalkContext | null {
   const place = target ? { target } : {};
-  // The numbers of every unlocked track go too. The notes for a part have a limit of their own, see partContext().
+  // The numbers of every unlocked track go too. The chat and the notes for a part have a limit of their own,
+  // see assistantSnapshot() and partContext().
   const song = 700 + 128 * project.tracks.filter(t => !t.lock).length + 40 * project.sections.length;
-  const room = task === 'parts' ? talkLimits.length : talkLimits.input - song;
+  const room = task === 'parts' || task === 'assistant' ? talkLimits.length : talkLimits.input - song;
   let previous: NonNullable<TalkContext['previous']> = [];
   for (const memo of memos.slice(-talkLimits.turns).reverse()) {
     const longer = [{ asked: talkWish(memo.asked), result: talkOutcome(memo) }, ...previous];

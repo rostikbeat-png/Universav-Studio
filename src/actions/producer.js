@@ -1,47 +1,43 @@
 import { refreshProject } from '../workspace.js';
-import { previewPart, stop } from '../audio.js';
-import { coProducer } from '../coproducer.js';
-import { drawProducer } from '../desktop.js';
-import { current } from '../editor.js';
-import { tr } from '../i18n.js';
-import { commit, recall } from '../io.js';
-import { ton } from '../music.js';
-import { bars } from '../offline-core.ts';
+import { stop } from '../audio.js';
 import { producerBeat } from '../producer-beat.js';
-import { producerParts } from '../producer-parts.js';
+import { producerChat } from '../producer-chat.js';
 import { producerSounds } from '../producer-sounds.js';
-import { approve, ask, dimension, localProducerView } from '../producer.js';
-import { timelineHistory } from '../session.js';
-import { documentStore, editorNavigation, editorSelection, homeState, hosted, sessionState } from '../state.js';
-import { fail, promptPanel } from '../ui.js';
+import { homeState } from '../state.js';
+import { fail, producerToggle } from '../ui.js';
 
 const producerControls = {
-  producerPanel: () => ({
-    remote:coProducer.mixer() && !coProducer.local(), hosted, body:coProducer.body(),
-    track:editorSelection.track + 1, name:current().name, bar:editorNavigation.bar + 1, bars:bars(documentStore.project), tone:ton(documentStore.project), bpm:documentStore.project.bpm,
-  }),
+  chatView: () => producerChat.view(),
+  chatDraft: text => producerChat.draft(text),
+  chatPrompt: text => producerChat.prompt(text),
+  chatSubmit: () => producerChat.submit(),
+  chatStop: () => producerChat.stop(),
+  chatClear: () => producerChat.clear().catch(fail),
+  chatExample: text => producerChat.example(text),
+  chatNext: (message, index) => producerChat.next(message, index),
+  chatChoose: (message, index) => producerChat.choose(message, index),
+  chatRetry: message => producerChat.retry(message),
+  chatUndo: (message, index) => producerChat.undo(message, index),
+  chatDequeue: key => producerChat.dequeue(key),
+  chatRunQueued: key => producerChat.runQueued(key),
+  chatAnswer: (card, value) => producerChat.answer(card, value),
+  chatListen: (card, what) => producerChat.listen(card, what),
+  chatGuide: action => producerChat.guide(action),
+  chatTool: op => producerChat.tool(op),
+  chatOpenCreated: message => producerChat.openCreated(message),
+  chatPlace: id => producerChat.place(id),
+  chatDrop: place => producerChat.drop(place),
+  chatModel: id => producerChat.model(id),
+  chatRevoke: () => producerChat.revoke(),
+  chatEarlier: () => producerChat.earlier(),
+  chatReload: () => producerChat.reload(),
+  chatScroll: value => producerChat.scroll(value),
+  chatScrolled: () => producerChat.scrolled(),
+  chatFocused: () => producerChat.focused(),
+  // From the small prompt of a narrow page: the wish goes to the chat and the chat opens.
+  openChat(text) { if (text.trim()) producerChat.send(text); producerToggle(); },
+  stopListening: () => stop(),
   swapSides() { homeState.leftProducer = !homeState.leftProducer; refreshProject(); },
-  openHistory: () => timelineHistory(),
-  localProducer: () => localProducerView(),
-  askProducer: text => ask(text),
-  varyBeat: kind => dimension(kind),
-  listenLocal: after => after ? previewPart(sessionState.proposal.x, sessionState.proposal.a, sessionState.proposal.b) : previewPart(documentStore.project, sessionState.proposal.a, sessionState.proposal.b),
-  acceptLocal: () => approve().catch(fail),
-  rejectLocal() { stop(); sessionState.proposal = null; drawProducer(); },
-  undoReport() { recall(); sessionState.message = ""; drawProducer(); },
-  hideReport() { sessionState.message = ""; drawProducer(); },
-  setDna: (index, value) => commit(tr("ДНК"), () => documentStore.project.dna[index] = value, true),
-  draftTask(value) { sessionState.draft = value; },
-  producerScope(value) { editorNavigation.scope = value; sessionState.proposal = null; drawProducer(); },
-  openBrief: () => promptPanel(),
-  planView: () => coProducer.planView(),
-  listenPlan: after => coProducer.listen(after),
-  stopPlan: () => stop(),
-  approvePlan: () => coProducer.approvePlan().catch(fail),
-  rejectPlan: () => coProducer.rejectPlan(),
-  openCreated: () => coProducer.openCreated(),
-  beatView: () => producerBeat.view(),
-  startBeat: data => producerBeat.start(data)?.catch(fail),
   listenBeat: (from, rules) => producerBeat.listen(from, rules),
   pauseBeat: () => producerBeat.pause(),
   continueBeat: () => producerBeat.go()?.catch(fail),
@@ -49,17 +45,6 @@ const producerControls = {
   fillBeat: () => producerBeat.fill(),
   saveBeat: () => producerBeat.save().catch(fail),
   rejectBeat: () => producerBeat.reject(),
-  producerForm: () => coProducer.producerForm(),
-  editBrief: (field, value) => coProducer.editBrief(field, value),
-  requestPlan: data => coProducer.request(data).catch(fail),
-  arrangementRules: () => coProducer.select(""),
-  toolsView: () => coProducer.toolsView(),
-  chooseTool: id => coProducer.chooseStudio(id),
-  editTool: (id, value) => coProducer.editTool(id, value),
-  requestTool: data => coProducer.studioRequest(data).catch(fail),
-  applyTool: () => coProducer.studioApply().catch(fail),
-  rejectTool: () => coProducer.rejectTool(),
-  engineView: command => coProducer.engineView(command),
   finderView: () => producerSounds.actions.finderView(),
   draftSound: text => producerSounds.actions.draftSound(text),
   findSounds: text => producerSounds.actions.findSounds(text),
@@ -76,24 +61,6 @@ const producerControls = {
   sliceClip: () => producerSounds.actions.sliceClip(),
   levelsView: () => producerSounds.actions.levelsView(),
   measureLevels: scope => producerSounds.actions.measureLevels(scope),
-  producerTask: creation => coProducer.setTask(creation),
-  producerTools: () => coProducer.showStudio(),
-  producerParts: () => coProducer.showParts(),
-  partsView: () => producerParts.view(),
-  editPart: (field, value) => producerParts.edit(field, value),
-  partPlace: (from, to) => producerParts.setPlace(from, to),
-  partEngine: id => producerParts.chooseEngine(id),
-  requestParts: data => producerParts.request(data).catch(fail),
-  listenPart: index => producerParts.listen(index),
-  choosePart: index => producerParts.choose(index).catch(fail),
-  rejectParts: () => producerParts.reject(),
-  nextPart: () => producerParts.next(),
-  songStep: action => producerParts.songStep(action),
-  talkPlace: id => coProducer.talkPlace(id),
-  forgetTalk: () => coProducer.forgetTalk(),
-  takeStep: id => coProducer.takeStep(id),
-  producerModel: model => coProducer.selectModel(model),
-  commandEngine: model => coProducer.chooseStudioEngine(model),
 };
 
 export { producerControls };

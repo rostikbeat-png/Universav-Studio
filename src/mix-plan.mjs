@@ -13,6 +13,9 @@ export const externalNotesConsent = "external-free-notes-v1";
 export const paidNotesConsent = paidConsent + "-notes";
 // A whole beat is several requests after one agreement, and a request can be repeated.
 export const externalBeatConsent = "external-free-beat-v2";
+// The chat with the producer sends more numbers of the song than a single edit, see server/assistant-protocol.ts.
+export const externalChatConsent = "external-free-chat-v1";
+export const paidChatConsent = paidConsent + "-chat";
 // So do the last requests and the chosen place, see src/core/producer-talk.ts. `true` is the consent for a local model.
 /** @param {string|true} consent */
 export const talkConsent = consent => (consent === true ? "local-talk-v1" : consent + "-talk");
@@ -23,6 +26,9 @@ const planConsent = Object.freeze({local:true,external:externalFreeConsent,paid:
 const planLimits = Object.freeze({maxTokens:1536,localTokens:900,maxBytes:4096,inputBytes:8192,temperature:0.15,consent:planConsent});
 export const aiTasks = Object.freeze({
   mix:planLimits, blueprint:planLimits, actions:planLimits, mastering:planLimits,
+  // One answer of the chat: a text, edits and a list of steps. Cyrillic letters take two bytes.
+  assistant:Object.freeze({maxTokens:2048,localTokens:1400,localContext:8192,maxBytes:12288,inputBytes:8192,temperature:0.3,
+    consent:Object.freeze({local:true,external:externalChatConsent,paid:paidChatConsent})}),
   // Three options do not fit in the answer of the other tasks. The free Groq plan has 8000 tokens a minute for the
   // context and the answer together. The context of Ollama must hold both, or it drops the beginning.
   parts:Object.freeze({maxTokens:4096,localTokens:4096,localContext:8192,maxBytes:16384,inputBytes:8192,temperature:0.7,
@@ -39,14 +45,14 @@ export const aiTasks = Object.freeze({
 // Optional: body (extra request fields), tokenField (when the service wants "max_tokens"),
 // pause (seconds between two long requests, when the limit of a minute does not hold both).
 // Every model has a level, see levelOf() in server/ai.ts, and a name and a description for the user.
-const planTasks = Object.freeze(["mix","blueprint","actions","parts","beat"]);
+const planTasks = Object.freeze(["mix","blueprint","actions","assistant","parts","beat"]);
 export const modelLevels = Object.freeze(["free","pro"]);
 export const freeEngines = Object.freeze([
   {id:"ollama",label:"Ollama",group:"Ollama / Qwen",adapter:"ollama",pricing:"local",limit:80,maxLimit:1000,models:[
     {id:qwenModels[0],label:"Qwen3 1.7B · Ollama (track planning)",level:"free",tasks:["blueprint"],name:"Qwen3 1.7B",about:{
       uk:"Невелика модель на комп’ютері студії. Лише план нового треку.",
       en:"A small model on the studio computer. Plans new tracks only."}},
-    {id:qwenModels[1],label:"Qwen3 4B Instruct · Ollama (planning + mix)",level:"free",tasks:["blueprint","mix","mastering","parts"],name:"Qwen3 4B",about:{
+    {id:qwenModels[1],label:"Qwen3 4B Instruct · Ollama (planning + mix)",level:"free",tasks:["blueprint","mix","mastering","parts","assistant"],name:"Qwen3 4B",about:{
       uk:"Модель на комп’ютері студії. План нового треку, партії, мікс і мастеринг.",
       en:"A model on the studio computer. New track plans, parts, mixing and mastering."}},
   ]},
@@ -159,17 +165,6 @@ export function validateMix(plan, x) {
   }
   return plan;
 }
-
-export function applyMix(plan, x) {
-  validateMix(plan,x);
-  for (const {index,action,value} of plan.edits) {
-    const track = x.tracks[index-1];
-    if (action === "mute") track.mute = value;
-    else if (action === "gain") track.vol = value / 100;
-    else track.pan = value / 100;
-  }
-}
-
 
 export const masterTargets=Object.freeze({stream:-14,dynamic:-18,punch:-11});
 export const masterModelSchema={type:'object',additionalProperties:false,required:['low','mid','high','ratio','threshold'],properties:{

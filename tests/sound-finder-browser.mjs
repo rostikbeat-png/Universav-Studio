@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
+import { chatHelpers } from './chat-page.mjs';
 import { E, send, check, withStudio } from './sound-page.mjs';
 
-// The producer finds sounds, measures and gives a melody another instrument, all through the panel.
+// The producer finds sounds, measures and gives a melody another instrument, all on cards of the chat.
 // Runs with test:audio. The verifier leaves it out like the other CHROME_PATH tests, its time limit is too short for a slow machine.
 // STUDIO_TEST_SLOW=4 slows the processor down, STUDIO_TEST_SHOTS=folder saves pictures.
 const { STUDIO_TEST_SLOW: slow, STUDIO_TEST_SHOTS: shots } = process.env;
@@ -19,9 +20,11 @@ const shot = async name => {
   const { data } = await send('Page.captureScreenshot', { format: 'png' });
   writeFileSync(shots + '/' + name + '.png', Buffer.from(data, 'base64'));
 };
+// The words that open a tool in the chat, and what is on its card.
+const words = { 'find-sound': ['знайди звук', 'find-text'], measure: ['виміряй гучність', 'level-send'], 'clip-tools': ['оброби аудіокліп', 'clip-choice'] };
 const tool = async id => {
-  await E(`$('studio-op').value='${id}';$('studio-op').dispatchEvent(new Event('change'))`);
-  await wait(`$('studio-op')?.value==='${id}'`);
+  await E(`say('${words[id][0]}')`);
+  await wait(`done()&&!!$('${words[id][1]}')`);
 };
 const search = async text => {
   await E(`$('find-text').value=${JSON.stringify(text)};$('find-text').dispatchEvent(new Event('input',{bubbles:true}));$('find-send').click()`);
@@ -39,6 +42,7 @@ await withStudio(async () => {
   await send('Runtime.enable');
   if (slow) await send('Emulation.setCPUThrottlingRate', { rate: +slow });
   await size(1440, 950);
+  await E(chatHelpers);
   await E(`(async()=>{
     if(language!=='uk')toggleLanguage();
     const wave=async(name,seconds,fn,bits)=>{const rate=48000,b=new AudioBuffer({length:Math.round(rate*seconds),sampleRate:rate,numberOfChannels:1}),a=b.getChannelData(0);
@@ -54,7 +58,7 @@ await withStudio(async () => {
     };
     const x=blankProject(8);x.bpm=120;
     x.tracks.push({...track(7,'Записи','audio'),rack:[],notes:Object.values(found).map((src,i)=>({n:60,v:1,s:i*16,d:[40,16,16,8,16][i],src}))});
-    switchTo(x,[],false);focusTrack(2,2);side=true;refreshProject();coProducer.showStudio();
+    switchTo(x,[],false);focusTrack(2,2);side=true;refreshProject();
     window.card=(i=0)=>document.querySelectorAll('#find-cards article')[i];
     window.buttons=(i=0)=>[...card(i).querySelectorAll('button')];
     window.add=(i=0)=>card(i).querySelector('.remoteClip');
@@ -103,12 +107,12 @@ await withStudio(async () => {
     const whole = await E('JSON.stringify(p.tracks)'), steps = await E('editHistory.past.length'), id = await E('card().dataset.sound');
     // Two fast clicks are one sound.
     await E('add().click();add().click()');
-    await wait(`editHistory.past.length===${steps + 1} && $('producerOutcome')`);
-    assert.match(await E("$('producerOutcome').textContent"), /^Зроблено9 · Скрипка— → Нова доріжка.*Аудіокліпи: 1$/);
+    await wait(`editHistory.past.length===${steps + 1} && lines('done').length`);
+    assert.match(await E("lines('done').join()"), /^9 · Скрипка: — → Нова доріжка$/);
     await is('[p.tracks.length,current().inst,current().notes.map(n=>[n.src,n.s])]', [9, 'audio', [[id, 32]]]);
     await E('recall()');
     assert.equal(await E('JSON.stringify(p.tracks)'), whole);
-    await is("!!$('producerOutcome')", false, 'no report about an undone change');
+    await is("[lines('done').length,lines('undone').length,last().querySelectorAll('.pc-undo').length]", [0, 1, 0], 'the report says that the change is undone');
     await E('focusTrack(2,2)');
     await is("[current().inst,buttons().length]", ['sample', 3]);
     await E('buttons()[1].click()');
@@ -172,8 +176,8 @@ await withStudio(async () => {
     await E("[...$('clip-plan').querySelectorAll('button')][1].click()");
     assert.deepEqual([await E('playing'), await E('JSON.stringify(p.tracks)')], [false, before]);
     await E("$('clip-apply').click()");
-    await wait(`editHistory.past.length===${steps + 1} && $('producerOutcome')`);
-    assert.match(await E("$('producerOutcome').textContent"), /^Зроблено9 · Скрипка · Записи— → Нова доріжка.*Ноти: 4$/);
+    await wait(`editHistory.past.length===${steps + 1} && lines('done').length`);
+    assert.match(await E("lines('done').join()"), /^9 · Скрипка · Записи: — → Нова доріжка$/);
     await is('[p.tracks.length,p.tracks[8].inst,bank[p.tracks[8].sample].cat,p.tracks[8].notes.map(n=>n.n)]', [9, 'sample', 'Скрипка', [69, 72, 76, 69]]);
     assert.ok(await E('p.tracks[8].notes.every((n,i)=>Math.abs(n.s-(64+i*4))<.3)'), 'the notes keep their time');
     assert.equal(await E('JSON.stringify(p.tracks.slice(0,8))'), before, 'the recording is untouched');
@@ -182,8 +186,8 @@ await withStudio(async () => {
     await E("clip(4);$('clip-prepare').click()");
     await wait("$('clip-plan')");
     await E("commit('Test',()=>p.name='Changed');$('clip-apply').click()");
-    await wait("$('producerOutcome') && !$('clip-plan')");
-    assert.match(await E("$('producerOutcome').textContent"), /^Не зроблено.*змінився/);
+    await wait("$('clip-note') && !$('clip-plan')");
+    assert.match(await E("$('clip-note').textContent"), /змінився/);
     await is('p.tracks.length', 8, 'an old plan is refused');
     await E('recall()');
   });
@@ -201,7 +205,7 @@ await withStudio(async () => {
 
   await check('English and 390 px', async () => {
     await E('toggleLanguage()');
-    const cyrillic = "/[а-яіїєґ]/i.test([...document.querySelector('.producerSounds').querySelectorAll('*')].filter(e=>!e.closest('option,select')).map(e=>[...e.childNodes].filter(n=>n.nodeType===3).map(n=>n.data)).join(''))";
+    const cyrillic = "/[а-яіїєґ]/i.test([...document.querySelectorAll('.producerSounds *')].filter(e=>!e.closest('option,select')).map(e=>[...e.childNodes].filter(n=>n.nodeType===3).map(n=>n.data)).join(''))";
     await is(cyrillic, false, 'clip tools in English');
     await size(390, 844);
     await E('if(!mobileOpen)producerToggle()');
@@ -210,7 +214,7 @@ await withStudio(async () => {
       if (id === 'measure') await measure('mix');
       if (id === 'find-sound') await search('short clap');
       await is(cyrillic, false, id + ' in English');
-      const wide = await E("[...document.querySelectorAll('#talk,.producerSounds,.producerSounds *')].filter(e=>e.scrollWidth>e.clientWidth+1&&!['INPUT','SELECT','OPTION','SPAN','B','SUMMARY'].includes(e.tagName)&&getComputedStyle(e).display!=='inline'||e.getBoundingClientRect().right>391).map(e=>e.tagName+'.'+e.className)");
+      const wide = await E("[...document.querySelectorAll('#chatLog,.producerSounds,.producerSounds *')].filter(e=>e.scrollWidth>e.clientWidth+1&&!['INPUT','SELECT','OPTION','SPAN','B','SUMMARY'].includes(e.tagName)&&getComputedStyle(e).display!=='inline'||e.getBoundingClientRect().right>391).map(e=>e.tagName+'.'+e.className)");
       assert.deepEqual(wide, [], id + ' fits');
       await shot(id + '-390');
     }

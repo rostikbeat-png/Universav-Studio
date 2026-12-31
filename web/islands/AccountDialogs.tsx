@@ -1,31 +1,7 @@
 import { useRef, useState } from 'react';
 import { studio } from '../studio';
-import { StudioIcon } from '../StudioIcon';
 
 const { actions, tr } = studio;
-
-// Everybody can give away a copy. The owner of a project on the server also chooses its editors.
-export function ShareDialog() {
-  const { hosted, members } = actions.shareDialog();
-  const address = useRef<HTMLInputElement>(null);
-  return <>
-    <button className="ghost" onClick={actions.projectFile}>
-      <StudioIcon name="export" size={16}/><span>{tr("Проєкт зі звуками · JSON")}</span>
-    </button>
-    {!hosted && <small>{tr("Інший користувач може імпортувати цю копію. Спільне редагування доступне на локальному сервері.")}</small>}
-    {members && <>
-      <p>{tr("Редактор отримає весь проєкт із записами у своєму акаунті на цьому сервері. Зміни оновлюються під час паузи. Одночасні правки не об’єднуються.")}</p>
-      <div className="row">
-        <input type="email" placeholder="Email" id="memberEmail" className="grow" ref={address}/>
-        <button className="primary" onClick={() => actions.shareWith('invite', address.current!.value)}>{tr("Додати редактора")}</button>
-      </div>
-      {members.map(({ email }) => <div className="row" key={email}>
-        <b className="grow">{email}</b>
-        <button onClick={() => actions.shareWith('revoke', email)}>{tr("Закрити доступ")}</button>
-      </div>)}
-    </>}
-  </>;
-}
 
 // Closing the dialog cancels the render: the answer of the server is then ignored.
 export function VstDialog() {

@@ -70,16 +70,15 @@ function repeatSection(i) {
   commit(tr("Копія секції в кінці"), () => copySectionToEnd(documentStore.project, i));
   editSections();
 }
-async function audition(n) {
-  let c = context(),
-    t = current();
+async function audition(n, t = current(), after = 0) {
+  let c = context();
   for (let id of [t.map[n], t.sample].filter(Boolean))
     cache[id] = await decode(id);
   voice(
     c,
     t,
     { n, d: 3, v: 0.62, s: 0 },
-    c.currentTime + 0.01,
+    c.currentTime + 0.01 + after,
     c.destination,
     unit(documentStore.project),
     documentStore.project,

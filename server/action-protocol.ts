@@ -55,7 +55,7 @@ const choices=[
   operation("mix",{track,field:en("pan"),value:int(-100,100)}),
   operation("mix",{track,field:en("mute","solo"),value:bool}),
   operation("fx",{track:target,effect:en("eq"),value:int(-12,12),on:bool}),
-  operation("fx",{track:target,effect:en("comp","drive","crush","chorus","flanger","phaser","delay","verb"),value:percent,on:bool}),
+  operation("fx",{track:target,effect:en("comp","drive","crush","chorus","flanger","phaser","delay","verb","deess","denoise","double"),value:percent,on:bool}),
   operation("fx",{track:target,effect:en("limit"),value:int(50,100),on:bool}),
   operation("automation",{track,bar,value:int(0,150)}),
   operation("section",{action:en("move"),section:bar,to:bar}),
@@ -97,6 +97,14 @@ export const actionModelSchema=obj({
   })}},
   skipped:actionSchema.properties.skipped
 });
+
+// What the actions mean. Two tasks have them: "actions" and "assistant".
+export const actionRules=`"role" says what a track plays. Use one-based numeric existing track, section and bar indexes; do not address omitted locked tracks or invent track indexes. Actions run in order: after a section action, section and bar numbers mean the changed song. For whole-range note changes set from=1 and to=the last bar.
+Understand any language, slang and typos. For a vague wish choose sensible values. A named artist or style tells the direction: do the tempo, swing, levels, effects and sounds that fit it.
+section_move/copy/insert put it at position "to", counted in the resulting order; copy variation none|humanize|octave; section_resize sets "bars"; section_kind changes intro/verse/chorus/drop/bridge/outro. With lockedCount>0 use no tempo, key, swing or section action except section_kind.
+dropout: drop silences a track in bars from..to, restore brings it back. sound changes a synth/fm/sample track, kit a drum track: 0 trap, 1 drill/phonk, 2 boom bap, 3 live, 4 lo-fi, 5 house. fade: seconds, for an audio clip at bar. rename: "quoted" stands for the name the user wrote in quotes; the project takes only "quoted".
+skipped: one reason for each part of the wish that no action does: new_notes, audio_edit, sound_search, lyrics, time_signature (always 4/4), locked, too_many (over 12 actions), unclear, unsupported. Otherwise []. Never replace an impossible wish with another action.
+Copy a clip or a section only when asked.`;
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === "object" && !Array.isArray(v);

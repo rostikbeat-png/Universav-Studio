@@ -34,13 +34,13 @@ node .agents/skills/verify/scripts/smoke.mjs --url http://localhost:8767/
 
 `--eval` runs JavaScript in the open editor and prints the result. The disposable offline test page provides helpers such as `p`, `commit` and `refreshProject`. The unmodified production page has no such globals. `--url` checks a running server: use `localhost` for Docker and `127.0.0.1` for a server started without Docker. `--shot` saves a picture: open it and look at it after visual changes, then delete it.
 
-What smoke checks: every main page, editor pane and some dialogs, both languages, undo, 390 px width, uncaught errors, external requests, and undefined names inside `onclick="..."`. What it does NOT check: sound, dragging, signed-in server screens. Check those with `--eval`, or say they were not checked.
+What smoke checks: every main page, editor pane and some dialogs, the English interface and the hidden Ukrainian one, undo, 390 px width, uncaught errors, external requests, and undefined names inside `onclick="..."`. What it does NOT check: sound, dragging, signed-in server screens. Check those with `--eval`, or say they were not checked.
 
 ## Tests that look green but check nothing
 
-These files only export functions for `tests/browser.mjs`. Running them directly exits 0 and tests nothing:
-`coproducer-ui`, `creation-workflow`, `dialogs-browser`, `free-engine-ui`, `mastering-browser`, `online-browser`, `studio08`, `timeline-browser`.
+These files only export functions for other tests. Running them directly exits 0 and tests nothing:
+`chat-page`, `coproducer-ui`, `creation-workflow`, `dialogs-browser`, `free-engine-ui`, `mastering-browser`, `online-browser`, `studio08`, `timeline-browser`.
 
 ## Browser tests that verify does not run
 
-`tests/browser.mjs`, `tests/parts-browser.mjs`, `tests/beat-browser.mjs`, `tests/editor-browser.mjs`, `tests/saving-browser.mjs`, `tests/speed-browser.mjs`, `tests/audio-tools.mjs`, `tests/sound-browser.mjs`, `tests/timing-browser.mjs`, `tests/play-browser.mjs`, `tests/mix-browser.mjs` and `tests/limiter-browser.mjs` need Chrome and take longer. Run them with `npm run test:browser` and `npm run test:audio`. They find Chrome through `tests/chrome.mjs`. If they do not, set `CHROME_PATH`. `verify` runs `speed-browser.mjs` and `timing-browser.mjs` alone after the other tests, because they measure real time. `npm run test:speed` measures time: run it again on its own if it fails while other programs are busy.
+`tests/browser.mjs`, `tests/chat-browser.mjs`, `tests/beat-browser.mjs`, `tests/editor-browser.mjs`, `tests/saving-browser.mjs`, `tests/speed-browser.mjs`, `tests/audio-tools.mjs`, `tests/sound-browser.mjs`, `tests/timing-browser.mjs`, `tests/play-browser.mjs`, `tests/mix-browser.mjs`, `tests/limiter-browser.mjs` and `tests/automation-browser.mjs` need Chrome and take longer. Run them with `npm run test:browser` and `npm run test:audio`. They find Chrome through `tests/chrome.mjs`. If they do not, set `CHROME_PATH`. `verify` runs `speed-browser.mjs` and `timing-browser.mjs` alone after the other tests, because they measure real time. `npm run test:speed` measures time: run it again on its own if it fails while other programs are busy.

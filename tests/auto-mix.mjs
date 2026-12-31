@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { busiestRange, faderDb, guessRole, headroomGain, mixFaders, mixRack, mixRoles, mixSpaces, ownRack, partPans,
   partPressure, partTone, roleLoudness, roleSpace } from '../src/core/auto-mix.ts';
-import { EMPTY_BAND, audibleGains, genreCurve, matchGains, mixGenres, styleGenre, toneBands } from '../src/core/tone-match.ts';
+import { EMPTY_BAND, audibleGains, genreCurve, toneGains, mixGenres, styleGenre, toneBands } from '../src/core/tone-match.ts';
 
 // ---- Tone
 const rate = 48000;
@@ -23,14 +23,14 @@ assert.equal(mixGenres.length, 6);
 assert.ok([...Array(15).keys()].every(style => mixGenres.includes(styleGenre(style))));
 
 const curve = genreCurve('pop');
-assert.ok(!audibleGains(matchGains(curve, curve, 1)), 'nothing to correct');
-assert.ok(!audibleGains(matchGains(curve.map(v => v - 7), curve, 1)), 'level is not tone');
-const dull = matchGains(curve.map((v, i) => i > 5 ? v - 8 : v), curve, .6);
+assert.ok(!audibleGains(toneGains(curve, curve, 1)), 'nothing to correct');
+assert.ok(!audibleGains(toneGains(curve.map(v => v - 7), curve, 1)), 'level is not tone');
+const dull = toneGains(curve.map((v, i) => i > 5 ? v - 8 : v), curve, .6);
 assert.ok(dull[7] > 2 && dull[7] <= 5 && dull[1] < 0, dull.join());
-assert.ok(matchGains(curve.map((v, i) => i > 5 ? v - 30 : v), curve, 1).every(g => Math.abs(g) <= 5), 'at most 5 dB');
-assert.deepEqual(matchGains(curve.map((v, i) => i === 3 ? 0 : EMPTY_BAND), curve, 1), Array(8).fill(0), 'one tone has no balance');
-assert.equal(matchGains(curve.map((v, i) => i === 7 ? EMPTY_BAND : v + i), curve, 1)[7], 0, 'an empty band is not lifted');
-const [half, full] = [.5, 1].map(amount => matchGains(curve.map((v, i) => v + (i % 2)), curve, amount));
+assert.ok(toneGains(curve.map((v, i) => i > 5 ? v - 30 : v), curve, 1).every(g => Math.abs(g) <= 5), 'at most 5 dB');
+assert.deepEqual(toneGains(curve.map((v, i) => i === 3 ? 0 : EMPTY_BAND), curve, 1), Array(8).fill(0), 'one tone has no balance');
+assert.equal(toneGains(curve.map((v, i) => i === 7 ? EMPTY_BAND : v + i), curve, 1)[7], 0, 'an empty band is not lifted');
+const [half, full] = [.5, 1].map(amount => toneGains(curve.map((v, i) => v + (i % 2)), curve, amount));
 assert.ok(half.every((g, i) => Math.abs(g) <= Math.abs(full[i]) + .05));
 
 // ---- Roles

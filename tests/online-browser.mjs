@@ -87,17 +87,16 @@ export async function checkOnlineHosted(E,wait,size) {
     await E(`commit('Test change',()=>p.name='Changed while downloading');onlineFixture.release();onlineFixture.hold=null`);
     await wait('!onlineImporting');
     assert.equal(await E('projectData(p).assets.length'),1);
-    // The producer panel: a local search sends nothing, only its own button asks the catalogue.
-    await E(`navTo('studio');side=true;refreshProject();coProducer.showStudio();coProducer.chooseStudio('find-sound');onlineFixture.calls.length=0;
-      $('find-text').value='тихе піаніно';$('find-text').dispatchEvent(new Event('input',{bubbles:true}));$('find-send').click()`);
-    await wait(`$('find-cards') && !$('find-send').disabled`);
+    // The chat with the producer: a local search sends nothing, only its own button asks the catalogue.
+    await E(`navTo('studio');side=true;refreshProject();coProducer.selectModel('');onlineFixture.calls.length=0;producerChat.send('знайди звук: тихе піаніно')`);
+    await wait(`$('find-cards') && !$('find-send').disabled && !producerChat.occupied()`);
     assert.equal(await E('onlineFixture.calls.length'),0);
     assert.match(await E(`$('find-online').textContent`),/: piano$/);
     await E(`$('find-online').click()`);
     await wait(`document.querySelector('.foundOnline .remoteSound')`);
     assert.deepEqual(await E('onlineFixture.calls.map(c=>c.body)'),[{q:'piano',source:'vcsl',page:1}]);
     assert.ok(await E(`document.querySelector('.foundOnline .remoteCredit').textContent.includes('CC0 1.0') && document.querySelectorAll('.foundOnline .remoteCredit a').length===2`));
-    await E(`coProducer.select('')`);
+    await E(`producerChat.clear()`);
     if(size){await size(390,844);await E(`navTo('library')`);assert.ok(await E(`$('main').scrollWidth<=$('main').clientWidth+1`));await size(1440,950);}
     console.log('PASS online library: explicit search, pagination, safe metadata, CC0/source-only, rate limit, preview isolation/cancellation, locked/stale targets, dedup and offline-ready project assets');
   } finally {

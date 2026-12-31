@@ -36,7 +36,7 @@ try {
   for(const [path,local] of [['/',true],['/offline',false]]){
     const res=await fetch(origin+path);assert.equal(res.status,200);
     const html=await res.text();
-    assert.equal(html.includes('<html lang="uk" data-local="true">'),local);
+    assert.equal(/<html data-local="true" lang=/.test(html),local);
     assert.ok(html.includes('Universal Studio 0.18'));
   }
   await call('projects','GET','',undefined,401);
@@ -133,6 +133,16 @@ try {
   const chosen=await call(path,'PUT',B,limited(true));
   assert.equal((await call(path,'GET',A)).body.project.master.rack[0].smooth,true);
   changed.body=chosen.body;
+  // Automation curves, the numbers of newer effects, sidechain links and crossfades are saved as they are, wrong ones are refused.
+  const curve=[{s:0,v:.5},{s:64,v:1}];
+  const mixed=(strip={},effect={},note={})=>({version:changed.body.version,project:{...project,memo:'Live',master:{...project.master,curves:{vol:curve}},
+    tracks:project.tracks.map((t,i)=>i?t:{...t,link:'k1',curves:{vol:curve,pan:[{s:0,v:-1}]},...strip,notes:[{n:60,s:0,d:4,v:.8,cross:true,...note}],
+      rack:[{id:'filter',v:.5,on:true,set:{type:1,res:.4},curve,...effect}]})}});
+  for(const wrong of [mixed({curves:{vol:[{s:0,v:9}]}}),mixed({curves:{}}),mixed({link:'<b>'}),mixed({},{set:{res:5}}),mixed({},{set:{other:1}}),mixed({},{source:'k1'}),
+    mixed({},{curve:[{s:9,v:0},{s:1,v:0}]}),mixed({},{},{cross:1})])await call(path,'PUT',B,wrong,400);
+  const sent=mixed(),kept=await call(path,'PUT',B,sent),back=(await call(path,'GET',A)).body.project;
+  assert.deepEqual([back.tracks[0],back.master.curves],[sent.project.tracks[0],sent.project.master.curves]);
+  changed.body=kept.body;
   await call(path,'PUT',A,{version:current.version,project},409);
   await lib('revoke',A,grant);
   await call(path,'GET',B,undefined,404);

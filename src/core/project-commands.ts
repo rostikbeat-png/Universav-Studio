@@ -57,6 +57,7 @@ export function createProjectCommands(t: (uk: string, en: string) => string) {
     contrabass:"contrabass",контрабас:"contrabass"});
   const fxAliases = words({eq:"eq",еквалайзер:"eq",comp:"comp",compressor:"comp",компресор:"comp",drive:"drive",saturation:"drive",сатурація:"drive",
     crush:"crush",bitcrush:"crush",chorus:"chorus",хорус:"chorus",flanger:"flanger",фленжер:"flanger",phaser:"phaser",фейзер:"phaser",
+    deesser:"deess","de-esser":"deess","де-есер":"deess",expander:"denoise",експандер:"denoise",doubler:"double",дублер:"double",
     delay:"delay",дилей:"delay",verb:"verb",reverb:"verb",реверберація:"verb",limit:"limit",limiter:"limit",лімітер:"limit"});
   const unquoted = (name: string) => name.trim().replace(/^["«“](.*)["»”]$/u,"$1");
   function sectionLine(section: number,body: string): Command {

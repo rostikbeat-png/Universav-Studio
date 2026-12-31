@@ -43,7 +43,7 @@ await withStudio(async () => {
     x.tracks[3].inst='synth';x.tracks[3].notes=[[0,60],[8,64],[16,67],[70,62]].map(([s,n])=>({s,n,d:4,v:.7}));
     x.tracks[0].notes=[0,4,8,12].map(s=>({s,n:36,d:1,v:.8}));
     x.tracks[3].rack=[fx('eq',2),fx('verb',.3)];x.tracks.push(audio('Take',[clip(pulse,0),clip(loud,16)]));
-    switchTo(x,[],true);tab='studio';pane='notes';focusTrack(3,0);await new Promise(r=>setTimeout(r,300))})()`);
+    switchTo(x,[],true);panelState='both';tab='studio';pane='notes';focusTrack(3,0);await new Promise(r=>setTimeout(r,300))})()`);
 
   await check('the sound list stays through edits and is new when a sound comes or goes', async () => {
     await E("{const e=$('soundSearch');e.value='pizz';e.dispatchEvent(new Event('input',{bubbles:true}))}$('sounds').scrollTop=200;window.list=$('sounds');0");
@@ -189,27 +189,27 @@ await withStudio(async () => {
 
   await check('side panels: zoom leaves them alone, another track or bar updates the producer and the target of a sound', async () => {
     await E("pane='notes';focusTrack(3,0);if(!side)producerToggle();if(!$('browser'))toggleBrowser()");
-    // [step, the sound list stays, the producer panel stays]
+    // The chat stays the same element after every step, only its list of places follows the selection.
     const steps = [
-      ['zoomTime(1.25)', true, true], ['fitTimeline()', true, true],
-      ["studio.actions.clipMode('cut');studio.actions.clipMode('cut')", true, true],
-      ['studio.actions.armLane(2)', true, true],
-      ["pickOnly(0);noteClick(0,0,0)", true, true],
-      ['current().lock=true;adjust(3,"vol",1);current().lock=false', true, true],
-      ['goBar(9)', true, false], ['focusTrack(p.tracks.length-1,0,1)', true, false], ['focusTrack(0,2)', true, false],
-      ['studio.actions.laneEffects(4,true)', true, false], ["customCycle=[1,3];setCycle('range')", true, false],
-      ["setCycle('all')", true, false],
-      ["commit('Name',()=>{current().name='<b>Pad</b>'})", true, false], ['recall()', true, false],
+      'zoomTime(1.25)', 'fitTimeline()',
+      "studio.actions.clipMode('cut');studio.actions.clipMode('cut')",
+      'studio.actions.armLane(2)',
+      "pickOnly(0);noteClick(0,0,0)",
+      'current().lock=true;adjust(3,"vol",1);current().lock=false',
+      'goBar(9)', 'focusTrack(p.tracks.length-1,0,1)', 'focusTrack(0,2)',
+      'studio.actions.laneEffects(4,true)', "customCycle=[1,3];setCycle('range')",
+      "setCycle('all')",
+      "commit('Name',()=>{current().name='<b>Pad</b>'})", 'recall()',
     ];
-    for (const [step, sounds, producer] of steps) {
+    for (const step of steps) {
       const r = await E(`(()=>{
-        const look=()=>[$('browser'),$('aside')].map(picture),parts=()=>[$('sounds'),$('talk')];
-        $('sounds').scrollTop=30;$('talk').scrollTop=20;
+        const look=()=>[$('browser'),$('aside')].map(picture),parts=()=>[$('sounds'),$('chatLog')];
+        $('sounds').scrollTop=30;$('chatLog').scrollTop=20;
         const old=parts(),places=()=>parts().map(e=>e.scrollTop).join(),place=places();${step};
         const same=parts().map((e,i)=>e===old[i]),stayed=place===places(),now=look();
         studioFrame='';refreshProject();return [same,now.map((x,i)=>x===look()[i]),stayed];
       })()`);
-      assert.equal(JSON.stringify(r), JSON.stringify([[sounds, producer], [true, true], true]), step + JSON.stringify(r));
+      assert.equal(JSON.stringify(r), JSON.stringify([[true, true], [true, true], true]), step + JSON.stringify(r));
     }
     return steps.length + ' steps';
   });

@@ -27,7 +27,7 @@ function showPane(html, keep = true) {
   endRoll?.();
   const key = [documentStore.project.id, language, editorSelection.track, editorSettings.masterEdit, html].join("|"),
     body = $("body");
-  if (keep && key === paneKey && body.firstChild) for (const part of body.children) part.refresh();
+  if (keep && key === paneKey && body.firstChild) for (const tag of new Set(html.match(/<studio-[\w-]+/g))) body.querySelector(tag.slice(1)).refresh();
   else body.innerHTML = html;
   paneKey = key;
 }
@@ -69,9 +69,10 @@ function drawRoll() {
   rollA = Math.floor(editorNavigation.bar / count) * count * 16;
   rollB = Math.min(bars(documentStore.project) * 16, rollA + 16 * count);
   noteH = smallScreen() ? 23 : innerHeight < 820 && editorNavigation.panelState === "both" ? 15 : 18;
-  showPane('<studio-note-tools class="rail noteTools"></studio-note-tools>' +
+  showPane('<studio-dock-instrument></studio-dock-instrument><div class="dockGrid">' +
+    '<studio-note-tools class="noteTools"></studio-note-tools>' +
     (dr ? '<studio-drum-grid style="display:contents"></studio-drum-grid>'
-        : '<studio-piano-roll style="display:contents"></studio-piano-roll>'));
+        : '<studio-piano-roll style="display:contents"></studio-piano-roll>') + '</div><studio-dock-mix></studio-dock-mix>');
   if (dr) {
     // transportUI marks the playing step again.
     delete $("drumgrid").dataset.step;

@@ -8,7 +8,7 @@ const code=html.split('<script>').pop().split('</script>')[0];
 new Script(code);
 const pack=JSON.parse(html.split('id="pack">')[1].split('</script>')[0]);
 const ctx=createContext({HTMLElement:class{},customElements:{define(){}},console,crypto:webcrypto,structuredClone,TextEncoder,TextDecoder,atob,btoa,
- document:{documentElement:{hasAttribute:()=>false},addEventListener(){},getElementById:id=>id==='pack'?{textContent:JSON.stringify(pack)}:null,querySelector:()=>null,querySelectorAll:()=>[]},
+ document:{documentElement:{hasAttribute:name=>name==='data-ukrainian'},addEventListener(){},getElementById:id=>id==='pack'?{textContent:JSON.stringify(pack)}:null,querySelector:()=>null,querySelectorAll:()=>[]},
  localStorage:{getItem:()=>null},window:{addEventListener(){}},location:{protocol:'file:'},innerWidth:1366,innerHeight:768,clearInterval,setTimeout,clearTimeout,URL,Blob});
 const run=src=>runInContext(src,ctx);
 run(instrument(code,false));
@@ -24,12 +24,13 @@ assert.ok(run(`(()=>{
   return song.sections.at(-1).start===length && bars(song)===length+first.bars &&
     song.tracks[3].notes.some(note=>note.s===length*16);
 })()`),'copying a section appends its notes at the old end of the project');
-assert.ok(run("shelf().includes('<studio-project-cards') && shelfMap(shelfRows[0]).name==='<test>' && shelfMap(shelfRows[0]).lanes[3][1].includes('1')"));
-run(`const root={innerHTML:""};document.getElementById=k=>['main','body','aside'].includes(k)?root:null;`);
+assert.deepEqual(JSON.parse(run("JSON.stringify((({name,lanes,key,meter,bpm,duration,shared,role})=>[name,lanes[3].slice(0,12),key,meter,bpm,duration,shared,role])(homeView().rows[0]))")),
+  ['<test>', '111000001100', 'C maj', '4/4', 120, '00:32', false, 'owner'], 'a card draws the notes of every track');
+run(`const root={innerHTML:"",querySelector:()=>null};document.getElementById=k=>['main','body','aside'].includes(k)?root:null;`);
 assert.ok(run("studio.actions.effectsView().rack[0].gains.join() === '1,0,3,-2,0,2,1,-1'"));
 assert.ok(run("studio.actions.timelineTools().total===16 && studio.actions.regionTools().exists"));
 assert.ok(run("studio.actions.timelineTracks().lanes[3].effects[0]==='8-Band EQ'"));
-for(const expr of ['(arrange(),root.innerHTML)','(fxPanel(),root.innerHTML)','masthead()','homeMasthead()','homeHero()','transport()','shelf()','(drawProducer(),root.innerHTML)']){
+for(const expr of ['(arrange(),root.innerHTML)','(fxPanel(),root.innerHTML)','homeMasthead()','transport()','(drawProducer(),root.innerHTML)']){
   for(const lang of ['en','uk']){
     run(`language='${lang}'`);
     const markup=run(expr);
@@ -132,7 +133,7 @@ console.log('PASS spectral masks, low band, transient, centre rejection of sides
 if(process.argv[2]){
   const old=readFileSync(process.argv[2],'utf8').split('<script>').pop().split('</script>')[0];
   const oldContext=createContext({console,crypto:webcrypto,structuredClone,TextEncoder,TextDecoder,atob,btoa,
-    document:{documentElement:{hasAttribute:()=>false},addEventListener(){},getElementById:id=>id==='pack'?{textContent:JSON.stringify(pack)}:null,querySelector:()=>null,querySelectorAll:()=>[]},
+    document:{documentElement:{hasAttribute:name=>name==='data-ukrainian'},addEventListener(){},getElementById:id=>id==='pack'?{textContent:JSON.stringify(pack)}:null,querySelector:()=>null,querySelectorAll:()=>[]},
     localStorage:{getItem:()=>null},window:{addEventListener(){}},location:{protocol:'file:'},innerWidth:1366,innerHeight:768,clearInterval,setTimeout,clearTimeout,URL,Blob});
   const older=runInContext(old.split('(hosted ? localDesk.start() : init()).catch(fail);')[0]+
     '\n p=blankProject(24);p.tracks[3].notes=[{n:64,s:24,d:8,v:.8}];projectFile(p);',oldContext);
@@ -149,7 +150,7 @@ run(`drawProducer=()=>{};
   documentStore.open(midiProject(midi(p),'Short MIDI'));`);
 assert.equal(run('bars(p)'),6);
 for (const scheme of [2,3]) {
-  await run("dimension('scheme');approve()");
+  run("commit('Scheme',()=>{},false,variant('scheme').x)");
   assert.equal(run('p.scheme'),scheme);
   assert.equal(run('bars(p)'),6);
   assert.ok(run('p.sections.every(z=>z.bars>0)'));

@@ -122,7 +122,7 @@ function regionTools() {
   const t=current(), audio=t.inst==="audio", n=t.notes[editorSelection.clip];
   const r=audio ? n && editorNavigation.bar>=Math.floor(n.s/16) && editorNavigation.bar<(n.s+n.d)/16 :
     midiRegions(t).find(r=>containsBar(r,editorNavigation.bar));
-  return { audio, bar: editorNavigation.bar, exists:!!r, split:!!r && (audio ? n.s < editorNavigation.bar * 16 : editorNavigation.bar > r.start) };
+  return { audio, bar: editorNavigation.bar, name:audio && r ? soundName(bank[r.src]) : t.name, exists:!!r, split:!!r && (audio ? n.s < editorNavigation.bar * 16 : editorNavigation.bar > r.start) };
 }
 function editRegion(action) {
   if (!guard()) return;

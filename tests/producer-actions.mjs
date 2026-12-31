@@ -13,7 +13,7 @@ const pack=html.split('id="pack">')[1].split('</script>')[0];
 function fixture(hosted=false){
   const c=createContext({console,structuredClone,crypto:webcrypto,HTMLElement:class{},customElements:{define(){}},
     TextEncoder,TextDecoder,atob,btoa,URL,Blob,clearInterval,setTimeout,clearTimeout,innerWidth:1366,innerHeight:768,
-    document:{documentElement:{hasAttribute:()=>false},addEventListener(){},getElementById:id=>id==='pack'?{textContent:pack}:null,querySelector:()=>null,querySelectorAll:()=>[]},
+    document:{documentElement:{hasAttribute:name=>name==='data-ukrainian'},addEventListener(){},getElementById:id=>id==='pack'?{textContent:pack}:null,querySelector:()=>null,querySelectorAll:()=>[]},
     localStorage:{getItem:()=>null,setItem:()=>{}},location:{protocol:'file:'},window:{addEventListener(){}},
     saves:0,account:'fixture-owner'});
   const run=expr=>runInContext(expr,c);

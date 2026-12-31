@@ -12,7 +12,7 @@ export { talkLimits } from '../src/core/producer-talk.ts';
 export type { TalkContext } from '../src/core/producer-talk.ts';
 
 // What a place can be. The faders move a whole track, a part names its own bars, and a new track has no past at all.
-const places: Record<string, readonly string[]> = { mix: ['track'], actions: ['track', 'from', 'to'], parts: [] };
+const places: Record<string, readonly string[]> = { mix: ['track'], actions: ['track', 'from', 'to'], assistant: ['track', 'from', 'to'], parts: [] };
 
 const only = (v: unknown, names: readonly string[]): v is Record<string, unknown> =>
   record(v) && Object.keys(v).length > 0 && Object.keys(v).every(k => names.includes(k));

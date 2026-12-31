@@ -11,30 +11,30 @@ compose projectBase blankProject create idsOf credits ac live previewNode playin
 token decoded hz context bytes b64 decode clipBuf prepare warm preview graph voice schedule
 stop play previewPart bounceRange bounce download readMidi offlineWrites saveNotice offlineFailures
 request store put projectRows init save listRow refreshIdentity changeRow showSaveNotice
-storageAsked checkStorage status closeProject switchTo commit recall projectData projectFile
-fromJSON midiProject addAsset importFiles rec stream latency record place limits config
-busy ask approve dimension veena paths icon fail modal side navTo producerToggle tempo
+syncOffline storageAsked checkStorage status closeProject switchTo commit recall projectData projectFile
+fromJSON midiProject addAsset importFiles rec stream latency record place limits
+veena variant paths icon fail modal side navTo producerToggle tempo
 goBar flip focusTrack promptPanel current addTrack newTrack editSections audition noteClick
 adjust channel fxMove fxPreset fxPanel hookIdea clipEdit pads clipboardNotes clipTools
-library results info homeMasthead snapshot openProject blank duplicate exportsPanel renderFile
-stems toggleBrowser stopSound midiRegions studioFrame two updateUndo rename helpPanel
-masthead transport refreshProject setPanel splitter fitTimeline zoomTime transportUI setCycle
+library results info homeMasthead snapshot openProject duplicate exportsPanel exportFiles checkMix
+toggleBrowser stopSound midiRegions studioFrame two updateUndo rename helpPanel
+transport refreshProject setPanel splitter fitTimeline zoomTime transportUI setCycle
 livePlay heardAt toggleLoop cycleRange trackOptions arrange drawProducer rollA rollB resetPick selection
 editor pickOnly quantize editPick commitNotes showMixer measure audioTools mastering mixMaster limiterCompare
-producerActions coProducer producerBeat producerParts onlineSource onlineImporting onlineStates
+producerActions coProducer freeEngines producerBeat producerChat producerConsent producerParts producerSounds producerTalk onlineSource onlineImporting onlineStates
 onlinePreview onlineState setSoundMode selectOnlineSource searchOnlineSounds previewOnlineSound
-importOnlineSound layerMenu shelfRows homeHero shelfMap shelf shelfDo showBin customCycle
-journal sharing cycleDialog activateRange clipAction timelineHistory vstPanel localDesk
+importOnlineSound layerMenu homeState homeView projectCard projectAction trashAction showSection showTemplates
+useTemplate exportEverything changeShare customCycle journal sharing cycleDialog activateRange clipAction timelineHistory vstPanel localDesk
 layoutState hosted editorSelection editorNavigation editHistory documentStore pref validMasterProcessing bars unit
 projectSecs secAt copySectionToEnd createEditHistory createDocumentStore createProjectRows
 createEditorSelection createEditorNavigation midi prepareProjectImport finishProjectImport
 pitch scale sections mid nearest grooves progress transpose createProjectCommands projectChanges
-partRoles beatTone similarity audioWav analyzeMix createLimiter separateSignal
+partRoles beatTone similarity audioWav analyzeMix bandLevels createLimiter separateSignal
 `.trim().split(/\s+/);
 const state = {
   editorNavigation: 'tab pane bar scope panelState',
   playbackState: 'loop metro cursor countIn noteGrid',
-  sessionState: 'projects draft proposal saveState message recalled armedTrack',
+  sessionState: 'projects saveState recalled armedTrack',
   viewport: 'mobileOpen zoom scrollToBar',
   editorSettings: 'velocity duration masterEdit slices sliceOrder',
   libraryFilters: 'loopMood cat query filterKey filterTempo favOnly page',
@@ -67,7 +67,9 @@ export function instrument(html, start = true) {
 }
 
 export function testPage() {
-  return instrument(readFileSync(new URL('../dist/Studio.html', import.meta.url), 'utf8'));
+  // The Ukrainian interface is switched off in the studio but stays checked, so that it can come back.
+  return instrument(readFileSync(new URL('../dist/Studio.html', import.meta.url), 'utf8')
+    .replace('<html lang="en">', '<html lang="uk" data-ukrainian>'));
 }
 
 export function testFile(dir) {

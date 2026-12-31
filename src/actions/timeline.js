@@ -1,14 +1,16 @@
 import { refreshSelection, refreshViewport } from '../workspace.js';
 import { clipBuf } from '../audio.js';
-import { editRegion, emptyRegion, insertSound, regionTools } from '../desk.js';
-import { fitTimeline, layoutPanels, markers, moveTimelineClip, setCycle, setPanel, splitter, timelineLane, timerLabel, trackOptions, zoomTime } from '../desktop.js';
-import { adjust, clipTools, editSections } from '../editor.js';
+import { editRegion, emptyRegion, insertSound, midiRegions, regionTools } from '../desk.js';
+import { previewLevel } from '../dock.js';
+import { fitTimeline, layoutPanels, markers, moveTimelineClip, removeTrack, sendClip, setCycle, splitter, timelineLane, timerLabel, trackOptions, zoomTime } from '../desktop.js';
+import { adjust, clipTools, current, editSections } from '../editor.js';
 import { rec } from '../io.js';
 import { mixPanel } from '../mixing.js';
 import { $, bank, sectionLabel } from '../music.js';
-import { bars, projectSecs, secAt } from '../offline-core.ts';
+import { bars, containsBar, projectSecs, secAt } from '../offline-core.ts';
 import { resetPick } from '../roll.js';
-import { clipAction, customCycle, cycleDialog, journal, sharing } from '../session.js';
+import { clipAction, customCycle, cycleDialog, journal } from '../session.js';
+import { sharing } from '../sharing.js';
 import { documentStore, editorNavigation, editorSelection, editorSettings, homeState, layoutState,
   playbackState, sessionState, viewport } from '../state.js';
 import { fail, focusTrack, wavePath } from '../ui.js';
@@ -29,9 +31,27 @@ const timelineControls = {
     catch { return null; }
   },
   timelineTracks: () => ({
-    lanes:documentStore.project.tracks.map(timelineLane), zoom: viewport.zoom, mode:homeState.clipMode, total:bars(documentStore.project), bar: editorNavigation.bar, clipIndex:editorSelection.clip, recording:rec?.state === 'recording',
+    lanes:documentStore.project.tracks.map(timelineLane), zoom: viewport.zoom, mode:homeState.clipMode, total:bars(documentStore.project), curve:layoutState.curve, bar: editorNavigation.bar, clipIndex:editorSelection.clip, recording:rec?.state === 'recording',
   }),
   focusLane: (index, at, clip) => focusTrack(index, at, clip),
+  // A click on a clip opens it in the dock.
+  openClip(index, at, clip) {
+    const audio = documentStore.project.tracks[index].inst === 'audio';
+    if (!['notes', 'audio', 'fx'].includes(editorNavigation.pane) || editorSettings.masterEdit) editorNavigation.pane = audio ? 'audio' : 'notes';
+    if (editorNavigation.panelState === 'top') editorNavigation.panelState = 'both';
+    focusTrack(index, at, clip);
+  },
+  // The curve of the selected track, under its clips.
+  toggleCurve() { layoutState.curve = layoutState.curve ? '' : 'vol'; refreshViewport(); },
+  showCurve(param) { layoutState.curve = param; refreshViewport(); },
+  previewLane: (index, field, value) => previewLevel(index, field, value),
+  removeLane: index => removeTrack(index),
+  clipToProducer() {
+    const t = current(), clip = t.notes[editorSelection.clip];
+    const region = t.inst === 'audio' ? { start:Math.floor(clip.s / 16), bars:Math.max(1, Math.ceil(clip.d / 16)) }
+      : midiRegions(t).find(r => containsBar(r, editorNavigation.bar));
+    if (region) sendClip(editorSelection.track, region.start + 1, Math.min(bars(documentStore.project), region.start + region.bars));
+  },
   laneOptions: index => trackOptions(index),
   laneEffects(index, resetClip) {
     editorSelection.track = index;
@@ -39,7 +59,7 @@ const timelineControls = {
     editorSettings.masterEdit = false;
     resetPick();
     editorNavigation.pane = 'fx';
-    editorNavigation.panelState = 'both';
+    if (editorNavigation.panelState === 'top') editorNavigation.panelState = 'both';
     refreshSelection();
   },
   adjustLane(index, field, value) {
@@ -51,8 +71,8 @@ const timelineControls = {
     refreshViewport();
   },
   timelineTools: () => ({
-    browser:!!$('browser'), total:bars(documentStore.project), time:timerLabel(projectSecs(documentStore.project)), mode:homeState.clipMode,
-    cycle:layoutState.loopMode, range:customCycle?.join('–'), follow:layoutState.autoFollow, zoom:Math.round(100 * viewport.zoom),
+    dock:editorNavigation.panelState !== 'top', total:bars(documentStore.project), time:timerLabel(projectSecs(documentStore.project)),
+    follow:layoutState.autoFollow, zoom:Math.round(100 * viewport.zoom),
   }),
   clipMode(mode) { homeState.clipMode = homeState.clipMode === mode ? '' : mode; refreshViewport(); },
   cycleDialog: () => cycleDialog(),
@@ -66,7 +86,6 @@ const timelineControls = {
   toggleFollow: () => (layoutState.autoFollow = !layoutState.autoFollow),
   setCycle: mode => setCycle(mode),
   timelineZoom: factor => factor === 1 ? fitTimeline() : zoomTime(factor),
-  expandTimeline: () => setPanel('top'),
   rulerView() {
     const active = secAt(documentStore.project, editorNavigation.bar);
     return {

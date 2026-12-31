@@ -32,10 +32,7 @@ const playbackState = {
 };
 const sessionState = {
   projects: [],
-  draft: "",
-  proposal: null,
   saveState: "Збереження…",
-  message: "",
   recalled: null,
   armedTrack: undefined,
 };
@@ -71,6 +68,7 @@ const layoutState = {
   loopMode: "project",
   autoFollow: true,
   peakHold: 0,
+  curve: "",
 };
 const gridSettings = {
   snap: 1,
@@ -81,6 +79,12 @@ const soundSource = {
 };
 const homeState = {
   archived: [],
+  bin: [],
+  binState: 'ready',
+  section: 'mine',
+  search: '',
+  scroll: 0,
+  renaming: null,
   shelfSort: 'updated',
   compactCards: false,
   leftProducer: false,

@@ -98,13 +98,14 @@ try {
   const size = (width, height) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   await size(1440, 950);
   await send('Page.navigate', { url: url ?? pathToFileURL(resolve('dist/Studio.html')).href });
-  if (url) await check('login page', '', `document.readyState==='complete' && document.getElementById('access') && document.getElementById('language')`);
+  if (url) await check('login page', '', `document.readyState==='complete' && document.getElementById('access')`);
   else {
     await check('isolated production page', '', `document.readyState==='complete' && document.getElementById('newLocal') &&
       typeof p==='undefined' && typeof documentStore==='undefined' && typeof studioBridge==='undefined' && typeof render==='undefined' &&
       typeof studio==='undefined' && typeof refreshProject==='undefined' && typeof fflate==='undefined'`);
     await check('production editor', "document.getElementById('newLocal').click()", "document.getElementById('arr') && document.getElementById('editor')");
-    await wait("document.getElementById('save')?.textContent==='Збережено'");
+    await wait("document.getElementById('save')?.textContent==='Saved'");
+    await check('English only', '', `document.documentElement.lang==='en' && !document.getElementById('language')`);
     await send('Page.navigate', {url:pathToFileURL(testFile(dir)).href});
     await check('home', '', `document.readyState==='complete' && tab==='projects' && $('main')`);
     await check('open editor', `switchTo(blankProject(16))`, `documentStore.active && $('arr') && $('editor') && $('aside')`);

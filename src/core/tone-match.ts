@@ -57,7 +57,7 @@ const LIMIT = 5;
 
 // Gains of the eight bands that move a signal towards a curve. `amount` is the part of the way, 0 to 1.
 // Neighbours are averaged, so the result stays a broad correction and not a copy of every bump.
-export function matchGains(measured: readonly number[], target: readonly number[], amount: number) {
+export function toneGains(measured: readonly number[], target: readonly number[], amount: number) {
   const used = measured.map((v, i) => v > NOTHING && target[i] > NOTHING);
   const both = used.filter(Boolean).length;
   if (both < 2) return Array<number>(8).fill(0);

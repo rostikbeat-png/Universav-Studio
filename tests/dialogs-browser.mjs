@@ -161,33 +161,32 @@ async function checkSessionDialogs(E, send, wait, is) {
       listRow({id,x,history:[],updated:1,removed:Date.UTC(2026,0,15,12)});
       await changeRow(id,row=>row);
     }
-    await showBin()})()`);
-  await is("[heading(),names(),tags(),buttons()]",
-    ['Кошик', ['<b>x</b>', 'Два'], 0, ['Відновити', 'Видалити', 'Відновити', 'Видалити']]);
-  await is("[text().includes('Офлайн-копії зберігаються до ручного очищення.'),text().includes(new Date(Date.UTC(2026,0,15,12)).toLocaleDateString('uk-UA'))]", [true, true]);
-  await escape(send);
-  await wait(closed);
-  await is('archived.map(r=>r.id)', ['t-one', 't-two']);
-  await E("window.asked='';window.confirm=question=>{asked=question;return false};showBin().then(()=>nth('Видалити',1).click())");
+    navTo('projects');await showSection('trash');
+    window.page=()=>$('main').innerText;
+    window.trashed=()=>[...document.querySelectorAll('.hm-trashRow b')].map(e=>e.textContent);
+    window.bin=(i,op)=>document.querySelectorAll('.hm-trashRow')[i].querySelector('[data-do='+op+']')})()`);
+  await is("[trashed(),document.querySelectorAll('.hm-trashRow b b').length,[...document.querySelectorAll('.hm-trashRow button')].map(b=>b.textContent)]",
+    [['<b>x</b>', 'Два'], 0, ['Відновити', 'Видалити назавжди', 'Відновити', 'Видалити назавжди']]);
+  await is("[page().includes('Офлайн-копії зберігаються до ручного очищення.'),page().includes('15.01.26')]", [true, true]);
+  await E("window.asked='';window.confirm=question=>{asked=question;return false};bin(1,'purge').click()");
   // React draws the button again a moment after the answer.
-  await wait("asked&&!nth('Видалити',1).disabled");
-  await is("[$('modal').open,asked,archived.length,nth('Видалити',1).disabled]", [true, 'Видалити назавжди? Два', 2, false], 'deleted only after a confirmation');
-  await E("window.change=changeRow;changeRow=()=>new Promise((ok,no)=>window.refuse=()=>no(Error('Помилка <b>')));nth('Відновити',0).click()");
-  await wait("nth('Відновити',0).disabled");
-  await is("[...$('modal').querySelectorAll('.grow ~ button')].map(b=>b.disabled)", [true, false, false, false], 'no second click while it works');
+  await wait("asked&&!bin(1,'purge').disabled");
+  await is("[asked,archived.length]", ['Видалити назавжди? Два', 2], 'deleted only after a confirmation');
+  await E("window.change=changeRow;changeRow=()=>new Promise((ok,no)=>window.refuse=()=>no(Error('Помилка <b>')));bin(0,'restore').click()");
+  await wait("bin(0,'restore').disabled");
+  await is("[...document.querySelectorAll('.hm-trashRow button')].map(b=>b.disabled)", [true, false, false, false], 'no second click while it works');
   await E('refuse();changeRow=change');
-  await wait("$('err').textContent&&!nth('Відновити',0).disabled");
-  await is("[$('modal').open,$('err').textContent,nth('Відновити',0).disabled]", [true, 'Помилка <b>', false], 'an error stays in the dialog');
-  await E("nth('Відновити',0).click()");
-  await wait(closed);
+  await wait("$('toast').className==='visible'&&!bin(0,'restore').disabled");
+  await is("[$('toast').textContent,trashed().length]", ['Помилка <b>', 2], 'an error keeps the project in the trash');
+  await E("bin(0,'restore').click()");
+  await wait('trashed().length===1');
   await is("[archived.map(r=>r.id),projects.some(r=>r.id==='t-one'&&!r.removed)]", [['t-two'], true]);
-  await E("window.confirm=()=>true;showBin().then(()=>press('Видалити'))");
-  await wait(closed);
+  await E("window.confirm=()=>true;bin(0,'purge').click()");
+  await wait('!trashed().length');
   const stored = "Promise.all(['t-one','t-two'].map(id=>request(store('music').get(id)).then(Boolean)))";
   await is(stored, [true, false], 'deleted from the database');
-  await E('showBin()');
-  await is("[text().includes('Кошик порожній'),buttons().length]", [true, 0]);
-  await E("$('modal').close();changeRow('t-one',row=>({...row,removed:1})).then(()=>projectRows.purge('t-one')).then(()=>{archived=oldTrash;refreshProject()})");
+  await is("page().includes('Кошик порожній')", true);
+  await E("changeRow('t-one',row=>({...row,removed:1})).then(()=>projectRows.purge('t-one')).then(()=>showSection('mine')).then(()=>{archived=oldTrash;navTo('studio')})");
   await is(stored, [false, false]);
 
   // Sound details: the library is read-only, own sounds have tags, a root note and a tempo
@@ -231,11 +230,13 @@ async function checkSessionDialogs(E, send, wait, is) {
   await is("(timelineHistory(),[heading(),buttons()[0]])", ['Session history', 'Rewind']);
   await E("$('modal').close();window.kept=[...editHistory.past];editHistory.reset();timelineHistory()");
   await is("text().includes('History is empty')", true);
-  await E("$('modal').close();editHistory.reset(kept);window.oldTrash=archived;archived=[{id:'t',name:'Own',removed:Date.UTC(2026,0,15,12)}];showBin()");
-  await is("[heading(),buttons(),text().includes('Offline copies are kept until removed manually.'),text().includes('15/01/2026')]", ['Trash', ['Restore', 'Delete'], true, true]);
-  await E("$('modal').close();archived=[];showBin()");
-  await is("text().includes('Trash is empty')", true);
-  await E("$('modal').close();archived=oldTrash;info('utest')");
+  await E("$('modal').close();editHistory.reset(kept);navTo('projects')");
+  await E("syncOffline().then(()=>{window.oldTrash=archived;archived=[{id:'t',name:'Own',removed:Date.UTC(2026,0,15,12)}];showSection('trash')})");
+  await is("[[...document.querySelectorAll('.hm-trashRow button')].map(b=>b.textContent),page().includes('Offline copies are kept until removed manually.'),page().includes('15/01/2026')]",
+    [['Restore', 'Delete permanently'], true, true]);
+  await E("archived=[];showSection('trash')");
+  await is("page().includes('Trash is empty')", true);
+  await E("archived=oldTrash;showSection('mine').then(()=>{navTo('studio');info('utest')})");
   await is("[$('modal').textContent.replace(/\\s+/g,' ').trim(),/[А-Яа-яІіЇїЄє]/.test($('modal').innerHTML)]",
     ['OwnOwn · user import, check rightsTags MIDI root note One-bar BPM Save', false]);
   await E("$('modal').close();promptPanel()");
@@ -246,26 +247,27 @@ async function checkSessionDialogs(E, send, wait, is) {
 
 // The trash on the server. Starts with an empty project list, the last deleted project is the first row.
 export async function checkHostedTrash(E, wait) {
-  const row = "document.querySelector('.sessionRow')", names = "[...$('modal').querySelectorAll('.row > .grow')].map(e=>e.textContent)";
+  const row = "document.querySelector('.hm-card[data-id]')", names = "[...document.querySelectorAll('.hm-trashRow b')].map(e=>e.textContent)";
   const bin = "localDesk.api('library/bin','POST',{}).then(rows=>rows.map(r=>r.name))";
   const deleted = await E(bin);
   assert.ok(deleted.length);
-  await E('window.confirm=()=>true;showBin()');
-  assert.deepEqual(await E(`[${names},$('modal').innerText.includes('Відновлення протягом 30 днів.')]`), [deleted, true]);
-  await E(`$('modal').querySelector('[data-restore="0"]').click()`);
-  await wait(`!$('modal').open && ${row}`);
+  await E("window.confirm=()=>true;showSection('trash')");
+  assert.deepEqual(await E(`[${names},$('main').innerText.includes('Проєкти зберігаються у кошику 30 днів.')]`), [deleted, true]);
+  await E("document.querySelector('.hm-trashRow [data-do=restore]').click()");
+  await wait(`document.querySelectorAll('.hm-trashRow').length===${deleted.length - 1}`);
   assert.deepEqual(await E(bin), deleted.slice(1));
-  assert.equal(await E("document.querySelector('.sessionOpen b').textContent"), deleted[0]);
-  await E("document.querySelector('.sessionRow button:last-child').click()");
+  await E("showSection('mine')");
+  await wait(row);
+  assert.equal(await E("document.querySelector('.hm-name').textContent===tr('Новий проєкт')&&document.querySelector('.hm-open .hm-name').textContent"), deleted[0]);
+  await E("document.querySelector('[data-do=trash]').click()");
   await wait(`!${row}`);
+  await E("showSection('trash')");
   for (let left = deleted.length; left; left--) {
-    await E('showBin()');
-    assert.equal((await E(names)).length, left);
-    await E(`$('modal').querySelector('[data-purge="0"]').click()`);
-    await wait("!$('modal').open");
+    await wait(`document.querySelectorAll('.hm-trashRow').length===${left}`);
+    await E("document.querySelector('.hm-trashRow [data-do=purge]').click()");
   }
-  await E('showBin()');
-  assert.deepEqual(await E(`[${names},$('modal').innerText.includes('Кошик порожній')]`), [[], true]);
-  await E("$('modal').close()");
+  await wait("$('main').innerText.includes('Кошик порожній')");
+  assert.deepEqual(await E(bin), []);
+  await E("showSection('mine')");
   console.log('PASS trash on the server: restore, delete forever, empty');
 }

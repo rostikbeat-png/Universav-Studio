@@ -1,4 +1,5 @@
 import type { Track } from '../src/core/project.d.ts';
+import type { AutomationParam } from './automation';
 import type { TrackIcon } from './editor';
 
 export interface Lane {
@@ -20,6 +21,8 @@ export interface TimelineView {
   mode: string;
   recording: boolean;
   total: number;
+  // The control whose curve is open under the selected track, or an empty string.
+  curve: AutomationParam | '';
   bar: number;
   clipIndex: number;
 }
@@ -33,19 +36,24 @@ export interface TimelineActions {
   timelineWave(note: Track['notes'][number]): Promise<string | null>;
   timelineTracks(): TimelineView;
   focusLane(index: number, bar?: number, clip?: number): void;
+  openClip(index: number, bar: number, clip: number): void;
+  toggleCurve(): void;
+  showCurve(param: AutomationParam): void;
+  previewLane(index: number, field: 'vol' | 'pan', value: number): void;
+  removeLane(index: number): void;
+  clipToProducer(): void;
   laneOptions(index: number): void;
   laneEffects(index: number, resetClip: boolean): void;
   adjustLane(index: number, field: 'vol' | 'pan', value: number): void;
   armLane(index: number): void;
   timelineTools(): {
-    browser: boolean; total: number; time: string; mode: string;
-    cycle: string; range?: string; follow: boolean; zoom: number;
+    dock: boolean; total: number; time: string; follow: boolean; zoom: number;
   };
   clipMode(mode: 'cut' | 'mute'): void;
   cycleDialog(): void;
   journal(): void;
   shareProject(): void;
-  regionTools(): {audio: boolean; bar: number; exists: boolean; split: boolean};
+  regionTools(): {audio: boolean; name: string; bar: number; exists: boolean; split: boolean};
   emptyRegion(): void;
   editRegion(action: 'copy' | 'split' | 'delete'): void;
   editSections(): void;
@@ -53,7 +61,6 @@ export interface TimelineActions {
   toggleFollow(): boolean;
   setCycle(mode: string): void;
   timelineZoom(factor: .8 | 1 | 1.25): void;
-  expandTimeline(): void;
   rulerView(): {
     total: number; bar: number; range: [number, number] | null;
     sections: {start: number; bars: number; label: string; active: boolean; color: string}[];

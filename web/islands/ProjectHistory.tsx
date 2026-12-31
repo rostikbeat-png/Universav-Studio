@@ -5,7 +5,7 @@ const { actions, tr } = studio;
 export function ProjectHistory() {
   const hosted = useStudioSelector(snapshot => snapshot.hosted, snapshot => snapshot.hosted);
   const { name, log, labels } = actions.projectHistory();
-  return <details className="homeDetails">
+  return <details className="hm-history">
     <summary>{tr("У редакторі ·") + ' ' + name}</summary>
     <div className="row">
       {hosted && <button className="primary" onClick={actions.saveProject}>{tr("Зберегти")}</button>}

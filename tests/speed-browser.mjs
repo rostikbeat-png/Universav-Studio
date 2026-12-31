@@ -32,7 +32,7 @@ await withStudio(async () => {
     while(x.tracks.length<${tracks})x.tracks.push(track(x.tracks.length%5,'T'+x.tracks.length,x.tracks.length%5?'synth':'drum'));
     x.tracks.forEach((t,i)=>{if(t.inst==='audio')t.inst='synth';
       t.notes=Array.from({length:Math.ceil(${notes}/${tracks})},(_,k)=>({n:36+(k*7+i)%48,s:k*1024/Math.ceil(${notes}/${tracks}),d:1,v:.7}))});
-    switchTo(x,[],true);tab='studio';editorSelection.track=3;pane='notes';refreshProject();
+    switchTo(x,[],true);panelState='both';tab='studio';editorSelection.track=3;pane='notes';refreshProject();
     await new Promise(r=>setTimeout(r,1500));
   })()`);
   await open(24, 11500);
@@ -68,14 +68,14 @@ await withStudio(async () => {
       const before=p,x=blankProject(4);x.sections=[{id:'i',start:0,bars:4,section:'Intro'}];x.tracks[3]=track(3,'A','synth');x.tracks[4]=track(3,'B','synth');
       const notes=[[0,60,8,.2],[32,72,16,.2],[48,48,4,.4]].map(([s,n,d,v])=>({s,n,d,v}));
       x.tracks[3].regions=[{start:0,bars:4}];x.tracks[4].regions=[{start:0,bars:4}];x.tracks[3].notes=notes;x.tracks[4].notes=[0,1,2].map(k=>({s:k*2,n:60,d:8,v:.2}));
-      switchTo(x,[],true);await new Promise(r=>setTimeout(r,200));
+      switchTo(x,[],true);panelState='both';await new Promise(r=>setTimeout(r,200));
       const paths=i=>[...document.querySelectorAll('[data-track="'+i+'"] .region svg path')];
       // Is this point (in units of the preview) covered, and how strongly?
       const at=(i,x,y)=>paths(i).filter(e=>e.isPointInFill(new DOMPoint(x,y))).map(e=>+e.getAttribute('opacity'));
       const hit=notes.map(({s,n,d})=>{const left=160*s/64,right=left+160*d/64-.5,y=2+28*(72-n)/24;
         return [at(3,left+1.2,y+1.6),at(3,right-1.2,y+1.6),at(3,(left+right)/2,y+.1),at(3,(left+right)/2,y+3.2),at(3,right+.4,y+1.6),at(3,(left+right)/2,y+3.6),at(3,left+.05,y+.05)]});
       const result={hit,overlap:[2,7,12,22,28].map(x=>at(4,x,17).length)};
-      switchTo(before,[],true);await new Promise(r=>setTimeout(r,500));
+      switchTo(before,[],true);panelState='both';await new Promise(r=>setTimeout(r,500));
       return result})()`);
     assert.deepEqual(r.hit, [.65, .65, .85].map(v => [[v], [v], [v], [v], [], [], []]), 'position, size, force, round corners: ' + JSON.stringify(r));
     assert.deepEqual(r.overlap, [1, 2, 3, 2, 1], 'overlapping notes add up');
@@ -84,7 +84,7 @@ await withStudio(async () => {
   await check('icons keep their size, another project or language rebuilds the page', async () => {
     const r = await E(`(()=>{
       const sizes=[16,20,16,32].map(n=>{const e=document.createElement('div');studio.actions.mountIcon(e,'play',n);return e.querySelector('svg').getAttribute('width')});
-      const header=()=>document.querySelector('#app > header'),out=[];let last=header();
+      const header=()=>document.querySelector('#app > .frame'),out=[];let last=header();
       for(const step of [()=>refreshProject(),()=>{p.id=p.id+'x';refreshProject()},()=>toggleLanguage(),()=>toggleLanguage()]){step();out.push(last===header());last=header()}
       p.id=p.id.slice(0,-1);refreshProject();
       return {sizes,out}})()`);

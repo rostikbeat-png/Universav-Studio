@@ -12,10 +12,11 @@ import { openai,freeEngine } from '../server/provider.ts';
 import {fixture,model,owner,plan,blueprint} from './ai-fixture.mjs';
 import {checkAuth,checkEditor,checkOffline,checkDesk,checkHostedDesk} from './studio08.mjs';
 import {checkCreation} from './creation-workflow.mjs';
-import {checkCoProducerTools,checkCoProducerGPT} from './coproducer-ui.mjs';
+import {chat,checkCoProducerTools,checkCoProducerGPT,say} from './coproducer-ui.mjs';
 import {checkTimeline} from './timeline-browser.mjs';
 import {checkDialogs,checkHostedTrash} from './dialogs-browser.mjs';
-import {checkAccountDialogs,checkOfflineDialogs,checkSignInFrame} from './account-dialogs.mjs';
+import {checkAccountDialogs,checkOfflineDialogs} from './account-dialogs.mjs';
+import {checkStartPage,checkPeople} from './home-browser.mjs';
 import {checkEditorPanes} from './editor-panes.mjs';
 import {checkMastering} from './mastering-browser.mjs';
 import {checkAudioTools} from './audio-tools.mjs';
@@ -95,7 +96,7 @@ async function wait(condition) {
     }
     await new Promise(ok=>setTimeout(ok,60));
   }
-  throw Error('timeout '+condition+' open='+await E('document.querySelector(".sessionOpen b")?.textContent')+' body='+await E('document.body.innerText.slice(0,350)'));
+  throw Error('timeout '+condition+' open='+await E('document.querySelector(".hm-open b")?.textContent')+' body='+await E('document.body.innerText.slice(0,350)'));
 }
 async function checkHelp() {
   const initial = await E('language');
@@ -111,17 +112,18 @@ async function checkHelp() {
         await E("refreshProject()");
         await wait("helpSubscriptions>=0");
         await E("helpSubscriptionsBaseline=helpSubscriptions;document.querySelector('.helpBtn').click()");
-        await wait("document.querySelectorAll('studio-help-dialog .shortcuts kbd').length===11 && helpSubscriptions===helpSubscriptionsBaseline+1");
+        await wait("document.querySelectorAll('studio-help-dialog .ac-keys kbd').length===11");
         assert.ok(await E(`$('modal').open && $('modal').querySelector('h2').textContent===tr('Робота у студії')
-          && $('modal').querySelector('.tips').innerText.includes(language==='en'?'Toggle clip mute':'Вимкнути або увімкнути кліп')
-          && $('modal').querySelector('.mutedText').innerText.includes(hosted?'SQLite':tr('Автономно · сховище браузера'))`));
+          && $('modal').querySelector('.ac-help').innerText.includes(language==='en'?'Toggle clip mute':'Вимкнути або увімкнути кліп')
+          && $('modal').querySelector('.ac-help > small').innerText.includes(hosted?'SQLite':tr('Автономно · сховище браузера'))`));
         await E("$('modal').querySelector('button').click()");
         assert.ok(await E("!$('modal').open"));
         await wait("helpSubscriptions===helpSubscriptionsBaseline && !document.querySelector('studio-help-dialog')");
       }
     }
   } finally {
-    await E("studio.subscribe=originalSubscribe;delete window.originalSubscribe;delete window.helpSubscriptions");
+    // The counter stays: a part of the page mounted meanwhile still lowers it when it goes away.
+    await E("studio.subscribe=originalSubscribe;delete window.originalSubscribe");
     if (await E('language')!==initial) await E('toggleLanguage()');
   }
   console.log('PASS React guide in both languages, reopen and unsubscribe');
@@ -150,7 +152,7 @@ try {
   await wait(`document.querySelector('#mode')`);
   await wait(`$('googleHint').textContent.includes('OAuth')`);
   assert.ok(await E(`$('google').disabled && $('google').offsetWidth>0 && !$('apple') && !$('appleHint')`));
-  console.log('sign-in boxes',JSON.stringify(await checkSignInFrame(E)));
+  await checkStartPage(E,size);
   await checkAuth(E,send,wait,size);
   const password = randomBytes(20).toString('hex');
   const login = `$('access').elements.email.value='a@studio.invalid';
@@ -169,8 +171,8 @@ try {
   await checkOnlineHosted(E,wait,size);
   await checkCreation(E,wait);
   await checkCoProducerTools(E,wait);
-  assert.ok(await E(`Array.from($('mixModel').options).slice(2).every(o=>o.disabled)`));
-  assert.ok(await E(`!$('mixModel').querySelector('option[value^="gpt-"]')`));
+  assert.ok(await E(`Array.from($('chatModel').options).slice(1).every(o=>o.disabled)`));
+  assert.ok(await E(`!$('chatModel').querySelector('option[value^="gpt-"]')`));
   assert.equal(await E(`document.querySelectorAll('.trackPick').length`),7);
   await E(`commit('Test',()=>p.bpm=117);recall();recall(0,true);localDesk.flush()`);
   assert.equal(await E('p.bpm'),117);
@@ -185,55 +187,61 @@ try {
   await E(`localDesk.analyze()`);
   assert.match(await E(`$('modal').innerText`),/1 з 8/);
   await E(`$('modal').close();navTo('projects')`);
-  assert.equal(await E(`document.querySelectorAll('.sessionRow').length`),1);
-  await E(`window.prompt=()=> 'Impulse session';document.querySelector('.sessionRow .cardControls button:nth-last-child(2)').click()`);
-  await wait(`document.querySelector('.sessionOpen b').textContent==='Impulse session'`);
+  assert.equal(await E(`document.querySelectorAll('.hm-card[data-id]').length`),1);
+  await E(`document.querySelector('.hm-more').click();document.querySelector('.hm-menu:popover-open [data-do=rename]').click();
+    $('listedName').value='Impulse session';$('listedName').form.requestSubmit()`);
+  await wait(`document.querySelector('.hm-open b').textContent==='Impulse session'`);
   await size(390,844);
-  assert.ok(await E(`document.querySelector('.hub').scrollWidth<=document.querySelector('.hub').clientWidth+1`));
+  assert.ok(await E(`!$('modal').open && $('main').scrollWidth<=$('main').clientWidth+1`));
   await size(1440,950);
+  await E(`$('account').click()`);
+  await wait(`$('logout')`);
   await E(`$('logout').click()`);
   await wait(`document.querySelector('#access')`);
   await E(login);
-  await wait(`document.querySelector('.sessionOpen')`);
-  await E(`document.querySelector('.sessionOpen').click()`);
+  await wait(`document.querySelector('.hm-open')`);
+  await E(`document.querySelector('.hm-open').click()`);
   await wait(`document.querySelector('#arr')`);
   assert.deepEqual(await E(`[p.name,p.bpm,p.tracks.length,JSON.parse(projectFile(p)).assets.length]`),['Impulse session',117,8,1]);
   assert.ok(await E(`decode(p.tracks.at(-1).notes[0].src).then(b=>b.duration>.09)`));
-  assert.ok(await E(`(async()=>{
+  assert.equal(await E(`(async()=>{
     const original=download, before=copy(p.sections), previousNotes=p.tracks[3].notes;
     try {
       p.sections=[{id:'v',start:0,bars:1}];
       p.tracks[3].notes=[{n:64,s:0,d:1,v:.5}];
       exportsPanel();
-      const panel=document.querySelector('studio-export-dialog');
-      if(!panel || $('wavBits').value!=='24')return false;
+      const panel=document.querySelector('studio-export-dialog'), later=()=>new Promise(ok=>setTimeout(ok,60));
+      if(!panel || $('wavBits').value!=='24' || $('exportName').value!==p.name)return 'dialog fields';
       const downloads=[];
       download=(name,data)=>downloads.push({name,data});
-      const buttons=panel.querySelectorAll('.row:first-child > button');
-      buttons[2].click();
-      buttons[3].click();
+      const save=async kind=>{panel.querySelector('[value='+kind+']').click();await later();$('exportFile').click();await later()};
+      await save('midi');
+      await save('json');
       if(downloads[0].name!==p.name+'.mid'||!readMidi(downloads[0].data).out.some(t=>t.notes.some(n=>n.n===64))||
-         downloads[1].data!==projectFile(p))return false;
+         downloads[1].name!==p.name+'.json'||downloads[1].data!==projectFile(p))return 'MIDI and JSON files';
       p.tracks[3].notes=previousNotes;
-      $('wavBits').value='16';
-      const files=[];
-      download=(name,data)=>files.push(data);
-      await renderFile(-1);
-      await stems();
+      const files=[], names=[], steps=[], step=(text,done,total)=>steps.push([done,total]);
+      download=(name,data)=>{names.push(name);files.push(data)};
+      const sounding=p.tracks.flatMap((t,i)=>t.notes.length?[i]:[]), all=[...sounding,...sounding];
+      const mix=await exportFiles({kind:'wav',tracks:null,bits:16,name:'Mix'},step);
+      if(!(mix.peak<0&&mix.lufs<0&&mix.duration>1&&mix.clip===0))return 'mix measurement '+JSON.stringify(mix);
+      await exportFiles({kind:'wav',tracks:all.slice(0,2),bits:16,name:'Song'},step);
       const archive=fflate.unzipSync(files[1]);
+      if(names.join()!=='Mix.wav,Song-Stems.zip'||steps.at(-1).join()!=='2,2')return 'stems';
+      if(await exportFiles({kind:'wav',tracks:null,bits:16,name:'Late'},step,()=>false)!==null||names.length!==2)return 'a closed dialog';
       for(const depth of [24,32]){
-        $('wavBits').value=String(depth);await renderFile(-1);
+        await exportFiles({kind:'wav',tracks:null,bits:depth,name:''},step);
         const wav=files.at(-1),v=new DataView(wav);
-        if(v.getUint16(34,true)!==depth||v.getUint16(20,true)!==(depth===32?3:1))return false;
+        if(names.at(-1)!==p.name+'.wav'||v.getUint16(34,true)!==depth||v.getUint16(20,true)!==(depth===32?3:1))return 'WAV format';
         const decoded=await context().decodeAudioData(wav.slice(0));
-        if(!decoded.getChannelData(0).some(v=>Math.abs(v)>0.001))return false;
+        if(!decoded.getChannelData(0).some(v=>Math.abs(v)>0.001))return 'WAV sound';
       }
       return new DataView(files[0]).getUint32(0)===0x52494646 &&
         new Int16Array(files[0],44).some(v=>v!==0) &&
         Object.keys(archive).some(n=>n.endsWith('.wav')&&archive[n].length>44) &&
         !!archive['Credits.txt'];
     } finally {download=original;p.tracks[3].notes=previousNotes;p.sections=before;$('modal').close()}
-  })()`));
+  })()`),true,'export dialog');
   await E(`$('masterBtn').click()`);
   assert.ok(await E(`document.querySelectorAll('.channel').length>=8`));
   await E(`$('play').click()`);
@@ -253,8 +261,8 @@ try {
   assert.equal(await E('p.tracks[7].takes.length'),1);
   await E(`silence.stop();localDesk.flush()`);
   assert.equal(await E(`projectData(p).assets.length`),2);
-  await E(`stop();navTo('projects');window.confirm=()=>true;document.querySelector('.sessionRow button:last-child').click()`);
-  await wait(`!document.querySelector('.sessionRow')`);
+  await E(`stop();navTo('projects');window.confirm=()=>true;document.querySelector('.hm-card [data-do=trash]').click()`);
+  await wait(`!document.querySelector('.hm-card[data-id]')`);
   await checkHostedTrash(E,wait);
   await E(`(async()=>{await importFiles({files:[new File([${JSON.stringify(readFileSync('tests/More.json','utf8'))}],'compat.json')]});focusTrack(2,0);await localDesk.flush()})()`);
   assert.deepEqual(await E(`[bars(p),p.tracks.length,projectData(p).assets.length]`),[56,10,8]);
@@ -262,23 +270,26 @@ try {
   assert.ok(await E(`current().rack.length>1`));
   
   console.log('PASS Chrome disabled providers, password signup/login, save/rename, undo/redo, WAV import/reopen/render, stem ZIP, silent MediaRecorder, report, mixer, transport, delete, demo, FX');
+  await checkPeople(E,send,wait,size);
   await send('Network.setCookie',{url:origin+'/api',path:'/api',httpOnly:true,name:'us05',value:fixture(file).slice(5)});
   await send('Page.navigate',{url:origin+'/'});
   await wait(`$('newLocal') && localDesk.profile().email==='${owner}'`);
   await E(`$('newLocal').click();localDesk.flush()`);
   const initial = await E('JSON.stringify(p.tracks)');
-  await E(`$('mixModel').value='${model}';$('mixModel').dispatchEvent(new Event('change'))`);
-  await E(`$('mixPrompt').value='<img onerror=alert(1)>'; $('mixPrompt').dispatchEvent(new Event('input')); $('mixSend').click()`);
+  await chat(E);
+  await E(`set('chatModel','${model}')`);
+  await say(E,'<img onerror=alert(1)>');
+  await wait("card('consent')");
   assert.equal(requests.length,0);
-  const submit = `$('mixConsent').click();$('mixSend').click()`;
-  await E(submit);
-  await wait(`$('mixReject') && !$('mixReject').disabled`);
-  assert.ok(await E(`$('mixPrompt').value.startsWith('<img') && !document.querySelector('.mixDesk img')`));
-  await E(`$('mixReject').click()`);
+  await E(`$('consentYes').click()`);
+  await wait("card('edit')");
+  assert.ok(await E(`wishes()[0]==='<img onerror=alert(1)>' && !$('aside').querySelector('img')`));
+  await E(`$('editCancel').click()`);
+  await wait('done()');
   assert.equal(await E('JSON.stringify(p.tracks)'),initial);
-  await E(submit);
-  await wait(`$('mixApprove') && !$('mixApprove').disabled`);
-  await E(`$('mixApprove').click()`);
+  await say(E,'ще раз');
+  await wait("card('edit')");
+  await E(`$('editApply').click()`);
   await wait(`p.tracks[0].vol===.37 && p.tracks[1].pan===-.21 && p.tracks[2].mute`);
   await E(`recall(); localDesk.flush()`);
   assert.equal(await E('JSON.stringify(p.tracks)'),initial);
@@ -299,26 +310,23 @@ try {
     await wait(`location.origin==='${url}' && $('newLocal')`);
     await E(`$('newLocal').click();localDesk.flush()`);
     const beforePlan=await E(`JSON.stringify(p)`), oldRow=await E("localDesk.active()"), oldData=await E("localDesk.api('projects/'+localDesk.active().id)");
-    assert.deepEqual(await E(`Array.from($('mixModel').options).slice(2).filter(o=>!o.disabled).map(o=>o.value)`),['qwen3:1.7b']);
-    await E(`$('mixModel').value='qwen3:1.7b';$('mixModel').dispatchEvent(new Event('change'));
-      $('mixTask').value='original';$('mixTask').dispatchEvent(new Event('change'));
-      $('mixPrompt').value='ambient 80 BPM D minor 24 bars';$('mixPrompt').dispatchEvent(new Event('input'));
-      ${submit}`);
-    await wait(`$('mixApprove') && !$('mixApprove').disabled`);
-    assert.ok(await E(`!$('mixBefore') && $('mixApprove').textContent.includes('новий')`));
-    assert.ok(await E(`document.querySelector('.mixDesk .bubble').textContent.includes('D мінор') &&
-      document.querySelector('.mixDesk .bubble').textContent.includes('Низька · Атмосфера')`));
-    assert.ok(await E(`$('mixConsent').checked=true;$('language').click();
-      !$('mixConsent').checked && $('mixPrompt').value==='ambient 80 BPM D minor 24 bars' &&
-      document.querySelector('.mixDesk .bubble').textContent.includes('High · Bass')`));
+    await chat(E);
+    assert.deepEqual(await E(`Array.from($('chatModel').options).slice(1).filter(o=>!o.disabled).map(o=>o.value)`),['qwen3:1.7b']);
+    await E(`set('chatModel','qwen3:1.7b')`);
+    await say(E,'ambient 80 BPM D minor 24 bars');
+    await wait("card('consent')");
+    await E(`$('consentYes').click()`);
+    await wait("card('plan')&&!$('planRules').disabled");
+    assert.ok(await E(`card('plan').textContent.includes('D мінор') && card('plan').textContent.includes('Низька · Атмосфера')`));
+    assert.ok(await E(`$('language').click();card('plan').textContent.includes('High · Bass')`));
     await E(`$('language').click()`);
     assert.equal(await E(`localDesk.api('projects').then(rows=>rows.length)`),1);
     // Keep producer setup, approval and persistence real; skip note generation.
     await E(`compose=x=>{
       window.originalArgs=[x.style,x.bpm,x.key,x.mode,bars(x)];
       x.name='Silent fixture';
-    };$('mixApprove').click()`);
-    await wait(`document.querySelector('.mixDesk')?.textContent.includes('Silent fixture')`);
+    };$('planRules').click()`);
+    await wait(`done()&&told().includes('Silent fixture')`);
     assert.deepEqual(await E('originalArgs'),[14,80,2,'minor',24]);
     assert.equal(await E(`localDesk.api('projects').then(rows=>rows.length)`),2);
     assert.equal(await E('p.name'),'Silent fixture');
@@ -339,7 +347,8 @@ try {
     const body=JSON.parse(options.body);
     assert.ok(!options.body.includes('Secret'),'a quoted name stays in the browser');
     const named=JSON.parse(body.input).prompt.includes('"quoted"') ? [{op:'rename',track:'project',name:'quoted'}] : [];
-    const result=body.text.format.name==='studio_actions' ? {actions:[{op:'tempo',value:128},...named],skipped:['time_signature']} : plan;
+    assert.equal(body.text.format.name,'studio_assistant');
+    const result={reply:'Готово',actions:[{op:'tempo',value:128},...named],skipped:['time_signature'],steps:[],question:null,next:[]};
     return Response.json({model:'gpt-6.2-sol',status:'completed',output:[{
       type:'message',role:'assistant',status:'completed',content:[{type:'output_text',text:JSON.stringify(result)}]}]});
   })});
@@ -355,17 +364,20 @@ try {
     assert.equal(await E('localDesk.profile().quota.daily'),8);
     assert.equal(await E('localDesk.profile().ai.access'),'verified-google');
     assert.equal(await E('localDesk.profile().ai.sharedRemaining'),4);
-    assert.ok(await E(`document.querySelector('.mixSelect').textContent.includes('4 / 4')`));
-    assert.deepEqual(await E(`Array.from($('mixModel').options).slice(2).filter(o=>!o.disabled).map(o=>o.value)`),['gpt-6.2-sol']);
-    await E(`coProducer.select('gpt-6.2-sol',true)`);
-    assert.ok(await E(`$('mixConsent').parentElement.textContent.includes('без даних проєкту')`));
-    await E(`coProducer.select('gpt-6.2-sol');$('mixPrompt').value='lower first channel';$('mixSend').click()`);
-    assert.ok(await E(`$('mixConsent').required && !$('mixConsent').checked && $('mixConsent').parentElement.textContent.includes('платний запит')`));
+    await chat(E);
+    assert.ok(await E(`$('producerChat').textContent.includes('4 / 4')`));
+    assert.deepEqual(await E(`Array.from($('chatModel').options).slice(1).filter(o=>!o.disabled).map(o=>o.value)`),['gpt-6.2-sol']);
+    assert.equal(await E(`$('chatModel').value`),'','a paid model is never chosen by itself');
+    await E(`set('chatModel','gpt-6.2-sol')`);
+    await say(E,'lower first channel');
+    await wait("card('consent')");
+    assert.match(await E(`$('chatConsent').textContent`),/Для нового біта передається лише його опис.*платний API OpenAI/);
     assert.equal(sent,0);
-    await E(submit);
-    await wait(`$('mixApprove') && !$('mixApprove').disabled`);
+    await E(`$('consentYes').click()`);
+    await wait("card('edit')");
     assert.equal(sent,1);
-    assert.ok(await E(`!$('mixConsent').checked`));
+    await E(`$('editCancel').click()`);
+    await wait('done()');
     console.log('PASS Chrome GPT allow-list, paid consent, mock preview and quota cap');
     await checkCoProducerGPT(E,wait);
     assert.equal(sent,2);
@@ -382,7 +394,7 @@ try {
     assert.equal(url,'https://openrouter.ai/api/v1/chat/completions');
     const req=JSON.parse(o.body), kind=req.response_format.json_schema.name;
     assert.equal(req.model,'openrouter/free');assert.equal(req.provider.allow_fallbacks,false);
-    const result=kind==='studio_blueprint'?blueprint:kind==='studio_actions'?{actions:[{op:'tempo',value:128}],skipped:['time_signature']}:kind==='studio_parts'?partOptions:plan;
+    const result=kind==='studio_blueprint'?blueprint:kind==='studio_assistant'?{reply:'Ось план',actions:[{op:'tempo',value:128}],skipped:['time_signature'],steps:[],question:null,next:[]}:kind==='studio_parts'?partOptions:plan;
     assert.ok(kind!=='studio_parts'||!/PRIVATE/.test(o.body));
     return Response.json({model:'openrouter/free',usage:{cost:0},choices:[{finish_reason:'stop',message:{role:'assistant',content:JSON.stringify(result)}}]});
   })});
@@ -394,16 +406,16 @@ try {
     await wait("location.origin==='"+url+"' && $('newLocal')");
     await E("$('newLocal').click();localDesk.flush()");
     await checkFreeEngineUI(E,wait);
-    assert.equal(freeCalls,3);
+    assert.equal(freeCalls,2);
     await checkFreePartUI(E,wait);
-    assert.equal(freeCalls,4);
+    assert.equal(freeCalls,3);
     await E("window.previousPage=true");
     await send('Network.setCookie',{url:url+'/api',path:'/api',httpOnly:true,name:'us05',value:fixture(ffile,'freeguest@studio.invalid').slice(5)});
     await send('Page.reload');
     await wait("!window.previousPage && $('newLocal')");
     await E("$('newLocal').click();localDesk.flush()");
     await checkFreeGuestUI(E,wait);
-    assert.equal(freeCalls,4);
+    assert.equal(freeCalls,3);
   }finally{fapp.close(); fapp.closeAllConnections();await once(fapp,'close');}
   await send('Page.navigate',{url:pathToFileURL(testFile(dir)).href});
   await wait(`location.protocol==='file:' && $('newLocal') && !$('play')`);
@@ -417,7 +429,7 @@ try {
     assert.deepEqual(off,[],`overflow ${w}: ${JSON.stringify(off)}`);
   }
   assert.ok(await E(`readMidi(midi(p)).out.length>0 && $('roll')!==null`));
-  await E(`document.querySelector('.editorTop>.square:last-child').click()`);
+  await E(`document.querySelector('.dockExpand').click()`);
   assert.ok(await E(`panelState==='bottom'&&$('arr').clientHeight===0`));
   const [x,y,index,step] = await E(`(()=>{
     const note=document.querySelector('.mnote'), b=note.getBoundingClientRect();
@@ -431,13 +443,15 @@ try {
   const moved = await E(`current().notes[${index}]`);
   assert.equal(moved.s,before.s+2);
   assert.equal(moved.n,before.n+1);
-  await E(`recall();coProducer.select('');ask('Бас не дерев’яний')`);
-  assert.ok(await E(`!!proposal && !config.on`));
+  await chat(E);
+  await E(`recall()`);
+  await say(E,'Бас не дерев’яний');
+  await wait("card('edit')");
   const idx = await E('p.tracks.findIndex(t=>!t.lock)+1');
-  await E(`coProducer.select('rules'); $('mixPrompt').value='${idx} gain 43; ${idx} pan -15'; $('mixSend').click()`);
-  await wait(`$('mixApprove')`);
-  await E(`$('mixApprove').click()`);
-  assert.equal(await E(`p.tracks[${idx-1}].vol`),.43);
+  await say(E,`${idx} gain 43; ${idx} pan -15`);
+  await wait("card('edit')?.textContent.includes('43%')");
+  await E(`$('editApply').click()`);
+  await wait(`done()&&p.tracks[${idx-1}].vol===.43`);
   // Exercise a slow offline Undo even on a fast disk. Only delay this one real write.
   await E(`(async()=>{
     await Promise.all([...offlineWrites]);
@@ -448,18 +462,21 @@ try {
       return write(row);
     };
   })()`);
-  await E(`recall(); $('mixPrompt').value='${idx} gain 38'; $('mixSend').click()`);
-  await wait(`$('mixApprove')`);
-  await E(`p.tracks[${idx-1}].lock=true; $('mixApprove').click()`);
-  assert.ok(await E(`!$('mixApprove') && document.querySelector('.mixDesk').textContent.includes('змінився')`));
+  await E(`recall()`);
+  await say(E,`${idx} gain 38`);
+  await wait("card('edit')?.textContent.includes('38%')");
+  await E(`p.tracks[${idx-1}].lock=true; $('editApply').click()`);
+  await wait(`turn()==='failed'&&failed().includes('змінився')`);
   await checkOffline(E,send,wait,size);
   await checkOnlineOffline(E);
   await checkAudioTools(E,send,wait,size);
   await checkMastering(E);
-  await E("coProducer.setTask(true);window.oldOffline=p.id;window.oldCompose=compose;compose=x=>{x.name='Offline silent create fixture'};window.oldCount=projects.length;$('mixPrompt').value='ambient 80 BPM D minor 24 bars';$('mixPrompt').dispatchEvent(new Event('input'));$('mixSend').click()");
-  await wait("$('mixApprove')&&!$('mixApprove').disabled");
-  await E("$('mixApprove').click()");
-  await wait("p.name==='Offline silent create fixture'&&p.id!==oldOffline&&document.querySelector('.postCreate')");
+  await chat(E);
+  await E("window.oldOffline=p.id;window.oldCompose=compose;compose=x=>{x.name='Offline silent create fixture'};window.oldCount=projects.length");
+  await say(E,'ambient 80 BPM D minor 24 bars');
+  await wait("$('planRules')&&!$('planRules').disabled");
+  await E("$('planRules').click()");
+  await wait("p.name==='Offline silent create fixture'&&p.id!==oldOffline&&done()");
   assert.ok(await E("tab==='studio'&&projects.length===oldCount+1&&projects.some(o=>o.id===oldOffline)&&projects.some(o=>o.id===p.id)"));
   await E("compose=oldCompose");
   console.log('PASS offline approved project auto-open, previous retained, one new row');

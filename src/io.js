@@ -12,12 +12,13 @@ import { $, bank, blankProject, copy, defaultRoles, fx, fxnames, idsOf, instrume
   projectBase, schemeNames, sectionNames, soundProfiles, styleNames, track, uid, waveforms } from './music.js';
 import { PROBE_STEP, audioWav, bars, blockStart, codecDelay, createProjectRows, finishProjectImport,
   grooves, parseMidi, prepareProjectImport, progress, projectAssetIds, projectWithAssets, rowStamp,
-  sameStart, scale, takeLead, unit, validMasterProcessing } from './offline-core.ts';
+  sameStart, scale, takeLead, tidyLinks, unit, validMasterProcessing } from './offline-core.ts';
 import { onlineMeta } from './online.js';
 import { producerTalk } from './producer-talk.js';
-import { busy } from './producer.js';
+import { producerChat } from './producer-chat.js';
 import { resetPick } from './roll.js';
 import { resetSessionView, txt } from './session.js';
+import { paintListenOnly } from './sharing.js';
 import { browserState, documentStore, editHistory, editorNavigation, editorSelection, editorSettings,
   homeState, hosted, layoutState, libraryFilters, playbackState, sessionState, soundSource, viewport } from './state.js';
 import { fail, focusTrack, navTo, notify } from './ui.js';
@@ -113,6 +114,12 @@ if (typeof window!=="undefined") {
     }
   });
   if(!hosted)for(const name of ["focus","pageshow"])window.addEventListener(name,()=>syncOffline().catch(()=>{}));
+}
+// In a project that was shared for listening only. The server refuses its changes too.
+function listenOnly() {
+  if (!hosted || !localDesk.readOnly?.()) return false;
+  notify(tr("Проєкт відкрито лише для слухання. Щоб змінювати, зробіть копію."));
+  return true;
 }
 function save() {
   if (!documentStore.active) return;
@@ -215,7 +222,7 @@ async function changeRow(id, edit) {
 function editorIdle() {
   return !playing && rec?.state !== "recording" && editorNavigation.tab === "studio" && !$("modal").open &&
     !document.querySelector("input:focus,select:focus,textarea:focus,[contenteditable]:focus") &&
-    !document.hidden && !busy && !sessionState.proposal && !document.querySelector(".moving");
+    !document.hidden && !producerChat.occupied() && !document.querySelector(".moving");
 }
 function adoptVersion(project, history = []) {
   const selected = editorSelection.track, position = editorNavigation.bar;
@@ -260,6 +267,7 @@ function showSaveNotice(notice) {
 }
 // Stays on screen until the user closes it and follows the language of the interface.
 function paintSaveNotice() {
+  paintListenOnly();
   let box = $("saveNotice");
   if (!saveNotice) return box?.remove();
   if (box) return box.firstElementChild.refresh();
@@ -309,7 +317,7 @@ async function saveGeneratedProject(x,source){
   listRow(item);
   const result={id:x.id,name:x.name,opened:false};
   if(creationCurrent(source)){
-    sessionState.message="";sessionState.saveState="Збережено";
+    sessionState.saveState="Збережено";
     switchTo(x,[],false);result.opened=true;
   }else if(editorNavigation.tab==="projects")refreshProject();
   return result;
@@ -320,13 +328,12 @@ function resetEditorView() {
   sessionState.armedTrack=null;
   resetSessionView();
   viewport.zoom = 1;
-  editorNavigation.panelState = "both";
+  editorNavigation.panelState = "top";
   layoutState.loopMode = "project";
   resetPick();
   stop();
   editorSettings.masterEdit = false;
   editorNavigation.bar = playbackState.cursor = 0;
-  sessionState.proposal = null;
   editorSelection.reset(3);
   producerTalk.forget();
   editorNavigation.tab = "studio";
@@ -345,10 +352,12 @@ function switchTo(x, h = [], persist = true) {
   refreshProject();
 }
 function commit(label, fn, keep = false, replacement) {
+  // The timeline and the notes show a dragged clip at its new place until they are drawn again.
+  if (listenOnly()) return refreshProject();
   if (!keep) stop(false);
   try {
     const line = new Date().toLocaleTimeString(locale()) + " · " + label;
-    documentStore.edit(label, fn, line, replacement);
+    documentStore.edit(label, target => { fn(target); tidyLinks(target); }, line, replacement);
   } catch (e) {
     fail(e);
     return;
@@ -359,7 +368,6 @@ function commit(label, fn, keep = false, replacement) {
 // Once a revision has been published, neither persistence nor rendering can
 // roll back just the document and leave history pointing at another version.
 function publishEdit(keep) {
-  sessionState.proposal = null;
   if (editorSelection.note === null) resetPick();
   try {
     save();
@@ -373,7 +381,7 @@ function publishEdit(keep) {
     else {
       updateUndo();
       notifyViews();
-      if (document.querySelector("#talk .bubble") && !sessionState.message) drawProducer();
+      if (producerChat.occupied()) drawProducer();
     }
   } catch (e) {
     fail(e);
@@ -479,7 +487,6 @@ async function importFiles(input) {
   if(hosted)await localDesk.flush();
   // Imports initiated from the home screen never modify the last open project.
   if(editorNavigation.tab==="projects" && files.some(f=>!/\.(json|midi?)$/i.test(f.name))){
-    sessionState.message="";
     sessionState.saveState="Чернетка · до першої зміни";
     switchTo(blankProject(),[],false);
   }
@@ -542,7 +549,7 @@ async function record() {
     rec.stop();
     return;
   }
-  if (arming) return;
+  if (arming || listenOnly()) return;
   arming = true;
   try {
     await startRecording();

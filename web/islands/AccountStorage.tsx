@@ -6,7 +6,7 @@ const { actions, tr } = studio;
 
 export function Credits() {
   const { remaining, daily, reset, shared, provider, reason, engines, disabled, cost } = actions.creditsView();
-  return <div className="allowance">
+  return <div className="ac-credits">
     <div className="flex spread">
       <b>{shared ? tr("Ваші кредити ·") : tr("Кредити ·")} {remaining} / {daily}</b>
       <IconButton name="activity" label={tr("Оновити")} onClick={actions.refreshProjects} />
@@ -25,18 +25,12 @@ export function Credits() {
   </div>;
 }
 
-export function AccountStorage() {
+export function Storage() {
   const storage = actions.storageView();
-  return <details className="homeDetails">
-    <summary>{tr("Акаунт і кредити")}</summary>
-    <div className="overview">
-      <section>
-        <small>{tr("СХОВИЩЕ НА ЦЬОМУ ПК")}</small>
-        <h2>{storage.usedMB} / {storage.capacityMB} {tr("МіБ")}</h2>
-        <progress value={storage.used} max={storage.capacity} />
-        <small>{storage.count} {tr("/ 64 проєкти · разом з аудіо")}</small>
-      </section>
-      <Credits />
-    </div>
-  </details>;
+  return <section className="ac-box">
+    <h3>{tr("Сховище на сервері студії")}</h3>
+    <div className="ac-meter"><b>{storage.usedMB} / {storage.capacityMB} {tr("МіБ")}</b>
+      <progress value={storage.used} max={storage.capacity} aria-label={tr("Сховище на сервері студії")} /></div>
+    <small>{storage.count} {tr("/ 64 проєкти · разом з аудіо")}</small>
+  </section>;
 }

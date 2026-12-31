@@ -1,138 +1,54 @@
 
-body,body #app,.homePage{background:var(--bg)}
-header,.homeHeader{background:#070708;border-color:#1c1e22}
-.homeHeader{height:62px;padding:0 2.5%}
-.homeHeader .brand strong{font-size:18px;font-weight:650;letter-spacing:-.7px}
-.homeHeader .brand small{font-size:10px;font-weight:600;letter-spacing:.08em}
-.homeLogo{background:#0d1322;border-color:#1f2f53}
-main.homePage .projectHome{width:95%;max-width:2100px;margin:0 auto;padding:24px 0;gap:17px}
-.shelfTop,.shelfTools,.shelfFilter,.cardControls,.tags,.fxRail,.cpTools{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-.shelfTop{justify-content:space-between}
-.shelfTop h1{font-size:25px;letter-spacing:-.7px;margin:0}
-.shelfTools button,.shelfFilter button,.shelfFilter select,.shelfFilter input{border:1px solid var(--line);background:#0d0e10;min-height:36px;border-radius:8px;font-size:13px}
-.shelfTools button:hover,.shelfFilter button:hover{background:#1e2024}
-.shelfFilter #projectSearch{width:clamp(185px,24vw,390px);max-width:100%}
-.shelfFilter select{width:auto}
-.shelfFilter small{font-variant-numeric:tabular-nums;margin-left:auto}
-#shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,395px),1fr));gap:20px;align-items:stretch}
-#shelf.list{grid-template-columns:1fr;gap:8px}
-#shelf .sessionRow,#shelf #newLocal{min-width:0;background:#090a0b;border:1px solid #1c1e21;padding:0;border-radius:12px;overflow:hidden;position:relative;display:block;transition:border-color .15s}
-#shelf .sessionRow:hover,#shelf #newLocal:hover,#shelf .sessionRow:focus-within{border-color:#798291}
-#shelf .sessionRow.current{border-color:#116acf}
-#shelf .sessionOpen,#shelf #newLocal{width:100%;height:100%;display:grid;grid-template-columns:100%;grid-template-rows:1fr auto auto;text-align:left;gap:0;justify-items:stretch;padding:0;align-items:stretch;margin:0}
-#shelf .sessionOpen{border:0;border-radius:0;background:transparent}
-#shelf .arrPreview,#shelf #newLocal>span{display:grid;position:relative;place-items:center;min-height:164px;height:clamp(164px,11vw,235px);background:#101114;border-bottom:1px solid #1e2024;color:#8c939e}
-#shelf #newLocal:hover span{color:var(--green);background:#121416}
-#shelf .arrPreview svg{display:block;width:100%;height:100%;position:absolute;inset:0;padding:7px}
-#shelf .tags{position:absolute;top:10px;left:10px;right:10px;gap:4px}
-.tags i{background:#060607e8;border:1px solid #ffffff24;font:600 11px/1.1 'Segoe UI',sans-serif;color:#e6e7ea;border-radius:20px;padding:6px 9px}
-.tags i:last-child{margin-left:auto}
-#shelf b,#shelf small{padding:0 14px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;line-height:1.55}
-#shelf b{font-size:14px;color:#82b5f7;padding-top:12px}
-#shelf small{padding-bottom:13px;color:var(--sub);font-size:11px;font-weight:500}
-.cardControls{position:absolute;top:118px;right:10px;gap:1px;background:#050506e8;border:1px solid #ffffff27;padding:2px;border-radius:9px;opacity:0;pointer-events:none}
-#shelf article:hover .cardControls,#shelf article:focus-within .cardControls{opacity:1;pointer-events:auto}
-.cardControls button.square{display:flex;min-width:30px;min-height:30px;padding:5px}
-.cardControls svg{width:15px;height:15px}
-#shelf.list .arrPreview,#shelf.list #newLocal>span{display:none}
-#shelf.list .cardControls{top:14px;opacity:1;pointer-events:auto}
-#shelf.list .sessionOpen{padding-right:180px}
-.homeAccount,.projectHome .homeDetails{order:6}
-.projectHome .homeDetails{background:#0b0c0e}
-@media (hover:none),(max-width:650px){.cardControls{opacity:1;pointer-events:auto}#shelf.list .cardControls{top:auto;bottom:2px;right:6px}#shelf.list .sessionOpen{padding:0 0 34px}.shelfFilter #projectSearch{width:100%}.homeHeader .brand strong{font-size:15px}.shelfTop h1{font-size:21px}main.homePage .projectHome{width:92%;padding:16px 0}#shelf{gap:12px}}
-.transport,.workspace .racktop,.workspace .editorTop,.workspace .trackRow .label,.workspace #browser,.workspace aside,.workspace aside .head,.workspace aside .compose,.workspace .trackRow.ruler{background:#0a0a0c;border-color:var(--line)}
-.workspace .desk,.workspace .arr,.workspace .canvas,.workspace .upper{background:#050506}
-.workspace .trackRow .label.sel{background:#141518}
-.workspace .grip{background:#1d1e22;width:4px}
-.workspace .grip:hover{background:var(--green)}
-.workspace .desk .strip button.region{border:1px solid color-mix(in srgb,var(--c) 72%,#0d0e10);background:color-mix(in srgb,var(--c) 19%,transparent);border-radius:5px;color:var(--c);box-shadow:none;padding:4px;gap:3px}
-.workspace .desk .strip button.region.sel{background:color-mix(in srgb,var(--c) 33%,transparent);box-shadow:inset 0 0 0 1px var(--c)}
-.workspace .desk button.region.off{opacity:.34}
-.workspace .region span{background:#07070899;padding:2px 6px;border-radius:4px;align-self:start;max-width:100%;color:#e6e8eb;font-size:11px}
-.workspace .region svg{color:color-mix(in srgb,var(--c) 48%,white);opacity:.84;pointer-events:none}
-.workspace .desk .strip:not(#ribbon){background-image:linear-gradient(90deg,#ffffff22 1px,transparent 1px),linear-gradient(90deg,#ffffff0d 1px,transparent 1px);background-size:var(--bar) 100%,calc(var(--bar)/4) 100%}
-#aside #talk{background:#080809}
-#aside .mixSelect,#aside .mixDesk,.workspace .card{background:#101113;border-color:var(--line)}
-#aside .contextLine{font-size:12px;color:#c5c9cf}
-#aside .mixSelect select,#aside textarea,#aside input,#aside select{background:#0a0a0c}
-#aside .mixDesk>form{display:flex;flex-direction:column;gap:8px}
-#aside textarea{line-height:1.5}
-#aside .cpTools{gap:4px;margin:0 0 10px}
-.cpTools button{font-size:11px;min-height:27px;padding:4px 7px}
-.workspace .rail .tiny.on,.transport button.on{color:var(--green);background:#162039}
-.workspace .rail .tiny{white-space:nowrap;min-width:30px}
-.workspace .fxRail{grid-column:1;gap:4px;flex-wrap:nowrap;overflow:hidden}
-.fxRail button{padding:2px 6px;background:#ffffff0b;border:1px solid #ffffff0f;min-height:18px;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;color:#ced1d7}
-.fxRail button:hover{border-color:var(--c)}
-@media(min-width:740px){.workspace .trackRow:not(.ruler) .label{grid-template-rows:1fr 22px 1fr}.desk .label .tinyLevel{grid-area:1/2/4/3}.workspace .label .laneActions{grid-row:3}.workspace .trackPick{grid-row:1}.workspace .fxRail{grid-row:2}.workspace .laneTitle small{display:none}}
-@media(max-width:739px){.workspace .fxRail{display:none}}
-@media(min-width:1051px){.workspace.flip #aside{order:-3}.workspace.flip .grip:not(.leftGrip){order:-2}.workspace.flip #browser{order:2}.workspace.flip .leftGrip{order:1}}
+body, body #app {background:var(--bg)}
+header {background:#070708;border-color:#1c1e22}
+.cpTools {display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#aside #talk {background:#080809}
+#aside .mixSelect, #aside .mixDesk {background:#101113;border-color:var(--line)}
+#aside .contextLine {font-size:12px;color:#c5c9cf}
+#aside .mixSelect select, #aside textarea, #aside input, #aside select {background:#0a0a0c}
+#aside .mixDesk>form {display:flex;flex-direction:column;gap:8px}
+#aside textarea {line-height:1.5}
+#aside .cpTools {gap:4px;margin:0 0 10px}
+.cpTools button {font-size:11px;min-height:27px;padding:4px 7px}
+@media(min-width:1051px){.workspace.flip #aside {order:-3}}
 
-.eqBands{display:flex;justify-content:space-between;gap:4px;overflow:auto}.eqBands label{display:grid;justify-items:center;gap:6px;min-width:24px;color:var(--sub);font-variant-numeric:tabular-nums;font-size:11px}.eqBands input[type=range]{writing-mode:vertical-lr;direction:rtl;width:20px;height:110px;accent-color:var(--green)}.eqBands output{color:var(--green)}.barNo.inRange{box-shadow:inset 0 -3px var(--green);background:#65a7f31a}#rangeA,#rangeB{width:7em}#sessionNote{resize:vertical;min-height:180px}@media(max-width:1050px){.cpTools .swapSide{display:none}}
+.eqBands {display:flex;justify-content:space-between;gap:4px;overflow:auto}.eqBands label {display:grid;justify-items:center;gap:6px;min-width:24px;color:var(--sub);font-variant-numeric:tabular-nums;font-size:11px}.eqBands input[type=range] {writing-mode:vertical-lr;direction:rtl;width:20px;height:110px;accent-color:var(--ac)}.eqBands output {color:var(--ac)}#rangeA, #rangeB {width:7em}#sessionNote {resize:vertical;min-height:180px}@media(max-width:1050px){.cpTools .swapSide {display:none}}
 
 /* Studio chrome and compact controls */
 
-body{font-family:"Manrope Variable","Segoe UI",sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
-button,input,select,textarea{font-family:inherit}
-button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid var(--green);outline-offset:-2px}
-.gate{width:100%;min-width:0;background:#050606;padding:clamp(10px,4vw,36px);place-items:center}
-.gate section{width:min(440px,100%);max-width:100%;min-width:0;background:#0c0d0f;border:1px solid #212327;box-shadow:0 12px 64px #0005;border-radius:20px;padding:clamp(18px,3vw,34px)}
-.gate .signature,.gate h1{color:#f5f6fa;font-weight:720}
-.gate .signature{letter-spacing:.11em}
-.gate .signature span{font-size:10px;font-weight:650}
-.gate .gateArt{height:56px;margin:12px 0}
-.gate h1{font-size:24px;line-height:1.3;margin:10px 0 20px}
-.gate label{font-size:12px}
-.gate input{background:#050606;border:1px solid #282b30;border-radius:9px}
-.gate .language{border-radius:8px}
-.gate .offlineEntry{display:block;color:var(--green);text-align:center;margin:0 0 18px;font-size:13px;font-weight:650;text-decoration:none}
-.gate .offlineEntry:hover{text-decoration:underline}
-.gate .providers{border-color:var(--line)}
-.gate .providers small{font-size:11px}
-#app>header:not(.homeHeader){background:#070708}
-#app>header .brand strong{letter-spacing:-.4px;font-size:16px}
-#app>header .brand strong small{letter-spacing:.1em;background:transparent;color:var(--sub)}
-nav .active,.tabs .active{color:var(--green);border-color:var(--green)}
-#app .primary,dialog .primary{color:#0a0b0c;background:#71aef4;border:1px solid #71aef4;border-radius:8px}
-#app .primary:enabled:hover,dialog .primary:enabled:hover{background:#71aef4}
-#app .transport{background:#0a0a0c}
-#app .transport .play{box-shadow:0 0 0 4px #65a7f311}
-#app .readout{background:#050506;border-color:#1d1f23}
-#app .readout time{letter-spacing:.04em}
-#app .racktop .rail,#app .editorTop,#app #body>.rail,#app .trackRow.ruler .label,#app #ribbon,#app .desk .rail{background:#0c0d0e}
-#app #browser input[type=search],#app #browser select,#app .soundModes,#app .desk select,#app .rail input[type=number],#app .desk input[type=text]{background:#121316;border:1px solid #25272c;border-radius:7px}
-#app .soundModes button.on,#app .creationTabs button.active{background:#16213b;color:var(--green);border-color:#223259}
-#app .desk .label .laneActions input[type=range]{appearance:none;height:16px;cursor:ew-resize;background:transparent;border:0}
-#app .laneActions input[type=range]::-webkit-slider-runnable-track{height:4px;background:#2d3036;border-radius:4px}
-#app .laneActions input[type=range]::-webkit-slider-thumb{appearance:none;width:5px;height:13px;margin-top:-4px;background:var(--c);border-radius:3px}
-#app .laneActions input.panInline::-webkit-slider-thumb{width:9px;height:9px;margin-top:-2.5px;border-radius:50%;background:#cacdd3}
-#app .laneActions button.tiny{min-height:22px;font-size:10px;font-weight:720}
-#app .label.sel .trackPick{color:var(--c)}
-#app .laneTitle{font-size:12px}
-#app .soundItem .soundName{font-weight:550;font-size:12px}
-#app .soundItem .soundName small{font-size:10px}
-#aside #talk{padding:10px 12px}
-#aside .mixSelect,#aside .mixDesk{border-radius:10px;padding:10px;gap:6px;margin:9px 0}
-#aside .mixDesk{padding:0;border:none;background:none}
-#aside .mixDesk .creationIntro{display:none}
-#aside .creationTabs button{font-size:11px;padding:6px 3px;line-height:1.3;min-height:48px}
-#aside #mixPrompt{padding:11px;min-height:110px;border:1px solid #2e3137;border-radius:10px;font-size:13px}
-#aside .engineInfo{font-size:11px;color:var(--sub)}
-#aside .engineInfo summary{padding:3px 0}
-#aside .modelGuide .locked{opacity:.6}
-#aside .engineInfo[open]{display:flex;flex-direction:column;gap:7px}
-#aside .contextLine{padding:4px 0 8px;line-height:1.5}
-#aside .head{padding-inline:12px}
-#aside #mixForm label[for=mixPrompt]{color:var(--ink);font-weight:680}
-#aside #mixForm button.primary{position:sticky;bottom:2px;box-shadow:0 4px 14px #0004}
-dialog{background:#0f1012;color:var(--ink);border:1px solid #2d3036;border-radius:15px;box-shadow:0 20px 70px #0008}
-dialog::backdrop{background:#0505069c;backdrop-filter:blur(4px)}
-dialog h2{letter-spacing:-.35px;font-size:18px}
-dialog select{max-width:100%}
-#nativePlugin{display:block;width:100%;margin-top:5px}
-@media(min-width:1051px){#app .workspace{padding:6px;gap:3px}#app .workspace>.desk,#app .workspace>#browser,#app .workspace>#aside{border-radius:10px;border:1px solid var(--line);overflow:hidden}#app .workspace .grip{width:3px;border-radius:3px;background:transparent}#app .workspace .grip:hover{background:#65a7f388}}
-@media(max-width:1250px){#app .headActions .importBtn span{display:none}}
-@media(max-width:739px){#app .headActions button.importBtn.square{display:none}#app .shelfTools{gap:4px}#app .shelfTools button{padding:6px 9px}#app .shelfTools .homeReturn{max-width:100%;white-space:normal}#app .cpTools button{min-height:34px}.homeHeader .brand strong small{display:none}}
-@container(max-width:850px){.racktop .rail>button>span{display:none}.racktop .rail button:not(.mono){padding-inline:5px}.desk .racktop .rail{overflow:auto}}
-@container(max-width:665px){.rail .cycle svg,.rail>.sep,.rail>.detailsCount{display:none}.desk .racktop .rail{gap:1px}}
+body {font-family:"Manrope Variable","Segoe UI",sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+button, input, select, textarea {font-family:inherit}
+button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visible {outline:2px solid var(--ac);outline-offset:-2px}
+
+#app>header:not(.homeHeader) {background:#070708}
+#app>header .brand strong {letter-spacing:-.4px;font-size:16px}
+#app>header .brand strong small {letter-spacing:.1em;background:transparent;color:var(--sub)}
+#app .primary, dialog .primary {color:#0a0b0c;background:#71aef4;border:1px solid #71aef4;border-radius:8px}
+#app .primary:enabled:hover, dialog .primary:enabled:hover {background:#71aef4}
+#app #ribbon {background:#0c0d0e}
+#app #browser input[type=search], #app #browser select, #app .soundModes {background:#121316;border:1px solid #25272c;border-radius:7px}
+#app .soundModes button.on, #app .creationTabs button.active {background:#16213b;color:var(--ac);border-color:#223259}
+#app .soundItem .soundName {font-weight:550;font-size:12px}
+#app .soundItem .soundName small {font-size:10px}
+#aside #talk {padding:10px 12px}
+#aside .mixSelect, #aside .mixDesk {border-radius:10px;padding:10px;gap:6px;margin:9px 0}
+#aside .mixDesk {padding:0;border:none;background:none}
+#aside .mixDesk .creationIntro {display:none}
+#aside .creationTabs button {font-size:11px;padding:6px 3px;line-height:1.3;min-height:48px}
+#aside #mixPrompt {padding:11px;min-height:110px;border:1px solid #2e3137;border-radius:10px;font-size:13px}
+#aside .engineInfo {font-size:11px;color:var(--sub)}
+#aside .engineInfo summary {padding:3px 0}
+#aside .modelGuide .locked {opacity:.6}
+#aside .engineInfo[open] {display:flex;flex-direction:column;gap:7px}
+#aside .contextLine {padding:4px 0 8px;line-height:1.5}
+#aside .head {padding-inline:12px}
+#aside #mixForm label[for=mixPrompt] {color:var(--ink);font-weight:680}
+#aside #mixForm button.primary {position:sticky;bottom:2px;box-shadow:0 4px 14px #0004}
+dialog {background:#0f1012;color:var(--ink);border:1px solid #2d3036;border-radius:15px;box-shadow:0 20px 70px #0008}
+dialog::backdrop {background:#0505069c;backdrop-filter:blur(4px)}
+dialog h2 {letter-spacing:-.35px;font-size:18px}
+dialog select {max-width:100%}
+#nativePlugin {display:block;width:100%;margin-top:5px}
+@media(min-width:1051px){#app .workspace>#aside {border-radius:10px;border:1px solid var(--line);overflow:hidden}}
+@media(max-width:739px){#app .cpTools button {min-height:34px}}
 

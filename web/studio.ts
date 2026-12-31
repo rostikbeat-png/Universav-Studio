@@ -1,12 +1,14 @@
 import { studio } from '../src/studio.js';
 import type { TimelineActions } from './timeline';
 import type { DialogActions } from './dialogs';
+import type { AutomationActions } from './automation';
+import type { HomeActions } from './home';
 import type { LiveActions } from './live';
 import type { MixActions } from './mix-master';
 import type * as Editor from './editor';
 import { useCallback, useRef, useSyncExternalStore } from 'react';
 
-import type { ProducerActions, EngineSummary } from './producer';
+import type { ProducerActions } from './producer';
 import type { ProducerSoundActions } from './producer-sounds';
 import type { Project } from '../src/core/project.d.ts';
 
@@ -17,6 +19,8 @@ interface ReferenceAnalysis {
   mode: Project['mode'];
   chords: string[];
   sections: { bar: number; level: string }[];
+  // Level of eight bands in dB, null for a silent file.
+  bands: number[] | null;
 }
 
 export interface Snapshot {
@@ -36,10 +40,20 @@ export interface Studio {
   notify(): void;
   commit(label: string, fn: (project: Project) => void, keep?: boolean): void;
   tr(key: string): string;
-  actions: ProducerActions & ProducerSoundActions & Editor.EditorActions & TimelineActions & DialogActions & LiveActions & MixActions & {
+  actions: ProducerActions & ProducerSoundActions & Editor.EditorActions & TimelineActions & DialogActions & AutomationActions & HomeActions & LiveActions & MixActions & {
     transportView(): {
       bpm: number; tone: string; tones: Record<string, string>; producerVisible: boolean;
+      snap: number; mode: string; inStudio: boolean;
     };
+    cycleView(): { cycle: string; range?: string };
+    setGrid(value: number): void;
+    railView(): {
+      page: string; library: boolean; pane: string; language: { label: string; text: string } | null;
+      account: { name: string; remaining: number; daily: number } | null;
+    };
+    toggleLibrary(): void;
+    toggleMenu(): void;
+    closeMenu(): void;
     changeTempo(value: string): void;
     changeTone(value: string): void;
     showMixer(): void;
@@ -54,57 +68,12 @@ export interface Studio {
     closeRename(): void;
     undo(): void;
     redo(): void;
-    headerView(): { tab: string; hosted: boolean; language: { label: string; text: string } };
+    headerView(): { tab: string; hosted: boolean; language: { label: string; text: string } | null };
     navigate(page: 'studio' | 'library' | 'reference' | 'projects'): void;
     toggleLanguage(): void;
     help(): void;
     openExport(): void;
     toggleProducer(): void;
-    accountView(): {
-      name: string; email: string; listState: 'loading' | 'ready' | 'error';
-      pending: { id: string; name: string }[];
-    };
-    logout(): void;
-    rescueProject(id: string, discard: boolean): void;
-    creditsView(): {
-      daily: number; remaining: number; reset: string; cost: number;
-      shared: { remaining: number; limit: number; reset: string } | null;
-      provider?: string; reason: string; disabled: boolean;
-      engines: EngineSummary;
-    };
-    storageView(): { used: number; capacity: number; usedMB: string; capacityMB: string; count: number };
-    analyzeArrangement(): void;
-    authView(): { publicSite: boolean; register: boolean; outcome: string };
-    authMode(register: boolean): void;
-    signIn(values: { email: string; password: string; name?: string }): Promise<void>;
-    googleEnabled(): Promise<boolean>;
-    googleSignIn(): Promise<string>;
-    projectHistory(): { name: string; log: string; labels: string[] };
-    saveProject(): void;
-    snapshot(): void;
-    duplicate(): void;
-    restoreHistory(index: number): void;
-    projectCards(): {
-      compact: boolean;
-      rows: {
-        id: string; name: string; tracks: number; lanes: [number, string][];
-        current: boolean; shared: boolean; unsaved: boolean;
-        key: string; bpm: number; duration: string; updated: string;
-      }[];
-    };
-    newProject(): void;
-    projectAction(index: number, action: 'open' | 'preview' | 'copy' | 'json' | 'rename' | 'trash'): void;
-    homeFilters(): { search: string; sort: string };
-    searchProjects(value: string): void;
-    sortProjects(value: string): void;
-    switchProjectView(): void;
-    refreshProjects(): void;
-    hasEditor(): boolean;
-    returnToEditor(): void;
-    openStems(): void;
-    stopPreview(): void;
-    showBin(): void;
-    importFiles(): void;
     openLibrary(): void;
     toggleBrowser(): void;
     browserSounds(): {
@@ -155,17 +124,12 @@ export interface Studio {
     analyzeFile(input: HTMLInputElement): Promise<void>;
     tonality(result: ReferenceAnalysis): string;
     applyReference(result: ReferenceAnalysis): void;
+    matchReference(result: ReferenceAnalysis): Promise<void>;
     adjust(index: number, field: 'vol' | 'pan', value: number): void;
     flip(index: number, field: 'mute' | 'solo' | 'lock'): void;
     decibels(value: number): string;
     effects(index: number): void;
-    mountIcon(element: HTMLElement, name: Editor.TrackIcon | 'moon' | 'wind' | 'audio-waveform' | 'layers-2' | 'git-branch' | 'arrow-up-right' | 'workflow' | 'dice-5' | 'send' | 'scissors' | 'crosshair' | 'zoom-in' | 'zoom-out' | 'square-pen' | 'copy-plus' | 'magnet' | 'arrows-up-from-line' | 'ellipsis' | 'maximize-2' | 'minimize-2' | 'text' | 'open' | 'lock' | 'keyboard' | 'cable' | 'chevron-down' | 'check' | 'mix' | 'heart' | 'left' | 'right' | 'play' | 'stop' | 'plus' | 'lib' | 'close' | 'studio' | 'upload' | 'layers' | 'trash' | 'loop' | 'copy' | 'export' | 'pen' | 'activity' | 'spark' | 'sliders-vertical' | 'settings' | 'logo' | 'folder' | 'circle-question-mark' | 'undo' | 'redo' | 'back' | 'rec' | 'metro', size?: number): void;
-    renderFile(index: number, test?: boolean): Promise<void>;
-    stems(): Promise<void>;
-    midi(index?: number): void;
-    projectFile(): void;
-    credits(): string;
-    saveCredits(): void;
+    mountIcon(element: HTMLElement, name: Editor.TrackIcon | 'notebook-pen' | 'wand-sparkles' | 'file-music' | 'sparkles' | 'volume-2' | 'volume-x' | 'headphones' | 'panel-bottom' | 'arrow-down-to-line' | 'moon' | 'wind' | 'audio-waveform' | 'layers-2' | 'git-branch' | 'arrow-up-right' | 'workflow' | 'dice-5' | 'send' | 'scissors' | 'crosshair' | 'zoom-in' | 'zoom-out' | 'square-pen' | 'copy-plus' | 'magnet' | 'arrows-up-from-line' | 'ellipsis' | 'maximize-2' | 'minimize-2' | 'text' | 'open' | 'lock' | 'mix' | 'heart' | 'left' | 'right' | 'play' | 'stop' | 'plus' | 'lib' | 'close' | 'studio' | 'upload' | 'layers' | 'trash' | 'loop' | 'copy' | 'export' | 'pen' | 'activity' | 'spark' | 'sliders-vertical' | 'settings' | 'logo' | 'folder' | 'circle-question-mark' | 'undo' | 'redo' | 'back' | 'rec' | 'metro' | 'search' | 'list-music' | 'check' | 'panels-top-left' | 'list-collapse' | 'hard-drive' | 'keyboard' | 'cable' | 'chevron-down', size?: number): void;
   };
 }
 export { studio };

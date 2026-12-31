@@ -69,15 +69,13 @@ export function Mixer() {
     snapshot => `${snapshot.rev}:${snapshot.project?.id ?? ''}`,
   );
   if (!project) return null;
-  return <>
-    <div className="masteringEntry">
-      <button className="primary" id="masteringBtn" onClick={() => actions.openMixMaster()}>{tr("Міксування й мастеринг")}</button>
-      {project.master.processing?.enabled && <small>{tr("Мастеринг · УВІМК.")}</small>}
-    </div>
-    <div id="mix">
+  return <div id="mix">
       {project.tracks.map((track, i) => <Channel key={i} index={i} track={track}
         volume={track.vol} color={colors[track.kind] || '#b9a1ff'} />)}
-      <Channel index={-1} volume={project.master.vol} color="#b9a1ff" />
-    </div>
-  </>;
+      <div className="mixOut">
+        <Channel index={-1} volume={project.master.vol} color="#b9a1ff" />
+        <button className="primary" id="masteringBtn" onClick={() => actions.openMixMaster()}
+          title={project.master.processing?.enabled ? tr("Мастеринг · УВІМК.") : undefined}>{tr("Мікс і майстер")}</button>
+      </div>
+    </div>;
 }

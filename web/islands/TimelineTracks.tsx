@@ -1,7 +1,9 @@
 import type { CSSProperties, MouseEvent, ReactElement } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { studio } from '../studio';
-import { StudioIcon } from '../StudioIcon';
+import { IconButton, StudioIcon } from '../StudioIcon';
+import type { AutomationParam } from '../automation';
+import { AutomationLane } from './AutomationLane';
 import type { Lane, TimelineView } from '../timeline';
 import { TrackLabel } from './TrackLabel';
 import { position } from './TimelineRuler';
@@ -81,6 +83,11 @@ function drawPreview({ notes, start, end, drum }: Preview) {
   </svg>;
 }
 
+// The small icon is drawn by CSS, so that a picture of the notes stays the only one in a clip.
+function ClipHead({ name, detail }: { name: string; detail?: string }) {
+  return <span className="clipHead"><i/><b>{name}</b>{detail && <small>{detail}</small>}</span>;
+}
+
 function AudioPreview({ name, note, view }: { name: string; note: Lane['track']['notes'][number]; view: TimelineView }) {
   const [path, setPath] = useState<string | null>();
   useEffect(() => {
@@ -89,8 +96,8 @@ function AudioPreview({ name, note, view }: { name: string; note: Lane['track'][
     return () => { active = false; };
   }, [note, view]); // An edit changes the note in place, so read the wave again for every new view.
   if (path === null) return tr("Немає запису");
-  return <><span>{name}</span>{path && <svg viewBox="0 0 180 40" preserveAspectRatio="none">
-    <path stroke="currentColor" strokeWidth=".76" d={path}/>
+  return <><ClipHead name={name}/>{path && <svg viewBox="0 0 180 40" preserveAspectRatio="none">
+    <path stroke="currentColor" strokeWidth="1.04" d={path}/>
   </svg>}</>;
 }
 
@@ -107,7 +114,7 @@ function Clips({ lane, index, view }: { lane: Lane; index: number; view: Timelin
       className: 'region' + (selected && active ? ' sel' : '') + (audible && !muted ? '' : ' off'),
       onClick(e: MouseEvent<HTMLButtonElement>) {
         if (view.mode) actions.clipAction(index, j, stripBar(e, total));
-        else actions.focusLane(index, at(fraction(e)), track.inst === 'audio' ? j : 0);
+        else actions.openClip(index, at(fraction(e)), track.inst === 'audio' ? j : 0);
       },
       onContextMenu(e: MouseEvent<HTMLButtonElement>) {
         if (view.mode) return;
@@ -125,11 +132,14 @@ function Clips({ lane, index, view }: { lane: Lane; index: number; view: Timelin
       actions.focusLane(index);
       actions.recordTake();
     }}><StudioIcon name="mic" size={16}/><span>{tr("Записати дубль")}</span></button>;
+    // How much of a clip fades in over the end of the one before it.
+    const cross = (s: number, d: number) => Math.max(0, ...track.notes.map(n => n.s < s && n.s + n.d < s + d ? (n.s + n.d - s) / d : 0));
     return track.notes.map(({ s, d, src }, j) =>
       <button key={j} style={{ ...position(s / 16, d / 16, total), cursor }}
         data-wave={src} data-index={j}
         {...events(j, clipIndex === j, !!track.notes[j].muted, x => Math.floor((s + d * x) / 16))}>
-        <AudioPreview name={sounds[j]} note={track.notes[j]} view={view}/></button>);
+        <AudioPreview name={sounds[j]} note={track.notes[j]} view={view}/>
+        {track.notes[j].cross && <span className="crossfade" style={{ width: cross(s, d) * 100 + '%' }}/>}</button>);
   }
   return regions.map(({ start, bars }, j) => {
     const a = start * 16, b = a + bars * 16;
@@ -139,16 +149,33 @@ function Clips({ lane, index, view }: { lane: Lane; index: number; view: Timelin
       style={{ ...position(start, bars, total), cursor }} title={label + ' · ' + notes.length + tr(" нот")}
       {...events(j, bar >= start && bar < start + bars, notes.length > 0 && notes.every(n => !!n.muted),
         x => start + Math.floor(x * bars))}>
-      <span>{label}</span>
+      <ClipHead name={track.name} detail={lane.instrument}/>
       {!!notes.length && <MidiPreview notes={notes} start={a} end={b} drum={track.inst === 'drum'}/>}
     </button>;
   });
 }
 
+function CurveRow({ index, param, name }: { index: number; param: AutomationParam; name: string }) {
+  const params = actions.automationParams(index);
+  // The effect of another track can be missing here.
+  const shown = params.some(p => p.param === param) ? param : 'vol';
+  return <div className="trackRow curveRow">
+    <div className="label">
+      <select aria-label={tr("Автоматизація") + ' · ' + name} value={shown} onChange={e => actions.showCurve(e.target.value as AutomationParam)}>
+        {params.map(p => <option key={p.param} value={p.param}>{(p.used ? '● ' : '') + p.name}</option>)}
+      </select>
+      <IconButton name="trash" label={tr("Прибрати криву")} disabled={!params.some(p => p.param === shown && p.used)}
+        onClick={() => actions.setAutomation(index, shown, [])}/>
+      <IconButton name="close" label={tr("Закрити")} onClick={actions.toggleCurve}/>
+    </div>
+    <div className="strip"><AutomationLane track={index} param={shown}/></div>
+  </div>;
+}
+
 export function TimelineTracks({ view }: { view: TimelineView }) {
   return view.lanes.map((lane, index) =>
-    <div key={index} data-track={index} className="trackRow" style={{ '--c': lane.color } as CSSProperties}>
-      <TrackLabel lane={lane} index={index} recording={view.recording}/>
+    <Fragment key={index}><div data-track={index} className="trackRow" style={{ '--c': lane.color } as CSSProperties}>
+      <TrackLabel lane={lane} index={index} recording={view.recording} curve={lane.selected && !!view.curve}/>
       <div className={lane.selected ? 'strip selected' : 'strip'}
         onDragOver={e => { if (e.dataTransfer.types.includes('application/x-studio-sound')) e.preventDefault(); }}
         onDrop={e => {
@@ -159,8 +186,12 @@ export function TimelineTracks({ view }: { view: TimelineView }) {
         }}
         onClick={e => {
           if (e.target === e.currentTarget) actions.focusLane(index, Math.floor(fraction(e) * view.total));
+        }}
+        onDoubleClick={e => {
+          if (e.target === e.currentTarget && lane.track.inst !== 'audio') actions.emptyRegion();
         }}>
         <Clips lane={lane} index={index} view={view}/>
       </div>
-    </div>);
+    </div>
+    {lane.selected && view.curve && <CurveRow index={index} param={view.curve} name={lane.track.name}/>}</Fragment>);
 }
