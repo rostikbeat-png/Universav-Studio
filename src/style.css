@@ -1,17 +1,9 @@
 * {
   box-sizing: border-box;
-  scrollbar-color: #424452 transparent;
+  scrollbar-color: #373a42 transparent;
   scrollbar-width: thin;
 }
-:root {
-  color-scheme: dark;
-  --bg: #101116;
-  --card: #191a22;
-  --line: #30313c;
-  --sub: #a6a8bb;
-  --ink: #eeedf6;
-  --ac: #b9a1ff;
-  --green: #73e0b8;
+:root{
   --label: 232px;
   --panel: 324px;
 }
@@ -30,8 +22,8 @@ textarea,
 select {
   font: inherit;
   color: inherit;
-  background: #23252f;
-  border: 1px solid #373946;
+  background: #1c1e21;
+  border: 1px solid #2d3036;
   border-radius: 8px;
   min-width: 0;
   max-width: 100%;
@@ -59,8 +51,8 @@ button {
 button:hover:not(:disabled),
 button.on {
   color: white;
-  background: #343541;
-  border-color: #595967;
+  background: #2a2d32;
+  border-color: #595e67;
 }
 button:active {
   transform: translateY(1px);
@@ -72,14 +64,14 @@ button:disabled {
 button.primary,
 .play {
   background: var(--ac);
-  color: #191428;
+  color: #10192c;
   border-color: transparent;
   font-weight: 700;
 }
 button.primary:hover:not(:disabled),
 button.play:hover {
-  color: #12101c;
-  background: #d3c3ff;
+  color: #0c1220;
+  background: #82b5f7;
 }
 button.ghost,
 button.tiny {
@@ -90,7 +82,7 @@ button.tiny {
 button.ghost.on,
 button.tiny.on {
   color: var(--ac);
-  background: #342c4a;
+  background: #203056;
 }
 button.square {
   padding: 7px;
@@ -108,7 +100,7 @@ button.muted {
 }
 button.solo {
   background: #f5d485;
-  color: #17141a;
+  color: #0d0e10;
 }
 input[type="range"] {
   padding: 0;
@@ -125,7 +117,7 @@ textarea {
   min-height: 86px;
 }
 :focus-visible {
-  outline: 2px solid #bca3ff;
+  outline: 2px solid #82b5f7;
   outline-offset: 1px;
 }
 svg {
@@ -233,13 +225,13 @@ details[open] summary {
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #1c1d26;
+  background: #151719;
   overflow-wrap: anywhere;
   min-width: 0;
 }
 .card .art {
   height: 62px;
-  background: #11131a;
+  background: #0c0d0e;
   border-radius: 7px;
   color: var(--c);
   padding: 8px;
@@ -277,8 +269,8 @@ details[open] summary {
   min-width: 0;
 }
 dialog {
-  background: #191a22;
-  border: 1px solid #42434d;
+  background: #121416;
+  border: 1px solid #35383f;
   border-radius: 16px;
   width: min(670px, 96vw);
   max-height: 91dvh;
@@ -286,7 +278,7 @@ dialog {
   padding: 20px;
 }
 dialog::backdrop {
-  background: #05060abb;
+  background: #050506bb;
   backdrop-filter: blur(4px);
 }
 #toast {
@@ -294,8 +286,8 @@ dialog::backdrop {
   bottom: 18px;
   left: 50%;
   transform: translateX(-50%);
-  background: #eee9ff;
-  color: #15151d;
+  background: #82b5f7;
+  color: #0f1012;
   padding: 11px 17px;
   border-radius: 10px;
   display: none;
@@ -314,8 +306,8 @@ dialog::backdrop {
   width: min(460px, 94vw);
   max-height: 60vh;
   overflow: auto;
-  background: #eee9ff;
-  color: #15151d;
+  background: #82b5f7;
+  color: #0f1012;
   padding: 14px 17px;
   border-radius: 10px;
   z-index: 20;

@@ -1,0 +1,35 @@
+/* The look of the studio in one place. Rules for using it: ai-context/design.md */
+:root {
+  color-scheme: dark;
+  /* surfaces, from the back to the front */
+  --bg: #000;
+  --surface: #0a0b0d;
+  --card: #101216;
+  --raised: #15181d;
+  --field: #0d0f12;
+  --hover: #1d2127;
+  /* lines */
+  --line: #24272e;
+  --edge: #3a3f49;
+  /* text */
+  --ink: #f3f5f9;
+  --sub: #a3aab6;
+  --muted: #7f8794;
+  /* blue: names, active controls, clips */
+  --ac: #5b9cf6;
+  --accent: #2f5fe0;
+  --navy: #141f45;
+  --navy-line: #2a3f80;
+  --clip: #5f93dc;
+  --clip-body: #121a3a;
+  --clip-head: #1e2f6f;
+  /* meaning */
+  --green: #4cc76c;
+  --danger: #f25f5c;
+  --warn: #ffbe87;
+  /* shape */
+  --round: 14px;
+  --round-small: 9px;
+  --rail: 56px;
+  --bar-height: 56px;
+}

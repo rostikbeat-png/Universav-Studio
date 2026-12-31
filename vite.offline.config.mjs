@@ -1,5 +1,6 @@
 import { readFileSync, existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -30,7 +31,8 @@ async function inlineBundle() {
 export default defineConfig(async () => {
   const application = await inlineBundle();
   const licenses = ['Lucide', 'Manrope', 'fflate'].map(name => read(name + '-LICENSE.txt')).join('');
-  const reactLicense = '/* React, React DOM, Scheduler\n' + read('node_modules/react/LICENSE') + '*/\n';
+  const reactLicense = '/* React, React DOM, Scheduler\n' + // Also found from a worktree, where node_modules is in a folder above.
+    readFileSync(join(dirname(createRequire(import.meta.url).resolve('react/package.json')), 'LICENSE'), 'utf8').replace(/\r\n?/g, '\n') + '*/\n';
   return {
     root,
     plugins: [{
