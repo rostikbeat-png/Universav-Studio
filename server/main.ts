@@ -71,6 +71,9 @@ async function json(req: IncomingMessage, limit: number) {
   return data as Record<string,unknown>;
 }
 
+// The one address the server answers to. In Docker it is not the address inside the container.
+export const ownAddress = (external?: string, local?: string, port?: number) => external || local || `http://127.0.0.1:${port}`;
+
 export function studio({file, standalone = readFileSync(new URL('../dist/Studio.html',import.meta.url),'utf8'), daily = 8, clock = Date.now, env = {}, provider, timeout, soundFetch, lookup, log = console.error}: StudioOptions) {
   const external = trustedOrigin(env.STUDIO_HTTPS_ORIGIN);
   const localOrigin = env.STUDIO_LOCAL_ORIGIN;
@@ -113,7 +116,7 @@ export function studio({file, standalone = readFileSync(new URL('../dist/Studio.
   const secrets = passwords(clock);
   const account = accounts(db,clock,secrets);
   const signInFailed = signInLog(log,clock);
-  const originAt = (port?: number) => external || localOrigin || `http://127.0.0.1:${port}`;
+  const originAt = (port?: number) => ownAddress(external,localOrigin,port);
   async function handle(req: IncomingMessage,res: ServerResponse) {
     const origin = originAt(req.socket.localPort);
     if (req.method === 'GET' && req.url === '/api/health') {
@@ -300,7 +303,7 @@ if (import.meta.main) {
     server.closeAllConnections();
   });
   server.listen(8767,process.env.STUDIO_HOST || '127.0.0.1',()=>{
-    const url='http://127.0.0.1:8767/';
+    const url=new URL(ownAddress(process.env.STUDIO_HTTPS_ORIGIN,process.env.STUDIO_LOCAL_ORIGIN,8767)).origin+'/';
     console.log('Universal Studio 0.18 · '+url+' · Ctrl+C to stop');
     if(process.platform==='win32'&&process.argv.includes('--open'))
       execFile('rundll32.exe',['url.dll,FileProtocolHandler',url],{windowsHide:true},err=>{if(err)console.log('Open '+url);});

@@ -60,6 +60,10 @@ jobs:
       - run: docker compose config --quiet
       - run: docker compose up --build --wait --wait-timeout 90
       - run: curl --fail --retry 3 http://localhost:8767/api/health
+      - name: The log names the address that opens
+        run: |
+          docker compose logs studio-server | grep -F '· http://localhost:8767/ ·'
+          curl --fail --silent --output /dev/null http://localhost:8767/
       - name: Check loopback, non-root user and persistent storage
         run: |
           test "$(docker compose port studio-server 8767)" = "127.0.0.1:8767"

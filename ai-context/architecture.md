@@ -107,6 +107,8 @@ Audio on the server is not in the project JSON. The browser cuts a sound into pa
 
 If a save names parts that the server does not have (undo, a copy of a shared project), it answers 410 with `missing`, and `drain()` in `src/account.js` sends these sounds again. A project saved before step 6.4 keeps base64 in its JSON. It opens as before and moves to parts with its next save from the page.
 
+A deleted project waits in `bin`. Its version, members and chat wait in `bin_version`, `bin_members` and `bin_chat`, and `restore()` in `server/library.ts` brings all of it back under the same address. A row of `bin` without `bin_version` comes from an older server and gets a new address.
+
 Access to a project on the server: `accessible()` in `server/library.ts` runs on every request and returns the role. `editors` holds the people who may change a project, `listeners` those who may only open, play and copy it. With a row in both, the listener wins. A route that writes must refuse the role `listener`. The page checks the same in `commit()`, `save()` and recording, but only to explain it to the user.
 
 The account (`server/accounts.ts`): `GET /api/account` and `POST /api/account/name`, `/sessions`, `/password`, `/delete`. `session_devices` keeps the browser name and start of a session, sessions of earlier versions have no row there. `remove()` deletes an account in one transaction. **A new table with data of a user must be added to `remove()` and to the list in `tests/accounts.mjs`.**
