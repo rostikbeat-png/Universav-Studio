@@ -12,6 +12,7 @@ import { gzip } from 'node:zlib';
 import { check, text, capacity, maxBody, projectRoute, report } from './projects.ts';
 import { audioSchema, partBytes, readPart, storePart } from './audio.ts';
 import { normalizeEmail, oauth, trustedOrigin } from './oauth.ts';
+import { googleProblem } from './oidc.ts';
 import { assistant } from './ai.ts';
 import { chatBytes, chatRoute, chatSchema } from './chat.ts';
 import { failureLog, signInLog } from './failures.ts';
@@ -112,8 +113,9 @@ export function studio({file, standalone = readFileSync(new URL('../dist/Studio.
   const secrets = passwords(clock);
   const account = accounts(db,clock,secrets);
   const signInFailed = signInLog(log,clock);
+  const originAt = (port?: number) => external || localOrigin || `http://127.0.0.1:${port}`;
   async function handle(req: IncomingMessage,res: ServerResponse) {
-    const origin = external || localOrigin || `http://127.0.0.1:${req.socket.localPort}`;
+    const origin = originAt(req.socket.localPort);
     if (req.method === 'GET' && req.url === '/api/health') {
       res.setHeader('Cache-Control','no-store');
       return {status:'ok',version:'0.18'};
@@ -283,6 +285,11 @@ export function studio({file, standalone = readFileSync(new URL('../dist/Studio.
     }
   });
   server.once('close',()=>db.close());
+  // Without this line the button for Google is simply not there.
+  server.once('listening',()=>{
+    const address = server.address(), problem = googleProblem(env,originAt(address && typeof address === 'object' ? address.port : undefined));
+    if (problem) log('Google sign-in is off: '+problem);
+  });
   return server;
 }
 if (import.meta.main) {

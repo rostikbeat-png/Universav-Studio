@@ -26,13 +26,26 @@ const endpoints = {
     keys:'https://www.googleapis.com/oauth2/v3/certs', issuers:[google,'accounts.google.com']},
 };
 
+const callbackOf = (name: ProviderName, origin: string) => `${origin}/api/auth/${name}/callback`;
 export function providers(env: NodeJS.ProcessEnv, origin: string) {
   const result: Clients = {};
-  const redirect = (name: ProviderName) => `${origin}/api/auth/${name}/callback`;
   if (text(env.GOOGLE_CLIENT_ID,512) && text(env.GOOGLE_CLIENT_SECRET,1024) &&
-      env.GOOGLE_CALLBACK === redirect('google'))
+      env.GOOGLE_CALLBACK === callbackOf('google',origin))
     result.google = {id:env.GOOGLE_CLIENT_ID, secret:env.GOOGLE_CLIENT_SECRET, redirect:env.GOOGLE_CALLBACK};
   return result;
+}
+
+// Why providers() leaves Google out although the owner of the server has begun to set it up. For the log, so it names
+// settings and the right address, never the value of a setting.
+export function googleProblem(env: NodeJS.ProcessEnv, origin: string) {
+  const limits = {GOOGLE_CLIENT_ID:512, GOOGLE_CLIENT_SECRET:1024, GOOGLE_CALLBACK:Infinity};
+  const names = Object.keys(limits) as (keyof typeof limits)[], missing = names.filter(name => !env[name]?.trim());
+  if (missing.length === names.length) return;
+  if (missing.length) return missing.join(', ')+' is missing';
+  const right = callbackOf('google',origin);
+  if (env.GOOGLE_CALLBACK !== right) return 'GOOGLE_CALLBACK must be exactly '+right;
+  const bad = names.filter(name => !text(env[name],limits[name]));
+  if (bad.length) return bad.join(', ')+' cannot be used';
 }
 
 export function authorization(name: ProviderName, client: Client, {state,nonce,verifier}: Challenge & {state:string}) {

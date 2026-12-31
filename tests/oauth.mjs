@@ -4,6 +4,7 @@ import { request } from 'node:http';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { studio } from '../server/main.ts';
 import { trustedOrigin } from '../server/oauth.ts';
+import { googleProblem, providers } from '../server/oidc.ts';
 import { project } from './project.mjs';
 
 const rsa = generateKeyPairSync('rsa',{modulusLength:2048});
@@ -67,6 +68,8 @@ async function begin(https=false,configured=true) {
   app.listen(0,'127.0.0.1');
   await once(app,'listening');
   origin = https ? domain : 'http://127.0.0.1:'+app.address().port;
+  // The port is known only now, so the server has started without the address of the callback and says so.
+  assert.deepEqual(log.splice(0),configured ? ['Google sign-in is off: GOOGLE_CALLBACK is missing'] : []);
   if (configured) env.GOOGLE_CALLBACK = origin+'/api/auth/google/callback';
 }
 async function stop() {
@@ -127,6 +130,16 @@ async function callback(status='ok',extra={},options={}) {
 try {
   for (const bad of ['http://music.example.org','https://127.0.0.1','https://localhost',
     'https://app.localhost','https://[::1]','https://music.example.org/path']) assert.throws(()=>trustedOrigin(bad));
+  // What the owner of the server reads after the start. It never quotes a setting: a key can stand in the wrong line.
+  const at = 'http://localhost:8767', right = at+'/api/auth/google/callback', full = {GOOGLE_CLIENT_ID:'SECRET-id',GOOGLE_CLIENT_SECRET:'SECRET-key',GOOGLE_CALLBACK:right};
+  for (const [env,words] of [[{},undefined],[{GOOGLE_CLIENT_ID:'',GOOGLE_CLIENT_SECRET:'',GOOGLE_CALLBACK:' '},undefined],[full,undefined],
+    [{...full,GOOGLE_CLIENT_SECRET:''},'GOOGLE_CLIENT_SECRET is missing'],[{GOOGLE_CLIENT_ID:'SECRET-id'},'GOOGLE_CLIENT_SECRET, GOOGLE_CALLBACK is missing'],
+    [{...full,GOOGLE_CLIENT_ID:'SECRET\nid'},'GOOGLE_CLIENT_ID cannot be used'],
+    ...['http://127.0.0.1:8767/api/auth/google/callback',right+'/',right+' ','SECRET-key'].map(GOOGLE_CALLBACK=>[{...full,GOOGLE_CALLBACK},'GOOGLE_CALLBACK must be exactly '+right])]) {
+    const problem = googleProblem(env,at);
+    assert.equal(problem,words);
+    assert.equal(!!providers(env,at).google,!problem && !!env.GOOGLE_CLIENT_ID,'the warning and the sign-in agree');
+  }
   await begin(false,false);
   assert.deepEqual((await call('auth/providers')).data,{google:false});
   assert.equal((await call('auth/google/callback?state=x&code=y')).status,404);
