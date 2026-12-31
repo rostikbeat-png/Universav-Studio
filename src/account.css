@@ -28,7 +28,7 @@
 .ac-danger form { display:flex; flex-direction:column; gap:12px }
 .ac-now { font-size:12px; color:var(--green) }
 
-.ac-account nav { order:0; width:auto; display:flex; gap:2px; padding:3px; background:var(--surface); border:1px solid var(--line); border-radius:var(--round-small); overflow:auto }
+.ac-account nav { order:0; width:auto; height:auto; display:flex; gap:2px; padding:3px; background:var(--surface); border:1px solid var(--line); border-radius:var(--round-small); flex-wrap:wrap }
 #modal .ac-account nav button { background:transparent; border-color:transparent; color:var(--sub); min-height:30px; padding:5px 11px; white-space:nowrap; flex:none }
 #modal .ac-account nav button.on { background:var(--navy); border-color:var(--navy-line); color:var(--ink) }
 .ac-meter { display:flex; flex-direction:column; gap:7px }

@@ -49,8 +49,12 @@ Node 24 is the CI baseline. Run `npm ci` for TypeScript and Node development typ
 | `desktop.js` | Timeline mounting, clip drag and collision checks, side panel. `transportUI()` and `showMaster()` in `mixing.js` update the play icon, time and meters directly during playback. |
 | `web/islands/`, `web/editor.ts` | Editor tabs, lyrics, instrument controls, effects, audio clips, slice pads, note controls, piano roll and drum grid. EditorActions defines their action interface. |
 | `editor.js`, `roll.js`, `mixing.js` | Editor mounting, selection, drag and resize gestures, guarded edits, playback updates and mixer operations. Audio decoding and the scheduler stay outside React. |
-| `desk.js`, `panels.js`, `online.js` | Sound browser, library, export dialog, online sounds |
-| `session.js`, `account.js` | Project home page; server mode: sign-in, sync, sharing (`localDesk`) |
+| `desk.js`, `panels.js`, `online.js` | Sound browser, library, online sounds |
+| `export.js`, `web/islands/ExportDialog.tsx` | Files of the open project (WAV, stems, MIDI, JSON) and the measured mix |
+| `home.js`, `web/home.ts`, `home.css` (`hm-`) | Projects page, its cards, trash, ZIP of all projects. `projectCard()` is the one form of a card for both modes. `web/islands/StartPage.tsx` is the page of a visitor |
+| `templates.js` | Starters in "New project". They are written by `create()`, the dialog shows and plays the project that it opens |
+| `sharing.js`, `account.js`, `account.css` (`ac-`) | Access dialog; server mode: sign-in, sync, read only projects (`localDesk`), account |
+| `session.js` | Loop range, clip mute and cut, notes, session history, VST rendering, import of stems |
 | `coproducer.js`, `producer.js`, `producer-actions.js`, `producer-sounds.js` | Assistant: rules, AI plans, sounds and audio, preview, apply. `drawProducer()` first calls `coProducer.prepare()`, which drops what no longer fits the project, then creates one `<studio-producer>` (`web/islands/ProducerPanel.tsx`). `coProducer.body()` says which part it shows |
 | `analysis.js`, `audio-tools.js`, `mastering.js`, `separate.js` | Sound analysis and processing |
 | `i18n.js`, `english.js` | `tr()` and the English dictionary. Ukrainian text is the key |
@@ -81,6 +85,10 @@ Audio on the server is not in the project JSON. The browser cuts a sound into pa
 - `audio_use`: which project or trash row uses a part. A part goes when nobody uses it any more. Parts that no project took are removed after an hour, or earlier when the waiting parts of an account exceed 128 MiB.
 
 If a save names parts that the server does not have (undo, a copy of a shared project), it answers 410 with `missing`, and `drain()` in `src/account.js` sends these sounds again. A project saved before step 6.4 keeps base64 in its JSON. It opens as before and moves to parts with its next save from the page.
+
+Access to a project on the server: `accessible()` in `server/library.ts` runs on every request and returns the role. `editors` holds the people who may change a project, `listeners` those who may only open, play and copy it. With a row in both, the listener wins. A route that writes must refuse the role `listener`. The page checks the same in `commit()`, `save()` and recording, but only to explain it to the user.
+
+The account (`server/accounts.ts`): `GET /api/account` and `POST /api/account/name`, `/sessions`, `/password`, `/delete`. `session_devices` keeps the browser name and start of a session, sessions of earlier versions have no row there. `remove()` deletes an account in one transaction. **A new table with data of a user must be added to `remove()` and to the list in `tests/accounts.mjs`.**
 
 Offline data belongs to the page address. If the file moves or the address changes, the browser shows an empty project list. Do not change the database name or keys.
 
