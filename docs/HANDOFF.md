@@ -91,7 +91,7 @@ That was step 6.3. On 29 December 2026 the panels began to stay in the page (4.1
 | 24 tracks, `CPU_SLOWDOWN=2` | 51 ms, FAIL | 11 ms | 45 ms |
 | 60 tracks, `CPU_SLOWDOWN=2` | 97 ms, FAIL | not measured | 92 ms, FAIL |
 
-After an edit with 60 tracks the offline save still keeps the page busy for about 70 ms: IndexedDB reads and writes the whole project. That happens after the redraw and is not in these numbers. The project worker (0.6, **ask**) would be the place to change it.
+After an edit with 60 tracks the offline save still keeps the page busy for about 70 ms: IndexedDB reads and writes the whole project. That happens after the redraw and is not in these numbers. The project worker (0.6), which got one more copy at each save, was removed after these numbers.
 
 `npm run test:speed` checks both projects. It measures script and layout without painting, so its numbers are lower than in the table. Medians of 11 edits, limit 50 ms:
 

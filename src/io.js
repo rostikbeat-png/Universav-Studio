@@ -31,28 +31,6 @@ function download(name, data, type = "application/octet-stream") {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
-let projectWorker;
-try {
-  const source = typeof document !== "undefined" ? $("project-worker")?.textContent : "";
-  if (typeof Worker !== "undefined" && source) {
-    const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
-    projectWorker = new Worker(url);
-    URL.revokeObjectURL(url);
-  }
-} catch (_) {}
-let projectWorkerRequest = 0, projectWorkerItem = null;
-// Sending copies the project and its history, so it waits for a free moment and sends only the latest state.
-function scheduleProjectWorker(item) {
-  if (!projectWorker) return;
-  const waiting = projectWorkerItem;
-  projectWorkerItem = item;
-  if (waiting) return;
-  (globalThis.requestIdleCallback ?? setTimeout)(() => {
-    const { x: project, history } = projectWorkerItem;
-    projectWorkerItem = null;
-    projectWorker.postMessage({ id: ++projectWorkerRequest, project, history });
-  });
-}
 function readMidi(bytes) {
   return parseMidi(bytes, tr);
 }
@@ -127,7 +105,6 @@ function save() {
   const item = activeRow();
   listRow(item);
   sessionState.saveState = "Збереження…";
-  scheduleProjectWorker(item);
   offlineQueue.set(item.id, item);
   if (!offlineWriting) {
     const writing = offlineWriting = writeOffline();

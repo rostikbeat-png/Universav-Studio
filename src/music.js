@@ -22,10 +22,12 @@ const esc = (s) =>
   );
 const mode = (x) => (x.mode === "minor" ? tr("мінор") : tr("мажор")),
   ton = (x) => keys[x.key] + " " + mode(x);
-const PACK = JSON.parse($("pack").textContent),
+const packText = $("pack"),
+  PACK = JSON.parse(packText.textContent),
   bank = Object.fromEntries(PACK.map((e) => [e.id, e])),
   categories = uniq(PACK.map((e) => e.cat)),
   pool = (c) => PACK.filter((e) => e.cat === c);
+packText.textContent = ""; // 7 MB of text that nobody reads again.
 function soundName(e) {
   if (!e?.parts || !e.id.startsWith("v")) return e?.name;
   return tr(e.cat) + e.name.slice(e.cat.length);

@@ -99,8 +99,13 @@ function buttonState(k, on) {
 }
 const dbText = (n) =>
   n > 1e-5 ? (20 * Math.log10(n)).toFixed(1) + " dB" : "−∞ dB";
+// Runs for every frame of playback. It reads all sizes before the first change: a size read after a change
+// makes the browser lay out the page once more.
 function transportUI(pk = 0, right = pk) {
   if (!$("play")) return;
+  const line = $("playline"), scroller = line && $("arr"),
+    ribbon = line && $("ribbon").offsetWidth, label = line && $("label0").offsetWidth,
+    seen = line && scroller.clientWidth, shift = line && scroller.scrollLeft;
   if ($("play").dataset.run !== String(playing)) {
     $("play").dataset.run = playing;
     $("play").setAttribute("aria-pressed", String(playing));
@@ -120,20 +125,12 @@ function transportUI(pk = 0, right = pk) {
     .join(".");
   $("elapsed").textContent = timerLabel(playbackState.cursor * unit(active), true);
   showMaster(pk, right);
-  if ($("playline")) {
-    let ratio = playbackState.cursor / (16 * bars(active)),
-      a = $("arr"),
-      x = ratio * $("ribbon").offsetWidth;
-    $("playline").style.left = $("label0").offsetWidth + x + "px";
+  if (line) {
+    const x = (playbackState.cursor / (16 * bars(active))) * ribbon;
+    line.style.left = label + x + "px";
     $("playhead").style.left = x + "px";
-    if (
-      playing &&
-      layoutState.autoFollow &&
-      a.clientWidth > 0 &&
-      (x > a.scrollLeft + a.clientWidth - $("label0").offsetWidth - 10 ||
-        x < a.scrollLeft - 4)
-    )
-      a.scrollLeft = Math.max(0, x - 45);
+    if (playing && layoutState.autoFollow && seen > 0 && (x > shift + seen - label - 10 || x < shift - 4))
+      scroller.scrollLeft = Math.max(0, x - 45);
   }
   if ($("needle")) {
     let pos = (playbackState.cursor - rollA) / (rollB - rollA);

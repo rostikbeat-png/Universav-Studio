@@ -109,7 +109,7 @@ const producerChat = (() => {
       },
       async quota() {await localDesk.refresh().catch(()=>y.note("info",t("Баланс кредитів не оновлено.","The credit balance was not updated.")));},
       applied(before,title,change,model="") {
-        const mark={state:"applied",edit:editHistory.past.at(-1),before:JSON.stringify(before),title};
+        const mark={state:"applied",edit:editHistory.past.at(-1),title};
         msg.changes.push(mark);
         for(const c of producerActions.changesSince(before))y.note("done",c.title+": "+c.before+" → "+c.after+(c.detail?" · "+c.detail:""),mark);
         if(change&&!y.memo&&model)y.memo=producerTalk.remember(coProducer.serviceOf(model),y.text,[]);
@@ -401,12 +401,14 @@ const producerChat = (() => {
     return here;
   }
 
+  // Every redraw asks, so it compares only the revision. After a refused Listen the card gets the full comparison.
+  const stale=card=>card.state==="open"&&!card.current(!card.doubt);
   function cardView(card,m,live) {
     const base={id:card.id,kind:card.kind,open:card.state==="open",live};
     if(card.kind==="consent")return {...base,service:card.service,about:card.about,text:card.text(),rules:card.rules};
-    if(card.kind==="edit")return {...base,title:card.title,changes:card.changes,notDone:card.notDone,items:card.items,warnings:card.warnings,canListen:card.canListen,stale:card.state==="open"&&!card.current()};
-    if(card.kind==="parts")return {...base,...producerParts.view(card.data),cost:card.cost,stale:card.state==="open"&&!card.current()};
-    if(card.kind==="plan")return {...base,arrangement:card.arrangement(),model:card.model,notes:card.state==="open"?card.offer():null,stale:card.state==="open"&&!card.current()};
+    if(card.kind==="edit")return {...base,title:card.title,changes:card.changes,notDone:card.notDone,items:card.items,warnings:card.warnings,canListen:card.canListen,stale:stale(card)};
+    if(card.kind==="parts")return {...base,...producerParts.view(card.data),cost:card.cost,stale:stale(card)};
+    if(card.kind==="plan")return {...base,arrangement:card.arrangement(),model:card.model,notes:card.state==="open"?card.offer():null,stale:stale(card)};
     if(card.kind==="created")return {...base,name:card.name};
     if(card.kind==="report")return {...base,report:card.report};
     if(card.kind==="guide")return {...base,song:live&&chat().song?producerParts.songView(chat().song.skipped):null};
@@ -476,7 +478,7 @@ const producerChat = (() => {
     dequeue(key) {queue=queue.filter(q=>q.key!==key);refresh();},
     runQueued(key) {const item=queue.find(q=>q.key===key);if(!item||working())return;queue=queue.filter(q=>q!==item);start(item);},
     answer,
-    listen(id,what) {const card=turn?.card?.id===id?turn.card:null;if(card&&card.listen(what)===false)refresh();},
+    listen(id,what) {const card=turn?.card?.id===id?turn.card:null;if(!card)return;card.listen(what);if(!card.current()){card.doubt=true;refresh();}},
     guide(action) {
       const here=chat(), {song}=here;
       if(!song)return;

@@ -84,7 +84,7 @@ Rules for every step: a plan or options first, nothing changes before the owner 
 - [x] **0.5a CI** exists since 0.18: `.github/workflows/ci.yml`.
 - [x] **0.5b CI runs every suite**: build, verify, unit, server, browser, audio and Docker are separate jobs.
   Check: the CI log contains `RESULT: all`.
-- [ ] **0.6 Project worker (ask)**: `src/project-worker.js` gets a full copy of the project and its history on every offline save, but nobody reads its answer. It costs time and gives nothing yet. The owner decides: use the answer or remove the worker.
+- [x] **0.6 Project worker**: removed on 31 December 2026, when the owner asked to delete everything unneeded. It got a full copy of the project and its history on every offline save, and nobody read its answer.
 - [x] **0.7 Version text**: no `0.17` is left in titles, the start message or tests.
 - [x] **0.8 Line endings**: `.gitattributes` keeps LF, and the build gives the same `dist/Studio.html` from LF and CRLF sources. `.cmd` and `.ps1` stay CRLF.
 
@@ -184,7 +184,7 @@ Small and independent pieces first.
   - [x] `vite.offline.config.mjs` uses Vite for HTML/CSS/React and emits the self-contained offline page.
   - [x] Vite resolves the first core import through `src/offline-core.ts` (project timing and clip regions). The built session tests section identity and copying notes to the project end.
   - [x] Vite bundles the browser TypeScript sources and the shared mix plan. No stripping types or deleting imports in the build.
-  - [x] All application scripts, UI components and the ZIP codec now build together from src/main.js. The worker is an isolated entry.
+  - [x] All application scripts, UI components and the ZIP codec now build together from src/main.js.
 - [ ] **5.2** `dist/Studio.html` is no longer in Git (8 MB for every change). Users get it from GitHub Releases, and Docker builds it in its own stage (ask).
 
 ## Phase 6. Stable release

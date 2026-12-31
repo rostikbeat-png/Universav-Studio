@@ -61,13 +61,13 @@ const producerJobs = (() => {
   // Commands of the studio: exact words, or the checked answer of a model with a way to confirm it on the server.
   function commands(y,plan,title,approve) {
     return decideEdit(y,{title,changes:summary(plan),notDone:coProducer.noEffect(plan.unchanged),
-      next:()=>producerActions.result(plan),current:()=>producerActions.isCurrent(plan),
+      next:()=>producerActions.result(plan),current:quick=>producerActions.isCurrent(plan,quick),
       async apply() {await approve?.();producerActions.apply(plan);}});
   }
   // A copy of the project changed by the rules.
   function replacement(y,{x,msg},title) {
     const stamp=coProducer.stamp();
-    return decideEdit(y,{title,changes:producerActions.changesSince(documentStore.project,x),next:()=>copy(x),current:()=>coProducer.sameProject(stamp),log:title,
+    return decideEdit(y,{title,changes:producerActions.changesSince(documentStore.project,x),next:()=>copy(x),current:quick=>coProducer.sameProject(stamp,quick),log:title,
       apply() {editorSelection.note=null;commit("CoProducer · "+msg,()=>{},false,x);}});
   }
 
@@ -91,7 +91,7 @@ const producerJobs = (() => {
       let options;
       try {options=await y.patient(()=>producerParts.options(fit,{model,wish,signal:y.signal}));}
       finally {if(model)await y.quota();}
-      const card={kind:"parts",data:options,cost:model?1:0,current:()=>producerParts.valid(options),listen:index=>producerParts.listen(options,index)};
+      const card={kind:"parts",data:options,cost:model?1:0,current:quick=>producerParts.valid(options,quick),listen:index=>producerParts.listen(options,index)};
       const answer=await y.decide(card);
       if(answer==="more")continue;
       if(!Number.isInteger(answer)){y.note("skipped",label({...job,...fit.request}));return;}
@@ -128,7 +128,7 @@ const producerJobs = (() => {
     const stamp=coProducer.stamp();
     const base=()=>song??=coProducer.fromBlueprint(plan), rows=()=>{const row=hosted&&localDesk.active();return !remote||row?.id===remote.id&&row.version===remote.version;};
     const card={kind:"plan",arrangement:()=>coProducer.describeOriginal(plan),model:model?coProducer.modelName(model):"",
-      current:()=>coProducer.sameProject(remote?.stamp??stamp)&&rows(),
+      current:quick=>coProducer.sameProject(remote?.stamp??stamp,quick)&&rows(),
       offer:()=>model?producerBeat.offer(model,remote.article):null,listen:()=>previewPart(copy(base()),0,Math.min(16,plan.bars)*16)};
     for(;;) {
       const answer=await y.decide(card);
@@ -179,7 +179,7 @@ const producerJobs = (() => {
     const plan=await audioTools.preview({operation:"mid-side"}), stamp=coProducer.stamp();
     try {
       await decideEdit(y,{title:"Mid / Side",changes:[],items:plan.layers.map(l=>[l.name,t("пік ","peak ")+(Number.isFinite(l.peakDb)?l.peakDb.toFixed(1)+" dBFS":"—")]),
-        warnings:plan.warnings,current:()=>coProducer.sameProject(stamp),apply:()=>audioTools.apply(plan.id)});
+        warnings:plan.warnings,current:quick=>coProducer.sameProject(stamp,quick),apply:()=>audioTools.apply(plan.id)});
     } finally {audioTools.cancel(plan.id);}
   }
 

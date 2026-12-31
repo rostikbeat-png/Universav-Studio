@@ -39,6 +39,15 @@ try {
     assert.equal(/<html data-local="true" lang=/.test(html),local);
     assert.ok(html.includes('Universal Studio 0.18'));
   }
+  // The browser keeps the page and asks whether it changed. Answers about people are never kept.
+  const page=await fetch(origin+'/',{headers:{'accept-encoding':'gzip'}}), tag=page.headers.get('etag');
+  assert.equal(page.headers.get('cache-control'),'no-cache');assert.equal(page.headers.get('content-encoding'),'gzip');
+  assert.ok((await page.text()).includes('Universal Studio 0.18'));
+  const same=await fetch(origin+'/',{headers:{'if-none-match':tag}});
+  assert.equal(same.status,304);assert.ok(same.headers.get('content-security-policy').includes("default-src 'none'"));
+  const plain=await fetch(origin+'/',{headers:{'accept-encoding':'gzip;q=0','if-none-match':'"old"'}});
+  assert.equal(plain.status,200);assert.equal(plain.headers.get('content-encoding'),null);await plain.arrayBuffer();
+  assert.equal((await fetch(origin+'/api/health')).headers.get('cache-control'),'no-store');
   await call('projects','GET','',undefined,401);
   await call('projects','POST','us05='+'a'.repeat(64),{project},401);
   await call('register','POST','',a,403,'http://127.0.0.1:1');

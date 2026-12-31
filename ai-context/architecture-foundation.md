@@ -49,7 +49,6 @@ flowchart LR
   IO -->|localDesk.schedule| Account
   IO -->|stop| Audio["audio"]
   IO -->|render| Desktop["desktop"]
-  IO -->|postMessage| Worker["project-worker"]
   Desktop -->|play| Audio
   Audio -->|transportUI / resumeRange| Desktop
   Audio -->|measure| Mixer["mixing"]
@@ -67,7 +66,7 @@ flowchart LR
 | music, io | Розділити музичні обчислення, стан документа, сесію редактора, MIDI/JSON, запис і сховища. |
 | audio, analysis, audio-tools, mastering, separate | Відокремити обчислення над PCM від Web Audio, діалогів, запитів та завантаження файлів. |
 | producer, producer-actions, coproducer | Пропозиція, перевірка, підтвердження й застосування мають різні моменти виконання. Зовнішня відповідь завжди потребує перевірки. |
-| mix-plan.mjs, project-worker.js | Перший файл спільний для Node та браузера. Другий виконується окремо. Клієнт поки не використовує його відповідь. |
+| mix-plan.mjs | Файл спільний для Node та браузера. |
 
 Прямі локальні імпорти серверних модулів, без стандартної бібліотеки Node
 

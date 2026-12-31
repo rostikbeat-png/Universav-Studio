@@ -291,9 +291,10 @@ const coProducer = (() => {
   const skipTexts=skipped=>[...new Set(skipped)].map(skipText).filter(Boolean);
   const noEffect=titles=>titles.map(title=>title+" · "+t("уже так, нічого не змінилося","already so, nothing changed"));
   function stamp() {const project=documentStore.project;return {project,id:project.id,revision:documentStore.revision,state:JSON.stringify(project),user:hosted?localDesk.profile()?.id:null};}
-  function sameProject(s) {
+  // `quick` is for drawing a card. Before a change the whole project is compared.
+  function sameProject(s,quick=false) {
     const project=documentStore.project;
-    return s && s.project===project && s.id===project.id && s.revision===documentStore.revision && s.state===JSON.stringify(project) &&
+    return s && s.project===project && s.id===project.id && s.revision===documentStore.revision && (quick||s.state===JSON.stringify(project)) &&
       s.user===(hosted?localDesk.profile()?.id:null);
   }
   const dbText=value=>Number.isFinite(value)?value.toFixed(2)+" dBFS":tr("Не визначено");

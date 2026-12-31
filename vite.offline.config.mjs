@@ -45,7 +45,6 @@ export default defineConfig(async () => {
         if (!existsSync(htmlPath)) throw new Error('Vite did not emit offline index.html');
         let html = readFileSync(htmlPath, 'utf8');
         const injected = [
-          `<script type="text/plain" id="project-worker">${read('src/project-worker.js').replaceAll('</', '<\\/')}</script>`,
           embed('pack', 'src/pack.json'),
           `<script>/*${licenses}*/${reactLicense}${application}</script>`,
         ].join('\n');

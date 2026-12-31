@@ -4,7 +4,7 @@ Current implementation of 0.18. See [dependency map, proposed contracts and migr
 
 ## Build
 
-`vite.offline.config.mjs` builds one private application bundle from `src/main.js`, including React, all JavaScript and TypeScript modules and the ZIP codec. It embeds the bundle, licenses, CSS, sound bank and worker source in `dist/Studio.html`. The app needs no script URLs, imports at runtime or network access to open from disk. `build.py` invokes the same configuration. The server still sets the title, hosted flag and network policy on startup.
+`vite.offline.config.mjs` builds one private application bundle from `src/main.js`, including React, all JavaScript and TypeScript modules and the ZIP codec. It embeds the bundle, licenses, CSS and sound bank in `dist/Studio.html`. The app needs no script URLs, imports at runtime or network access to open from disk. `build.py` invokes the same configuration. The server still sets the title, hosted flag and network policy on startup.
 
 Node 24 is the CI baseline. Run `npm ci` for TypeScript and Node development types. There are no npm runtime dependencies. Use `npm test` for the verifier, `npm run test:compiled` for the [compiled server check](../docs/SERVER-BUILD.md) and `npm run test:full` for the verifier plus Chrome integration and audio suites. Docker runs separately in CI.
 
@@ -179,7 +179,7 @@ Saving never replaces work it has not seen:
 
 - It accepts one exact address and answers 403 to any other. Without Docker it is `http://127.0.0.1:8767`. In Docker `STUDIO_LOCAL_ORIGIN` makes it `http://localhost:8767`. Google sign-in depends on this address.
 - The port 8767 is fixed in code. `STUDIO_HOST` changes only the network interface it listens on.
-- In server mode the security policy of the page blocks the project worker. Only the offline page uses it, and nobody reads its answers yet.
+- The page itself is sent with `ETag` and gzip and the browser may keep it (`no-cache`: it asks every time). Everything under `/api/` stays `no-store`.
 - It imports `src/mix-plan.mjs` and `src/core/part-options.ts` with its imports, so it does not run without `src/`.
 - VST3 works only on Windows with files in `.vst-env`.
 - `STUDIO_HTTPS_ORIGIN` switches on public mode: secure cookies, no password registration, no free AI engines.

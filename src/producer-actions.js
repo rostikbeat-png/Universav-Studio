@@ -108,9 +108,9 @@ const producerActions = (() => {
     const plan=Object.freeze({summary:Object.freeze(changes),changes:changes.length,unchanged:Object.freeze(unchanged)});
     pending.set(plan,{project,revision:documentStore.revision,who:session(),state,next});return plan;
   }
-  function isCurrent(plan) {
+  function isCurrent(plan,quick=false) {
     const a=plan&&pending.get(plan);
-    return !!a&&documentStore.project===a.project&&documentStore.revision===a.revision&&session()===a.who&&JSON.stringify(documentStore.project)===a.state;
+    return !!a&&documentStore.project===a.project&&documentStore.revision===a.revision&&session()===a.who&&(quick||JSON.stringify(documentStore.project)===a.state);
   }
   // The project as it will be, for listening before the edit is accepted.
   function result(plan) {return isCurrent(plan)?copy(pending.get(plan).next):null;}

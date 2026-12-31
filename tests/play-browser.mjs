@@ -218,6 +218,11 @@ await withStudio(async () => {
     assert.ok(r[0][1] && r[2] && r[0][1] !== r[2]);
   });
 
+  await check('the graph of one played track is taken apart without the other tracks', async () => {
+    assert.equal(await E(`(()=>{const c=context(),x=song([lane('One'),lane('Two')]);
+      try{const g=graph(c,x,c.destination,x.tracks.length-1),empty=g.strips.filter(s=>!s).length;g.dispose();return empty>0}catch(e){return e.message}})()`), true);
+  });
+
   // --------------------------------------------------------- microphone
   await check('audio is recorded after the count-in, an early stop records nothing', async () => {
     const r = await E(`(async()=>{studio.actions.chooseMidi('off');bar=1;countIn=1;

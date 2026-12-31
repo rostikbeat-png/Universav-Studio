@@ -429,6 +429,8 @@ function graph(c, x, dest, stem = -1, raw = false) {
           n.stop();
         } catch {}
       });
+      // A meter that stays connected keeps its whole track working after stop. A graph of one track has no other strips.
+      strips.forEach((strip) => strip?.meter && strip.pan.disconnect());
       master.pan.disconnect();
       output.disconnect();
       limiters.forEach((n) => n.dispose());
@@ -734,6 +736,7 @@ function stop(reset = true) {
   clearInterval(clock);
   live?.bus.dispose();
   live?.meter.disconnect();
+  live?.split.disconnect();
   live = null;
   playing = false;
   host.stopPreview();
@@ -769,7 +772,7 @@ async function play(x = host.project(), from = host.playback.cursor, to = bars(x
     wrap = cycle !== null && host.playback.loop,
     origin = from;
   playing = true;
-  live = { bus, meter, x, cycle, when, invalidateNotes: index.invalidate };
+  live = { bus, meter, split: lr, x, cycle, when, invalidateNotes: index.invalidate };
   for (let s = 0; s < countIn; s += 4)
     clickAt(c, x, bus, s, when + bus.aligned - (countIn - s) * U, host.playback.click ?? true);
   let lap = 0;

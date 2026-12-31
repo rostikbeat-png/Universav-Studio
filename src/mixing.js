@@ -36,13 +36,12 @@ function showMaster(l, r) {
   $("level").style.width = levelWidth(l);
   $("levelR").style.width = levelWidth(r);
   for (let i = -1; i < documentStore.project.tracks.length; i++) {
-    let level = i < 0 ? v : measure(live?.bus.strips[i]?.meter);
-    for (let id of ["meter", "mixLevel"]) {
-      let el = $(id + i);
-      if (el) {
-        el.style.height = levelWidth(level);
-        el.classList.toggle("over", level > 0.999);
-      }
+    const shown = [$("meter" + i), $("mixLevel" + i)].filter(Boolean);
+    if (!shown.length) continue; // Nobody sees this level, so do not measure it.
+    const level = i < 0 ? v : measure(live?.bus.strips[i]?.meter);
+    for (const el of shown) {
+      el.style.height = levelWidth(level);
+      el.classList.toggle("over", level > 0.999);
     }
   }
 }

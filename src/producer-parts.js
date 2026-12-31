@@ -67,9 +67,9 @@ const producerParts = (() => {
     const request=make(chosen);
     return {request,cut:end>r.to,replaced:request.mode==="replace"?notesIn(project.tracks[chosen-1],r):0};
   }
-  function valid(y) {
+  function valid(y,quick=false) {
     // The request names its own bars and track, so a click elsewhere must not lose options that cost a credit.
-    if(!y||!coProducer.sameProject(y.stamp))return false;
+    if(!y||!coProducer.sameProject(y.stamp,quick))return false;
     const row=y.remote&&hosted&&localDesk.active();
     return !y.remote||row?.id===y.remote.id&&row.version===y.remote.version;
   }

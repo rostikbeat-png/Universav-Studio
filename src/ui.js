@@ -157,7 +157,11 @@ function revealBar() {
   )
     a.scrollLeft = Math.max(0, xx - w);
 }
+// The drawing of a sound does not change, and the timeline asks for it at every redraw.
+const waves = new WeakMap();
 function wavePath(buf) {
+  const known = waves.get(buf);
+  if (known) return known;
   let a = buf.getChannelData(0),
     d = "";
   for (let i = 0; i < 180; i++) {
@@ -169,6 +173,7 @@ function wavePath(buf) {
       );
     d += "M" + i + " " + (20 - 19 * pk) + "v" + (38 * pk + 0.5);
   }
+  waves.set(buf, d);
   return d;
 }
 function waveSvg(buf) {

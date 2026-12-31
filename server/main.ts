@@ -7,6 +7,8 @@ import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import { check, text, capacity, maxBody, projectRoute, report } from './projects.ts';
 import { audioSchema, partBytes, readPart, storePart } from './audio.ts';
 import { normalizeEmail, oauth, trustedOrigin } from './oauth.ts';
@@ -28,6 +30,24 @@ type Account = {id:number; salt:string|null; hash:Uint8Array|null};
 
 const digest = (token: string) => createHash('sha256').update(token).digest('hex');
 const day = 86400000;
+// The page is 9 MB and holds nothing about a user. The browser keeps it and asks every time whether it
+// has changed. Everything under /api/ stays `no-store`.
+function pageSender(source: string | Buffer) {
+  const body = Buffer.from(source), tag = `W/"${createHash('sha256').update(body).digest('base64url').slice(0,27)}"`;
+  let small: Promise<Buffer> | undefined;
+  return async (req: IncomingMessage, res: ServerResponse) => {
+    res.setHeader('Content-Type','text/html; charset=utf-8');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; media-src blob:; img-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+    res.setHeader('Cache-Control','no-cache');
+    res.setHeader('ETag',tag);
+    res.setHeader('Vary','Accept-Encoding');
+    if ((req.headers['if-none-match'] ?? '').split(',').some(one => one.trim() === tag)) { res.statusCode = 304; return res.end(); }
+    if (!/\bgzip\b(?!\s*;\s*q=0(?:\.0*)?\s*(?:,|$))/i.test(String(req.headers['accept-encoding'] ?? ''))) return res.end(body);
+    const packed = await (small ??= promisify(gzip)(body));
+    res.setHeader('Content-Encoding','gzip');
+    return res.end(packed);
+  };
+}
 async function read(req: IncomingMessage, type: RegExp, limit: number) {
   check(type.test(req.headers['content-type'] ?? ''),415);
   check(!req.headers['content-length'] || +req.headers['content-length'] <= limit,413);
@@ -59,10 +79,11 @@ export function studio({file, standalone = readFileSync(new URL('../dist/Studio.
   // of a minute and of all users together stay as they are. Any other value leaves the usual number.
   const credits = env.STUDIO_FREE_DAILY_CREDITS ?? '';
   if (env.STUDIO_AI_PROVIDER === 'free' && /^[1-9]\d{0,2}$/.test(credits) && +credits <= 200) daily = +credits;
-  const html = Buffer.from(standalone
+  const sendHtml = pageSender(standalone
     .replace('<html ','<html data-local="true" ')
     .replace("connect-src 'none'", "connect-src 'self'")
     .replace('Universal Studio 0.18 · Offline','Universal Studio 0.18 · Local'));
+  const sendOffline = external ? undefined : pageSender(standalone);
   const db = new DatabaseSync(file);
   db.exec(`PRAGMA foreign_keys=ON;
     PRAGMA journal_mode=WAL;
@@ -97,11 +118,8 @@ export function studio({file, standalone = readFileSync(new URL('../dist/Studio.
     }
     check(req.headers.host === new URL(origin).host,403);
     const method = req.method ?? '', path = req.url ?? '';
-    if (method === 'GET' && (path === '/' || (!external && path === '/offline'))) {
-      res.setHeader('Content-Type','text/html; charset=utf-8');
-      res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; media-src blob:; img-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
-      return res.end(path==='/offline'?standalone:html);
-    }
+    const send = method !== 'GET' ? undefined : path === '/' ? sendHtml : path === '/offline' ? sendOffline : undefined;
+    if (send) return void await send(req,res);
     check(path.startsWith('/api/'),404);
     const secure = !!external;
     if (method !== 'GET') check(req.headers.origin === origin,403);
