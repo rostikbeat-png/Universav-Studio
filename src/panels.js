@@ -154,7 +154,6 @@ function snapshot() {
   if (name) commit(tr("Знімок · ") + name, () => {});
 }
 function openProject(i) {
-  sessionState.message = "";
   if(!sessionState.projects[i])return;
   sessionState.saveState=offlineFailures.has(sessionState.projects[i].id)?"Не збережено · експортуйте JSON":"Збережено";
   projectRows.opened(sessionState.projects[i]);
@@ -170,7 +169,6 @@ function freshProject(names=[]){
 function blank() {
   if(hosted)return localDesk.newProject().catch(fail);
   let x = freshProject(sessionState.projects.map(row=>row.x.name));
-  sessionState.message = "";
   switchTo(x);
 }
 function duplicate() {
@@ -184,8 +182,7 @@ function duplicate() {
   let x = distinct(copy(documentStore.project), savedPrints());
   x.id = uid();
   x.name += tr(" · мутація");
-  sessionState.message = describe(x);
-  x.log.push(sessionState.message);
+  x.log.push(describe(x));
   switchTo(x);
 }
 function exportsPanel() {

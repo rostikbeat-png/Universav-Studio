@@ -94,7 +94,7 @@ const producerActions = (() => {
   const edits={tempo:settings,key:settings,swing:settings,track:addTrack,clip,
     mix:controls,fx:controls,automation:controls,section,dropout,sound,kit:drumKit,fade,rename};
   // What an edit really changed, for the report.
-  const changesSince=before=>projectChanges(before,documentStore.project,{t,section:sectionName,sound:soundOf});
+  const changesSince=(before,after=documentStore.project)=>projectChanges(before,after,{t,section:sectionName,sound:soundOf});
   function preview(input) {
     const ops=parse(input),project=documentStore.project,state=JSON.stringify(project),next=copy(project),changes=[],unchanged=[];
     for(const a of ops){
@@ -112,6 +112,8 @@ const producerActions = (() => {
     const a=plan&&pending.get(plan);
     return !!a&&documentStore.project===a.project&&documentStore.revision===a.revision&&session()===a.who&&JSON.stringify(documentStore.project)===a.state;
   }
+  // The project as it will be, for listening before the edit is accepted.
+  function result(plan) {return isCurrent(plan)?copy(pending.get(plan).next):null;}
   function cancel(plan) {if(plan)pending.delete(plan);}
   function apply(plan) {
     require(isCurrent(plan),"Проєкт змінився або план уже використано. Створіть новий перегляд.","The project changed or the plan was already used. Preview again.");
@@ -129,7 +131,7 @@ const producerActions = (() => {
     require(documentStore.project===next&&documentStore.revision===before+1,"Не вдалося застосувати зміни.","Could not apply the changes.");
     return true;
   }
-  return {parse,preview,isCurrent,cancel,apply,changesSince};
+  return {parse,preview,isCurrent,result,cancel,apply,changesSince};
 })();
 
 export { producerActions };

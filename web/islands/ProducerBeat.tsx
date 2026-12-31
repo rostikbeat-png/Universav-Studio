@@ -36,7 +36,7 @@ export function ProducerBeat({ beat }: { beat: BeatView }) {
       <div className="row beatListen">
         <button id="beatListen" onClick={() => actions.listenBeat(0, false)}>
           {state === 'ready' ? tr("Послухати біт") : tr("Послухати, що вже є")}</button>
-        <IconButton name="stop" label={tr("Зупинити")} onClick={actions.stopPlan} />
+        <IconButton name="stop" label={tr("Зупинити")} onClick={actions.stopListening} />
       </div>
       <details><summary>{tr("Послухати з секції або порівняти")}</summary>
         <div className="row beatListen">{arrangement.sections.map(s =>
