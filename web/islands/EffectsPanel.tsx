@@ -4,6 +4,7 @@ import { studio } from '../studio';
 import type { EffectsView, InstrumentParam } from '../editor';
 import { EditorSlider } from '../EditorSlider';
 import { show } from '../nativeChange';
+import { IconButton } from '../StudioIcon';
 
 const { actions, tr } = studio;
 
@@ -38,7 +39,7 @@ function Instrument({ view }: { view: EffectsView }) {
       {track.inst === 'sample' && <>{sampleName}<button onClick={actions.openLibrary}>{tr("Замінити")}</button></>}
       <button onClick={actions.renameTrack}>{tr("Назва")}</button>
     </div>
-    <div className="grid">
+    <div className="fxParams">
       {params.map(([key, label, min, max, step]) =>
         <EditorSlider key={key} label={label} value={track[key] ?? min} min={min} max={max} step={step}
           onCommit={value => actions.instrumentParam(key, value)}/>)}
@@ -53,7 +54,7 @@ const numberNames: Record<string, () => string> = {
   release: () => tr("Відновлення, с"), freq: () => tr("Від частоти, Гц"), threshold: () => tr("Поріг, dBFS"),
   res: () => tr("Резонанс"), width: () => tr("Ширина стерео"), mono: () => tr("Моно нижче, Гц"), time: () => tr("Відстань, мс"),
 };
-const amountName = (id: string) => id === 'eq' ? tr("дБ") : id === 'filter' ? tr("Частота") : id === 'util' ? tr("Гучність") : tr("Сила");
+const amountName = (id: string) => id === 'eq' ? tr("дБ") : id === 'filter' ? tr("Частота") : id === 'util' ? tr("Гучність") : tr("Сила ефекту");
 
 function EffectNumbers({ effect, index }: { effect: EffectsView['rack'][number]; index: number }) {
   return <>
@@ -71,14 +72,14 @@ function EffectNumbers({ effect, index }: { effect: EffectsView['rack'][number];
 function EffectRack({ view: { rack, names, track, moving, sources, sourceOf, channel } }: { view: EffectsView }) {
   const selector = useRef<HTMLSelectElement>(null);
   return <>
-    <div className="grid">{rack.map((effect, i) => { const { id, on, gains, v, smooth } = effect; return (
+    <div className="grid fxChain">{rack.map((effect, i) => { const { id, on, gains, v, smooth } = effect; return (
       <div className="card v" key={i}>
-        <div className="row">
-          <button title={tr("Увімкнути / обійти")} className={on ? 'on' : ''} aria-pressed={on}
-            onClick={() => actions.toggleEffect(i)}>{names[id]}</button>
-          {i > 0 && <button className="tiny" onClick={() => actions.moveEffect(i, -1)}>↑</button>}
-          {i < rack.length - 1 && <button className="tiny" onClick={() => actions.moveEffect(i, 1)}>↓</button>}
-          <button className="tiny" onClick={() => actions.moveEffect(i, 0)}>×</button>
+        <div className="fxHead">
+          <button title={tr("Увімкнути / обійти")} className={on ? 'fxSwitch on' : 'fxSwitch'} aria-pressed={on}
+            onClick={() => actions.toggleEffect(i)}><i/>{names[id]}</button>
+          {i > 0 && <IconButton name="left" label={tr("Раніше в ланцюгу")} onClick={() => actions.moveEffect(i, -1)}/>}
+          {i < rack.length - 1 && <IconButton name="right" label={tr("Далі в ланцюгу")} onClick={() => actions.moveEffect(i, 1)}/>}
+          <IconButton name="close" label={tr("Прибрати ефект")} onClick={() => actions.moveEffect(i, 0)}/>
         </div>
         {id === 'eq8' ? <div className="eqBands">
           {[60,120,250,500,1000,2000,4000,8000].map((freq, j) =>
@@ -104,8 +105,9 @@ function EffectRack({ view: { rack, names, track, moving, sources, sourceOf, cha
         <EffectNumbers effect={effect} index={i}/>
         <div className="row"><button className={moving[i] ? 'tiny on' : 'tiny'} onClick={() => actions.openAutomation(channel, `fx:${i}`)}>{tr("Крива")}</button>
           {moving[i] && <small>{tr("Силою керує крива.")}</small>}</div>
-      </div>); })}</div>
-    <div className="row">
+      </div>); })}
+    {!rack.length && <p className="mutedText">{tr("Ефектів ще немає. Додай перший нижче.")}</p>}</div>
+    <div className="row fxAdd">
       {track && <button onClick={actions.showVst}>VST3</button>}
       <select id="addFx" ref={node => { selector.current = node; show(node, 'eq'); }} defaultValue="eq" aria-label={tr("Вибір")}>
         {Object.entries(names).map(([id, label]) => <option key={id} value={id}>{label}</option>)}

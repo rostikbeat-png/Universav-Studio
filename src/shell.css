@@ -201,7 +201,7 @@ input[type="range"].laneVolume { flex: 1; width: 40px; min-width: 40px; }
 .curveRow select { min-width: 0; }
 .crossfade { position: absolute; inset: 0 auto 0 0; background: linear-gradient(to top right, #9cbcf566 49%, #9cbcf5 49.5% 50.5%, transparent 51%); pointer-events: none; }
 /* The playhead slides under the names of the tracks. */
-#playline { position: absolute; top: 0; bottom: 0; z-index: 3; width: 1px; background: var(--green); pointer-events: none; }
+#playline { position: absolute; top: 0; bottom: 0; z-index: 3; width: 2px; margin-left: -1px; background: var(--green); pointer-events: none; }
 #playhead { position: absolute; left: 0; top: 0; z-index: 3; width: 13px; height: 11px; margin-left: -6px; background: var(--green); clip-path: polygon(0 0, 100% 0, 50% 100%); pointer-events: none; }
 
 /* Floating tools of the timeline */

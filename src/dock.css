@@ -82,13 +82,16 @@
 .pad.now { box-shadow: inset 0 0 0 2px var(--green); }
 .pad.picked { outline: 2px solid #fff; }
 
-#mix { display: flex; gap: 8px; width: max-content; min-width: 100%; min-height: 216px; height: calc(100% - 46px); padding: 0 10px 10px; }
-.masteringEntry { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 12px; }
-.frame .masteringEntry button { min-height: 32px; font-size: 12px; }
+#mix { display: flex; gap: 8px; width: max-content; min-width: 100%; min-height: 216px; height: 100%; padding: 10px; }
+.mixOut { position: sticky; right: 10px; margin-left: auto; display: flex; flex-direction: column; gap: 6px; }
+.mixOut::before { content: ''; position: absolute; z-index: -1; inset: -10px -10px -10px -9px; background: var(--surface); border-left: 1px solid var(--line); }
+.mixOut .laneActions { display: none; }
+.mixOut .channel { flex: 1; min-height: 0; }
+.frame .mixOut > button { min-height: 28px; padding: 0 8px; font-size: 11px; }
 .channel { flex: 0 1 132px; min-width: 104px; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 10px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); --c: var(--ac) !important; }
 .channel b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .channel > input[type="range"] { width: 78px; }
-.channel.master { position: sticky; right: 0; border-color: var(--navy-line); background: #10162a; }
+.channel.master { border-color: var(--navy-line); background: #10162a; }
 .fader { flex: 1; display: flex; justify-content: center; gap: 12px; min-height: 80px; height: 0; }
 #app .fader input[type="range"] { writing-mode: vertical-lr; direction: rtl; width: 18px; height: 100%; min-height: 0; }
 #app .fader input[type="range"]::-webkit-slider-runnable-track { width: 4px; height: 100%; }
@@ -103,7 +106,15 @@
 studio-effects > .padded { padding: 12px; gap: 12px; }
 studio-effects .grid { display: flex; align-items: stretch; gap: 10px; overflow-x: auto; padding-bottom: 6px; }
 studio-effects .grid > * { flex: 0 0 236px; }
-studio-effects .grid > .slider { flex: 1 0 210px; }
+studio-effects .fxChain { align-items: flex-start; }
+.fxHead { display: flex; align-items: center; gap: 2px; margin: -4px -6px 2px 0; }
+.frame .fxHead .fxSwitch { flex: 1; min-width: 0; justify-content: flex-start; gap: 9px; min-height: 28px; padding: 0; border: 0; background: none; color: var(--sub); font-size: 13px; font-weight: 680; text-align: left; }
+.frame .fxHead .fxSwitch.on { color: var(--ink); }
+.fxSwitch i { flex: none; width: 26px; height: 15px; border-radius: 8px; background: radial-gradient(circle 5px at 8px 50%, #dfe5f0 95%, transparent) var(--raised); }
+.fxSwitch.on i { background: radial-gradient(circle 5px at 18px 50%, #fff 95%, transparent) var(--accent); }
+.frame .fxHead .square { width: 26px !important; min-width: 26px !important; height: 26px; min-height: 26px; padding: 0; }
+.fxHead .square svg { width: 14px; height: 14px; }
+studio-effects .fxParams { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 22px; }
 studio-effects .card { padding: 12px; border-radius: 14px; background: var(--card); border-color: var(--line); }
 
 .instrumentPicker { gap: 12px; }
@@ -125,7 +136,7 @@ studio-effects .card { padding: 12px; border-radius: 14px; background: var(--car
   .drow { grid-template-columns: 84px repeat(16, minmax(36px, 1fr)); }
   .vLane { height: 38px; }
   .noteTools .qt span, .dockMidi { display: none !important; }
-  .channel.master { position: static; }
+  .mixOut { position: static; }
 }
 @media (max-height: 760px) { .vLane { height: 34px; } }
 .frame .editorTop .tabs button { white-space: nowrap; }

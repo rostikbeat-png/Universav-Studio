@@ -1276,6 +1276,11 @@ const english = {
   "Перетягніть ноту або її правий край. Shift додає ноту до вибраних.": "Drag a note or its right edge. Shift adds a note to the selection.",
   "Стовпчик під нотою змінює силу звуку.": "The bar below a note changes how loud it is.",
   "Ctrl D подвоює вибрані ноти, Delete видаляє їх, стрілки зсувають у часі та за висотою.": "Ctrl D duplicates the selected notes, Delete removes them, the arrows move them in time and pitch.",
+  "Раніше в ланцюгу": "Earlier in the chain",
+  "Далі в ланцюгу": "Later in the chain",
+  "Сила ефекту": "Amount",
+  "Прибрати ефект": "Remove the effect",
+  "Ефектів ще немає. Додай перший нижче.": "No effects yet. Add the first one below."
 };
 
 export { english };
