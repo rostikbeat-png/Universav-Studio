@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { followSections, noteChanges, parseKey, parseRequest, patterns, ruleEdits, transpose } from '../src/core/producer-plan.ts';
+import { followSections, parseKey, parseRequest, patterns, ruleEdits, transpose } from '../src/core/producer-plan.ts';
 import { rand } from '../src/core/composition.ts';
 import { originalGenres } from '../src/mix-plan.mjs';
 
@@ -83,9 +83,6 @@ assert.equal(edit(turn, 'transition').length, 1);
 assert.equal(turn.tracks[3].notes.filter(n => n.v === .42).length, 18, 'nine notes before the end of each section');
 assert.deepEqual(edit(song(), 'привіт'), []);
 
-assert.equal(noteChanges(song().tracks, removed.tracks), 'T2 +0 / −2, T3 +0 / −2');
-assert.equal(noteChanges([], [{ name: 'New', notes: [note(0)] }]), 'New +1 / −0');
-assert.equal(noteChanges(song().tracks, song().tracks), '');
 
 // New sections take the bars of the same kind; a drop takes the hook, an unknown one the verse.
 const arranged = song();

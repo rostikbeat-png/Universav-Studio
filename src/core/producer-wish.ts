@@ -15,7 +15,7 @@ export type ProducerJob =
   | { op: 'balance' | 'analyse' | 'measure' | 'master' }
   // Only words of the user start these.
   | { op: 'song' | 'clip' | 'midside' | 'describe' | 'rules' }
-  | { op: 'level'; up: boolean; roles: WishRole[]; track?: number }
+  | { op: 'level'; up: boolean; roles: WishRole[]; track?: number; from?: number; to?: number }
   | { op: 'variant'; kind: 'scheme' | 'sounds' | 'notes' }
   | { op: 'explain'; term: string }
   | { op: 'open'; page: 'library' | 'online' | 'reference' | 'import' | 'record' | 'brief' | 'history' };
@@ -31,6 +31,9 @@ const wishRoles: readonly [WishRole, RegExp][] = [
 const writes = says('додай|допиши|напиши|склади|створи|зроби|згенер|придумай|перепиши|заміни|потріб|хочу|треба|дай|add|write|make|create|compose|generate|rewrite|replace|need|want|give');
 const rewrites = says('перепиши|заміни|rewrite|replace');
 const songs = says('біт(?!\\p{L})|трек(?!\\p{L})|пісн|композиці|beat(?!\\p{L})|song|track(?! \\d)|instrumental|інструментал');
+// A song that is here already: "зроби цей трек темнішим". Only a word for something new makes it another wish.
+const edits = says('(?:цю|цей|цього|цій|мою|мій)(?!\\p{L})|\\p{L}+ш(?:им|ими|ою|ий|а|е|у|і)(?!\\p{L})|більш|менш|(?:this|my|more|less|better)(?!\\p{L})|\\w+er(?!\\p{L})');
+const fresh = says('створи|згенер|нов(?:ий|у) |create|generate|new ');
 const asks = says('що таке|що означає|навіщо|поясни|розкажи про|what is|what does|what are|explain|why ');
 
 // Short facts for a chat without a model.
@@ -61,15 +64,22 @@ export const explainTerm = (id: string, language: string) => {
   return term ? term[language === 'en' ? 3 : 2] : '';
 };
 
-function namedPlace(text: string) {
+type WishSections = WishSong['sections'];
+const wishSections: readonly [WishSections[number]['id'], RegExp][] = [
+  ['i', says('вступ|інтро|intro')], ['v', says('куплет|verse')], ['h', says('приспів|chorus|hook')],
+  ['d', says('дроп|drop(?!\\p{L})')], ['b', says('бридж|bridge')], ['f', says('фінал|аутро|outro')],
+];
+// The bars, the first section of the named kind or nothing. From 0: the song has no such section.
+function namedPlace(text: string, sections: WishSections = []) {
   const bars = /(?:такт\p{L}*|bars?)\s*(\d{1,3})(?:\s*(?:[-–—]|до|по|to)\s*(\d{1,3}))?/iu.exec(text);
   const track = /(?:доріж\p{L}*|track)\s*#?\s*(\d{1,2})(?!\p{N})/iu.exec(text);
-  return { ...(bars ? { from: +bars[1], to: +(bars[2] ?? bars[1]) } : {}), ...(track ? { track: +track[1] } : {}) };
+  const kind = bars ? undefined : wishSections.find(([, words]) => words.test(text))?.[0], section = sections.find(z => z.id === kind && !z.plain);
+  return { ...(bars ? { from: +bars[1], to: +(bars[2] ?? bars[1]) } : section ? { from: section.start + 1, to: section.start + section.bars } : kind ? { from: 0, to: 0 } : {}), ...(track ? { track: +track[1] } : {}) };
 }
 
 // Finds jobs in plain words without a model. Edits by an exact command and edits by the rules of the studio are read
 // elsewhere, so an empty list means only that nothing here fits.
-export function readWish(text: string): ProducerJob[] {
+export function readWish(text: string, sections?: WishSections): ProducerJob[] {
   const has = (source: string) => says(source).test(text);
   if (asks.test(text)) {
     const term = terms.find(([, words]) => words.test(text));
@@ -97,14 +107,16 @@ export function readWish(text: string): ProducerJob[] {
   if (has('інш(?:а|у) схем|another structure')) return [{ op: 'variant', kind: 'scheme' }];
   if (has('інші звуки|other sounds|new sounds')) return [{ op: 'variant', kind: 'sounds' }];
   if (has('здивуй|surprise me')) return [{ op: 'variant', kind: 'notes' }];
-  const roles = wishRoles.filter(([, words]) => words.test(text)).map(([role]) => role);
+  // "Бас під бочку" is a bass: what it goes with is not a part to write.
+  const wanted = text.replace(/(?<!\p{L})(?:під|до|for|under|to match)\s+(?:the\s+)?\p{L}+/giu, '');
+  const roles = wishRoles.filter(([, words]) => words.test(wanted)).map(([role]) => role);
   if (has('тихіш|гучніш|голосніш|quieter|louder|softer'))
-    return [{ op: 'level', up: has('гучніш|голосніш|louder'), roles, ...only(namedPlace(text)) }];
+    return [{ op: 'level', up: has('гучніш|голосніш|louder'), roles, ...namedPlace(text, sections) }];
   if (roles.length && writes.test(text) && !songs.test(text) && !has('темніш|darker|інш.*мелод|new melody')) {
-    const place = namedPlace(text), mode = rewrites.test(text) ? 'replace' as const : undefined;
+    const place = namedPlace(text, sections), mode = rewrites.test(text) ? 'replace' as const : undefined;
     return roles.slice(0, 3).map(role => ({ op: 'part' as const, role, ...place, ...(mode ? { mode } : {}), wish: text }));
   }
-  if (parseRequest(text).fresh || songs.test(text) && writes.test(text)) return [{ op: 'beat', wish: text }];
+  if ((parseRequest(text).fresh || songs.test(text) && writes.test(text)) && (fresh.test(text) || !edits.test(text))) return [{ op: 'beat', wish: text }];
   return [];
 }
 const only = ({ track }: { track?: number }) => track ? { track } : {};

@@ -18,14 +18,18 @@ jobs('збалансуй доріжки', { op: 'balance' });
 jobs('виміряй гучність', { op: 'measure' });
 jobs('mix & master', { op: 'master' });
 jobs('додай барабани й бас у такти 5-12', { op: 'part', role: 'drums', from: 5, to: 12 }, { op: 'part', role: 'bass', from: 5, to: 12 });
+jobs('напиши качовий бас під бочку', { op: 'part', role: 'bass' });
 jobs('rewrite the bass on track 2 bars 1 to 4', { op: 'part', role: 'bass', from: 1, to: 4, track: 2, mode: 'replace' });
+assert.deepEqual(readWish('напиши бас у приспів', [{ id: 'v', start: 0, bars: 4 }, { id: 'h', start: 4, bars: 8 }])[0], { op: 'part', role: 'bass', from: 5, to: 12, wish: 'напиши бас у приспів' });
+assert.equal(readWish('add drums to the bridge', [{ id: 'v', start: 0, bars: 4 }])[0].from, 0, 'no such section');
 jobs('Створи темний трап, 140 BPM', { op: 'beat' });
 jobs('make a lo-fi beat', { op: 'beat' });
+jobs('зроби біт у стилі Travis Scott', { op: 'beat' });
 jobs('зроби бас тихішим', { op: 'level', up: false, roles: ['bass'] });
 jobs('make everything louder', { op: 'level', up: true, roles: [] });
 assert.equal(readWish('знайди звук: теплий бас')[0].wish, 'теплий бас');
 // The rules do not guess: these need a model or another part of the studio.
-for (const text of ['напиши вірш про море', 'new melody with average velocity', 'зміни мелодію у попередньому такті', 'темп 124', '', 'трапилося диво']) jobs(text);
+for (const text of ['напиши вірш про море', 'new melody with average velocity', 'зміни мелодію у попередньому такті', 'темп 124', 'зроби цей трек темнішим', 'make this song darker', 'зроби трап швидшим', '', 'трапилося диво']) jobs(text);
 for (const language of ['uk', 'en']) for (const term of ['compressor', 'eq', 'reverb', 'delay', 'limiter', 'lufs', 'swing', 'quantize', 'pan', 'saturation'])
   assert.equal(/[а-яіїєґ]/i.test(explainTerm(term, language)), language === 'uk', term);
 assert.equal(explainTerm('constructor', 'uk'), '');

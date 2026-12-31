@@ -24,7 +24,8 @@ Node 24 is the CI baseline. Run `npm ci` for TypeScript and Node development typ
 | `core/vocal-pitch.ts` | Pitch of a sung clip and tuning to the key. The new tracks are made in analysis.js. |
 | `core/sound-search.ts`, `core/mix-advice.ts` | Library search by words in both languages, order by measured length and brightness, and advice from measured levels by fixed limits. The panel state is in producer-sounds.js, the measurement in audio-tools.js. |
 | `core/time-stretch.ts` | Length and pitch of an audio clip, trim and reverse. `clipBuf()` in audio.js decodes the file, creates the AudioBuffer and keeps the results. |
-| `core/producer-plan.ts` | Style, tempo, key and length in a request, note edits by rules, key change, added and removed notes. New songs, descriptions and approval remain in producer.js. |
+| `core/producer-plan.ts` | Style, tempo, key and length in a request, note edits by rules, key change. New songs, descriptions and approval remain in producer.js. |
+| `core/producer-wish.ts`, `core/song-snapshot.ts` | Wishes in plain words without a model, short facts, levels by the role of a track. The numbers of the song that a model gets: the server builds them, the browser shows the same text to the user. |
 | `core/beat.ts` | A whole beat by a model: sections of a plan, the schema and checks of two parts, what the model gets, the finished notes in a new project. Shared with `server/beat-protocol.ts`. `producer-beat.js` holds the unfinished beat in memory, waits between requests (`pause` in `freeEngines`) and saves a new project; `web/islands/ProducerBeat.tsx` shows it. |
 | `core/beat-sounds.ts` | The named sounds that a model can choose for a new beat (kits, basses, instruments), their settings and the numbers `bright`, `drive`, `echo`, `space`, `swing`. `gain` makes the sounds of one list equally loud, measured with `bounce()` and `masteringMetrics()`: measure again after a change of a preset. `roots` holds only recordings whose pitch was measured, because some notes in `pack.json` are an octave off. |
 | `../server/reference.ts` | Looks up an artist or a genre in the English Wikipedia for a whole beat. Only the name leaves. At most 8 requests a minute for all accounts, because Wikipedia allows 10 to a client without a contact address, and silence after a 429. Answers stay in memory for a day. |
@@ -51,7 +52,10 @@ Node 24 is the CI baseline. Run `npm ci` for TypeScript and Node development typ
 | `editor.js`, `roll.js`, `mixing.js` | Editor mounting, selection, drag and resize gestures, guarded edits, playback updates and mixer operations. Audio decoding and the scheduler stay outside React. |
 | `desk.js`, `panels.js`, `online.js` | Sound browser, library, export dialog, online sounds |
 | `session.js`, `account.js` | Project home page; server mode: sign-in, sync, sharing (`localDesk`) |
-| `coproducer.js`, `producer.js`, `producer-actions.js`, `producer-sounds.js` | Assistant: rules, AI plans, sounds and audio, preview, apply. `drawProducer()` first calls `coProducer.prepare()`, which drops what no longer fits the project, then creates one `<studio-producer>` (`web/islands/ProducerPanel.tsx`). `coProducer.body()` says which part it shows |
+| `producer-chat.js`, `web/islands/ProducerChat.tsx`, `Chat*.tsx` | The chat with the producer: messages, one turn at a time, a queue, Stop, undo of a change. A turn reads the wish by the rules (`core/producer-wish.ts`) or by a model (`/api/assistant`) and gives jobs to `producer-jobs.js`. `drawProducer()` creates one `<studio-producer>` and later only refreshes it. `<studio-producer-prompt>` is the small prompt for a narrow page |
+| `producer-jobs.js` | What a wish can start: edits, a part, a beat, sounds, stems, notes, export, analysis. Each job shows a card and changes the project only after an answer |
+| `producer-consent.js`, `producer-history.js` | The permission for one service, project and kind of data (localStorage `us2.producer.consent`). The saved messages: `/api/projects/<id>/chat` or localStorage `us2.chat.<id>` offline |
+| `coproducer.js`, `producer.js`, `producer-actions.js`, `producer-parts.js`, `producer-beat.js`, `producer-sounds.js`, `producer-talk.js` | Models and the texts of the consent, plans by rules, commands with preview and apply, three options of a part, a whole beat, sounds and measurement, the last wishes that go along with a request |
 | `analysis.js`, `audio-tools.js`, `mastering.js`, `separate.js` | Sound analysis and processing |
 | `i18n.js`, `english.js` | `tr()` and the English dictionary. Ukrainian text is the key |
 | `icons.js`, `fflate.cjs`, `pack.json` | Icons, ZIP library and sounds. Do not read them, they are huge |
@@ -93,7 +97,7 @@ Saving never replaces work it has not seen:
 
 ## Speed
 
-- The shell in `workspace.js` depends on the page, project ID, language, layout and visible panels. Within that shell, `refreshProject()` updates transport, timeline and the current editor. It reuses the sound list until its stock changes and recreates the producer to invalidate previous consent.
+- The shell in `workspace.js` depends on the page, project ID, language, layout and visible panels. Within that shell, `refreshProject()` updates transport, timeline and the current editor. It reuses the sound list until its stock changes and keeps the chat, which asks its controller for a new view.
 - `refreshSelection()` changes the producer target and the sound destination. `refreshViewport()` leaves both panels alone during zoom, note selection and canceled gestures. Neither builds a page template in an open editor.
 - So the timeline islands live longer than one edit. An input there needs a controlled `value` or must be set again in its `ref`, and an effect that reads a note depends on `view`, because notes change in place.
 - `finishInput()` first takes the focus away from a field in `#app`. A half typed value is then saved before the page is replaced, not in the middle of it.

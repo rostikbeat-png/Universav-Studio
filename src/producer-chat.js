@@ -82,15 +82,25 @@ const producerChat = (() => {
         });
       },
       // Asks once for a service, a project and a kind of data. The words are on the card.
-      async permit(id,kind,{rules=false,text="",from=""}={}) {
+      async permit(id,kind,{rules=false,text,from}={}) {
         if(producerConsent.has(id,kind))return "yes";
         const plain=kind.startsWith("history:")?"history":kind;
         const answer=await y.decide({kind:"consent",service:coProducer.providerName(id),about:plain,rules,
-          text:text||coProducer.consentText(id,plain,t("у тактах, для яких пишеться партія","in the bars of the new part"),from)});
+          text:text??(()=>coProducer.consentText(id,plain,t("у тактах, для яких пишеться партія","in the bars of the new part"),from&&coProducer.serviceName(from)))});
         if(answer==="yes")producerConsent.give(id,kind);
         return answer==="no"?null:answer;
       },
-      async quota() {await localDesk.refresh().catch(()=>y.note("info",t("Баланс кредитів не оновлено.","The credit balance was not updated.")));},
+      // Another request right now would be refused by a service with a limit of a minute. Stop ends the waiting too.
+      async room(id) {
+        const until=coProducer.readyAt(id);
+        if(until<=Date.now())return;
+        y.phase(t("Сервіс приймає один великий запит на хвилину. Надішлю о ","The service takes one long request a minute. I send it at ")+new Date(until).toLocaleTimeString(language));
+        await new Promise((resolve,reject)=>{
+          const timer=setTimeout(resolve,until-Date.now());
+          y.signal.addEventListener("abort",()=>{clearTimeout(timer);reject(y.signal.reason);},{once:true});
+        });
+      },
+      async quota(id) {coProducer.used(id);await localDesk.refresh().catch(()=>y.note("info",t("Баланс кредитів не оновлено.","The credit balance was not updated.")));},
       applied(before,title,change,model="") {
         const mark={state:"applied",edit:editHistory.past.at(-1),before:JSON.stringify(before),title};
         msg.changes.push(mark);
@@ -194,12 +204,15 @@ const producerChat = (() => {
     if(y.home.song&&jobs.length===1&&jobs[0].op==="part"&&jobs[0].guided)y.show({kind:"guide"});
   }
 
-  // Jobs that need no model: they only open or measure something here. A long or a double wish is not one of them.
+  const wishes=text=>readWish(text,documentStore.project.sections);
+  // Jobs that need no question to a model: most of them only open or measure something here, and a clear wish for a new
+  // part or beat goes straight to the work and saves a credit. A long or a double wish is not one of them.
   const plain=["song","clip","midside","export","master","measure","analyse","open","stems","notes"];
   function direct(text) {
-    if(text.length>60||/[,;]|(?<![\p{L}])(?:і|й|та|and|then|потім)(?![\p{L}])/iu.test(text))return null;
-    const jobs=readWish(text);
-    return jobs.length===1&&plain.includes(jobs[0].op)?jobs:null;
+    const jobs=wishes(text), op=jobs.length===1?jobs[0].op:"";
+    if(text.length>60||/(?<![\p{L}])(?:і|й|та|and|then|потім)(?![\p{L}])/iu.test(text)||op!=="beat"&&/[,;]/.test(text))return null;
+    const made=op==="part"&&/^\s*(?:додай|допиши|напиши|склади|придумай|згенеруй|перепиши|add|write|compose|generate|rewrite)(?!\p{L})/iu.test(text);
+    return made||op==="beat"||plain.includes(op)?jobs:null;
   }
   async function understand(y) {
     const {text}=y, id=coProducer.model;
@@ -218,11 +231,11 @@ const producerChat = (() => {
     if(!id)return byRules(y);
     if(!coProducer.modelAvailable(id,"any"))throw Error(t("Рушій недоступний. Оберіть інший у списку під полем.","The engine is not available. Choose another one in the list below the prompt."));
     if(coProducer.modelAvailable(id,"assistant"))return byModel(y,id);
-    const known=readWish(text);
+    const known=wishes(text);
     if(coProducer.modelAvailable(id,"mix")&&(!known.length||known[0].op==="balance"))return byMixer(y,id);
     return byRules(y,known);
   }
-  async function byRules(y,jobs=readWish(y.text)) {
+  async function byRules(y,jobs=wishes(y.text)) {
     if(jobs.length)return perform(y,jobs);
     let plan;
     try {plan=producerJobs.localPlan(y.text,y.target);}
@@ -251,7 +264,7 @@ const producerChat = (() => {
     let result;
     y.sending=true;
     try {result=await localDesk.api(route,"POST",{id:project,version,model:id,...body,...coProducer.talkFields(id,task,context),request:crypto.randomUUID()},y.signal);}
-    finally {if(!y.closed)y.sending=false;await y.quota();}
+    finally {if(!y.closed)y.sending=false;await y.quota(id);}
     y.signal.throwIfAborted();
     const current=()=>{const now=localDesk.active();return coProducer.sameProject(stamp)&&now?.id===project&&now.version===version;};
     if(!current())throw Error(t("Поки модель відповідала, проєкт змінився. Надішліть побажання ще раз.","The project changed while the model was answering. Send the wish again."));
@@ -269,13 +282,14 @@ const producerChat = (() => {
     const {others}=along(), refused=y.home.refused??=new Set();
     for(const from of others) {
       if(refused.has(service+from))continue;
-      if(!await y.permit(id,kind(from),{from:coProducer.serviceName(from)}))refused.add(service+from);
+      if(!await y.permit(id,kind(from),{from}))refused.add(service+from);
     }
     return along().context;
   }
   async function byModel(y,id) {
     const {msg}=y, {prompt,name}=coProducer.withoutName(y.text.trim().replace(/\s+/g," "));
     if(!await y.permit(id,"chat"))return declined(y);
+    await y.room(id);
     const context=await talk(y,id,"assistant");
     y.sent(id,{prompt,...(context?{context}:{}),metadata:assistantSnapshot(documentStore.project)});
     const answer=await ask(y,"assistant",id,{prompt},"assistant",context), {plan}=answer, service=coProducer.serviceOf(id);
@@ -300,6 +314,7 @@ const producerChat = (() => {
   async function byMixer(y,id) {
     const prompt=y.text.trim().replace(/\s+/g," ");
     if(!await y.permit(id,"chat"))return declined(y);
+    await y.room(id);
     const context=await talk(y,id,"mix");
     y.sent(id,{prompt,...(context?{context}:{}),metadata:mixSnapshot(documentStore.project)});
     const answer=await ask(y,"mix",id,{prompt},"mix",context), plan=validateMix(answer.plan,documentStore.project);
@@ -380,10 +395,10 @@ const producerChat = (() => {
 
   function cardView(card,m,live) {
     const base={id:card.id,kind:card.kind,open:card.state==="open",live};
-    if(card.kind==="consent")return {...base,service:card.service,about:card.about,text:card.text,rules:card.rules};
+    if(card.kind==="consent")return {...base,service:card.service,about:card.about,text:card.text(),rules:card.rules};
     if(card.kind==="edit")return {...base,title:card.title,changes:card.changes,notDone:card.notDone,items:card.items,warnings:card.warnings,canListen:card.canListen,stale:card.state==="open"&&!card.current()};
     if(card.kind==="parts")return {...base,...producerParts.view(card.data),cost:card.cost,stale:card.state==="open"&&!card.current()};
-    if(card.kind==="plan")return {...base,arrangement:card.arrangement,model:card.model,notes:card.state==="open"?card.offer():null,stale:card.state==="open"&&!card.current()};
+    if(card.kind==="plan")return {...base,arrangement:card.arrangement(),model:card.model,notes:card.state==="open"?card.offer():null,stale:card.state==="open"&&!card.current()};
     if(card.kind==="created")return {...base,name:card.name};
     if(card.kind==="report")return {...base,report:card.report};
     if(card.kind==="guide")return {...base,song:live&&chat().song?producerParts.songView(chat().song.skipped):null};

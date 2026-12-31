@@ -18,7 +18,6 @@ const producerBeat = (() => {
   const busy=()=>!!beat&&["reading","waiting","writing","saving"].includes(beat.state);
   const refresh=()=>{for(const el of document.querySelectorAll("studio-producer,studio-producer-prompt"))el.refresh();};
   const engineOf=id=>freeEngines.find(e=>e.models.some(m=>m.id===id));
-  const pauseOf=id=>(engineOf(id)?.pause??0)*1000;
   const credits=()=>hosted?localDesk.profile().quota.remaining:0;
   const label=step=>beatSteps[step].map(role=>coProducer.focusLabels()[role]).join(" + ");
   const written=step=>beatSteps[step].every(role=>beat.parts.some(part=>part.role===role));
@@ -42,15 +41,14 @@ const producerBeat = (() => {
         "I agree to "+count+" external free-tier API requests to "+name+", one after another ("+count+" Studio credits). Every “Write again” is one more such request (1 credit). I allow sending "+name+" the track brief, the plan (genre, tempo, key, sections), the notes the model already wrote for this beat and the sounds it chose. If the card of the plan names an artist or a style, the studio looks this name up in Wikipedia once and adds a few sentences from there to the requests. No data of your projects is sent. No paid fallback. Do not enter private data or links."),
     };
   }
-  const minutes=model=>Math.ceil((beatSteps.length*pauseOf(model)/1000+30)/60);
+  const minutes=model=>Math.ceil((beatSteps.length*coProducer.pauseOf(model)/1000+30)/60);
 
-  // `y`: the approved plan, its brief and model, the time of the last request and the song that the rules wrote by this
-  // plan. One set of sounds for the whole work: the saved beat sounds as it did in the preview.
+  // The approved plan, its brief and model, and the song that the rules wrote by this plan. One set of sounds for the whole work: the saved beat sounds as it did in the preview.
   // `onDone` gets the new project, or null when the beat was thrown away.
-  function start({plan,brief,model,asked,base,name="",onDone}) {
+  function start({plan,brief,model,base,name="",onDone}) {
     if(beat||!coProducer.modelAvailable(model,"beat")||credits()<beatSteps.length)return false;
     done=onDone;
-    beat={plan,brief,model,asked,base,user:localDesk.profile().id,parts:[],filled:false,error:"",state:"writing",step:0,until:0,name:name.trim(),about:null};
+    beat={plan,brief,model,base,user:localDesk.profile().id,parts:[],filled:false,error:"",state:"writing",step:0,until:0,name:name.trim(),about:null};
     begin();
     return true;
   }
@@ -74,7 +72,7 @@ const producerBeat = (() => {
     Object.assign(y,{error:"",stopping:false});
     try {
       for(const step of steps) {
-        y.step=step;y.until=y.asked+pauseOf(y.model);
+        y.step=step;y.until=coProducer.readyAt(y.model);
         if(y.until>Date.now()){y.state="waiting";refresh();await sleep(y.until);}
         if(y.stopping)break;
         if(localDesk.profile()?.id!==y.user)throw Error(t("Обліковий запис змінився.","The account changed."));
@@ -87,7 +85,7 @@ const producerBeat = (() => {
           if(result.model!==y.model)throw Error(tr("Модель не збігається"));
           y.parts=[...request.written,...validateBeat({parts:result.parts},request).parts];
         } finally {
-          y.asked=Date.now();
+          coProducer.used(y.model);
           await localDesk.refresh().catch(()=>{});
         }
         if(y.stopping)break;

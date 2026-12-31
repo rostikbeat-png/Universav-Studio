@@ -166,17 +166,6 @@ export function validateMix(plan, x) {
   return plan;
 }
 
-export function applyMix(plan, x) {
-  validateMix(plan,x);
-  for (const {index,action,value} of plan.edits) {
-    const track = x.tracks[index-1];
-    if (action === "mute") track.mute = value;
-    else if (action === "gain") track.vol = value / 100;
-    else track.pan = value / 100;
-  }
-}
-
-
 export const masterTargets=Object.freeze({stream:-14,dynamic:-18,punch:-11});
 export const masterModelSchema={type:'object',additionalProperties:false,required:['low','mid','high','ratio','threshold'],properties:{
  low:{type:'number',minimum:-3,maximum:3,description:'Low EQ gain in dB, not frequency'},mid:{type:'number',minimum:-3,maximum:3,description:'Mid EQ gain in dB, not frequency'},

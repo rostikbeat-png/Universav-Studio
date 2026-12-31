@@ -47,6 +47,9 @@ const coProducer = (() => {
   function consentFor(id,task) {
     return aiTasks[task].consent[paid(id)?"paid":groupOf(id)?.external?"external":"local"];
   }
+  // Some services hold only one long request in a minute, see `pause` in mix-plan.mjs.
+  const lastUsed=new Map(), pauseOf=id=>(freeEngines.find(e=>e.models.some(m=>m.id===id))?.pause??0)*1000;
+  const readyAt=id=>pauseOf(id)&&(lastUsed.get(id)??0)+pauseOf(id);
   // A conversation has a consent value of its own, and the approval names it once more.
   const talkField=context=>context?{context}:{};
   const talkFields=(id,task,context)=>({consent:context?talkConsent(consentFor(id,task)):consentFor(id,task),...talkField(context)});
@@ -331,6 +334,7 @@ const coProducer = (() => {
   }
   return {
     get model() {return model;}, prepare:restoreModel, engineSummary, engineView, engineMessage:freeStatusText, selectModel,
+    pauseOf, readyAt, used(id) {lastUsed.set(id,Date.now());},
     stamp, sameProject, modelAvailable, providerName, serviceOf, serviceName, paid, external:id=>!!groupOf(id)?.external, consentText, consentFor, talkField, talkFields, focusLabels,
     modelName:id=>modelNote(id,info())?.name||id, localBlueprint, remoteBrief, verifyConstraints, describeOriginal, fromBlueprint,
     skipTexts, noEffect, studioAnalysis, withoutName, modelActions,

@@ -25,7 +25,7 @@ assert.ok(run(`(()=>{
     song.tracks[3].notes.some(note=>note.s===length*16);
 })()`),'copying a section appends its notes at the old end of the project');
 assert.ok(run("shelf().includes('<studio-project-cards') && shelfMap(shelfRows[0]).name==='<test>' && shelfMap(shelfRows[0]).lanes[3][1].includes('1')"));
-run(`const root={innerHTML:""};document.getElementById=k=>['main','body','aside'].includes(k)?root:null;`);
+run(`const root={innerHTML:"",querySelector:()=>null};document.getElementById=k=>['main','body','aside'].includes(k)?root:null;`);
 assert.ok(run("studio.actions.effectsView().rack[0].gains.join() === '1,0,3,-2,0,2,1,-1'"));
 assert.ok(run("studio.actions.timelineTools().total===16 && studio.actions.regionTools().exists"));
 assert.ok(run("studio.actions.timelineTracks().lanes[3].effects[0]==='8-Band EQ'"));
@@ -149,7 +149,7 @@ run(`drawProducer=()=>{};
   documentStore.open(midiProject(midi(p),'Short MIDI'));`);
 assert.equal(run('bars(p)'),6);
 for (const scheme of [2,3]) {
-  await run("dimension('scheme');approve()");
+  run("commit('Scheme',()=>{},false,variant('scheme').x)");
   assert.equal(run('p.scheme'),scheme);
   assert.equal(run('bars(p)'),6);
   assert.ok(run('p.sections.every(z=>z.bars>0)'));

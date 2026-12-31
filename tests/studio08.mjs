@@ -148,7 +148,7 @@ export async function checkAuth(E,send,wait,size) {
 
 export async function checkEditor(E,send,wait) {
   assert.ok(await E(`$('play').title.includes('Play') && $('save').textContent==='Saved locally' &&
-    $('mixModel').options[0].text.includes('Producer') && document.querySelector('.tabs').innerText.includes('Piano roll')`),'English editor');
+    $('chatModel').options[0].text.includes('Studio rules') && document.querySelector('.tabs').innerText.includes('Piano roll')`),'English editor');
   await E(`window.previousDocument=true`);
   await reload(send,wait);
   await wait(`document.querySelector('.sessionOpen')`);
@@ -169,7 +169,7 @@ export async function checkEditor(E,send,wait) {
   console.log('PASS bilingual auth, hosted reload, dashboard, editor and language-only switch');
 }
 export async function checkOffline(E,send,wait,size) {
-  await E(`coProducer.select('');$('language').click();window.previousDocument=true`);
+  await E(`coProducer.selectModel('');$('language').click();window.previousDocument=true`);
   // Reloading during the last Undo opens a blocking beforeunload confirmation.
   await wait('offlineWrites.size===0');
   assert.equal(await E('offlineFailures.size'),0,'offline save failed before reload');
@@ -256,10 +256,10 @@ export async function checkOffline(E,send,wait,size) {
     return JSON.stringify(p)===before;
   })()`),'restore the requested history entry across reversed display order');
   await E(`commit("Test",()=>{p.name='User title';p.tracks[0].name='Студія <img>';p.lyrics[0]='Зберегти'});
-    coProducer.setTask(true);$('mixPrompt').value='Приспів <img>';$('mixPrompt').dispatchEvent(new Event('input'));$('language').click();$('language').click()`);
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call($('chatInput'),'Приспів <img>');$('chatInput').dispatchEvent(new Event('input',{bubbles:true}));$('language').click();$('language').click()`);
   assert.ok(await E(`document.querySelector('.projectTitle').textContent==='User title' &&
     document.querySelector('.trackPick').title==='Студія <img>' && !document.querySelector('#app img') &&
-    $('mixPrompt').value==='Приспів <img>' && p.lyrics[0]==='Зберегти'`),'user content');
+    $('chatInput').value==='Приспів <img>' && p.lyrics[0]==='Зберегти'`),'user content');
   await E(`exportsPanel()`);
   assert.match(await E(`$('modal').innerText`),/Check mix/);
   await E(`$('modal').close();navTo('library')`);
@@ -271,7 +271,7 @@ export async function checkProjectHome(E,send,wait){
   assert.equal(before.rows.length,1);
   // Real home is a different screen, not an old editor under a project list.
   await E(`document.querySelector('[data-nav="projects"]').click()`);
-  assert.ok(await E(`tab==='projects' && documentStore.active && $('newLocal') && !$('play') && !$('mixModel') && !$('arr') && !!document.querySelector('.homeReturn')`));
+  assert.ok(await E(`tab==='projects' && documentStore.active && $('newLocal') && !$('play') && !$('chatModel') && !$('arr') && !!document.querySelector('.homeReturn')`));
   assert.ok(await E(`(()=>{
     const panel=document.querySelector('studio-account-panel');
     const storage=panel.querySelector('.overview section progress');

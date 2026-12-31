@@ -71,8 +71,12 @@ const producerJobs = (() => {
       apply() {editorSelection.note=null;commit("CoProducer · "+msg,()=>{},false,x);}});
   }
 
+  function inSong({from}) {
+    if(from===0)throw Error(t("Такої секції в пісні немає. Назвіть такти або виберіть місце над полем вводу.","The song has no such section. Name the bars or choose a place above the prompt."));
+  }
   async function writePart(y,job) {
     const {target}=y, id=coProducer.model, wish=job.wish||y.text;
+    inSong(job);
     const fit=producerParts.fit({role:job.role,track:job.track??target?.track,from:job.from??target?.from,to:job.from?job.to:target?.to,mode:job.mode});
     if(fit.cut)y.note("info",t("За один раз пишеться до 16 тактів: ","One request writes up to 16 bars: ")+producerParts.span(fit.request).toLowerCase()+".");
     let model=coProducer.modelAvailable(id,"parts")?id:"";
@@ -81,12 +85,13 @@ const producerJobs = (() => {
         const answer=await y.permit(id,"parts",{rules:true});
         if(!answer){y.note("skipped",label(job));return;}
         if(answer==="rules")model="";
+        else await y.room(id);
       }
       y.phase(writing(job.role));
       if(model)y.sent(model,{wish,part:fit.request},t("А також ноти цих тактів, темп, тональність і секції.","And the notes of these bars, the tempo, the key and the sections."));
       let options;
       try {options=await producerParts.options(fit,{model,wish,signal:y.signal});}
-      finally {if(model)await y.quota();}
+      finally {if(model)await y.quota(id);}
       const card={kind:"parts",data:options,cost:model?1:0,current:()=>producerParts.valid(options),listen:index=>producerParts.listen(options,index)};
       const answer=await y.decide(card);
       if(answer==="more")continue;
@@ -104,6 +109,7 @@ const producerJobs = (() => {
     let plan, remote=null;
     if(model) {
       if(!await y.permit(id,"chat"))return void y.note("skipped",label(job));
+      await y.room(id);
       y.phase(t("Складаю план пісні","Planning the song"));
       const brief=coProducer.remoteBrief(wish);
       y.sent(model,{prompt:brief.text},t("Лише опис: без даних відкритого проєкту.","Only the description: no data of the open project."));
@@ -114,16 +120,17 @@ const producerJobs = (() => {
       let result;
       try {
         result=await localDesk.api("blueprint","POST",{id:project,version,prompt:brief.text,model,...coProducer.talkFields(model,"blueprint",null),request:crypto.randomUUID()},y.signal);
-      } finally {await y.quota();}
+      } finally {await y.quota(id);}
       if(result.model!==model)throw Error(tr("Модель не збігається"));
       plan=coProducer.verifyConstraints(validateBlueprint(result.plan),brief.settings);
-      remote={id:project,version,token:result.token,stamp,brief:brief.text,asked:Date.now(),article:typeof result.article==="string"?result.article:""};
+      remote={id:project,version,token:result.token,stamp,brief:brief.text,article:typeof result.article==="string"?result.article:""};
     } else plan=coProducer.localBlueprint(wish);
     // The same song for listening, for the model that writes the notes and for saving.
     let song=null;
+    const stamp=coProducer.stamp();
     const base=()=>song??=coProducer.fromBlueprint(plan), rows=()=>{const row=hosted&&localDesk.active();return !remote||row?.id===remote.id&&row.version===remote.version;};
-    const card={kind:"plan",arrangement:coProducer.describeOriginal(plan),model:model?coProducer.modelName(model):"",
-      current:()=>!remote||coProducer.sameProject(remote.stamp)&&rows(),
+    const card={kind:"plan",arrangement:()=>coProducer.describeOriginal(plan),model:model?coProducer.modelName(model):"",
+      current:()=>coProducer.sameProject(remote?.stamp??stamp)&&rows(),
       offer:()=>model?producerBeat.offer(model,remote.article):null,listen:()=>previewPart(copy(base()),0,Math.min(16,plan.bars)*16)};
     for(;;) {
       const answer=await y.decide(card);
@@ -131,8 +138,8 @@ const producerJobs = (() => {
       if(answer.notes) {
         const offer=producerBeat.offer(model,remote.article);
         if(!offer||offer.disabled)throw Error(offer?.note??tr("Рушій недоступний"));
-        if(!await y.permit(id,"beat",{text:offer.consent}))continue;
-        const started=producerBeat.start({plan,brief:remote.brief,model,asked:remote.asked,base:base(),name:answer.article??"",onDone:result=>created(y,result)});
+        if(!await y.permit(id,"beat",{text:()=>producerBeat.offer(model,remote.article).consent}))continue;
+        const started=producerBeat.start({plan,brief:remote.brief,model,base:base(),name:answer.article??"",onDone:result=>created(y,result)});
         if(!started)throw Error(tr("Рушій недоступний"));
         y.say(t("Модель пише ноти. Стежте за карткою внизу чату: можна працювати далі, але не закривайте вкладку.","The model is writing the notes. Watch the card at the end of the chat: you can go on working, but keep this tab open."));
         return;
@@ -219,7 +226,8 @@ const producerJobs = (() => {
       await commands(y,plan,label({op:"balance"}));
     },
     async level(y,job) {
-      const {track,from,to}=y.target??{}, wish={...job,track:job.track??(job.roles.length?undefined:track)}, actions=levelActions(documentStore.project,wish,from,to);
+      inSong(job);
+      const {track,from,to}={...y.target,...job}, wish={...job,track:job.track??(job.roles.length?undefined:track)}, actions=levelActions(documentStore.project,wish,from,to);
       if(!actions.length)throw Error(t("Немає незаблокованої доріжки з такою роллю. Виберіть доріжку над полем вводу.","There is no unlocked track with this role. Choose a track above the prompt."));
       await commands(y,producerActions.preview(actions),label({op:"level"}));
     },

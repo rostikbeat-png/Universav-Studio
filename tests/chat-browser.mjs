@@ -552,6 +552,27 @@ async function hosted() {
     await is("[now()===old,$('chatLog').querySelectorAll('[data-kind=edit]').length]", [true, 1], 'another wish closes a card that waits');
   });
 
+  await check('a clear wish for a part goes straight to the work; a service with a limit of a minute is not asked too early', async () => {
+    await open();
+    await say('додай акорди', "card('parts')");
+    await is('calls.map(c=>c[0])', ['parts'], 'one credit, not two');
+    await click('partSkip');
+    await E('groqEngine.pause=61');
+    await say('додай мелодію', "last().querySelector('.pc-status').textContent.includes('один великий запит')");
+    await is('calls.length', 1);
+    await E("$('chatStop').click()");
+    await wait('done()');
+    await is("[turn(),calls.length,/міг бути витрачений/.test(told())]", ['stopped', 1, false]);
+    await E("say('додай мелодію')");
+    await E('window.realNow=Date.now;Date.now=()=>realNow.call(Date)+62000;0');
+    await E("$('chatStop').click();say('додай акорди у вступ')");
+    await wait("card('parts')");
+    await is('calls.length', 2, 'the minute is over');
+    assert.deepEqual((await last('parts')).part, { track: 3, role: 'chords', from: 1, to: 4, mode: 'add' }, 'the named section');
+    await E('Date.now=realNow;groqEngine.pause=0;0');
+    await click('partSkip');
+  });
+
   await check('errors, wrong answers and a changed song change nothing and can be tried again', async () => {
     for (const [setup, message] of [
       ["answers.assistant=(b,json)=>json({error:'Помилка <b>'},503)", 'Помилка <b>'],
@@ -684,6 +705,8 @@ try {
     await wait("typeof hosted!=='undefined'&&hosted&&$('newLocal')");
     await E(chatHelpers);
     await E(chatSong);
+    // The limit of a minute has a check of its own.
+    await E("window.groqEngine=freeEngines.find(e=>e.id==='groq');groqEngine.pause=0");
     await E('window.allCalls=[];{const push=calls.push;calls.push=(...a)=>{allCalls.push(...a);return push.apply(calls,a)}}0');
     await hosted();
     await check('the real server would take every conversation that the page sent', async () => {

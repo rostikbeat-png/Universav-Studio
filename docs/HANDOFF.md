@@ -131,11 +131,12 @@ Closed in step 6.1: overwriting between two tabs, server saves without a retry, 
 
 ### AI producer, not proven yet
 
+- The chat (`/api/assistant`, 31 December 2026) has had no real request to any model. The size of a request was measured with fakes: about 7449 tokens at most together with the answer.
 - Real requests to Groq (2026-12-28, both GPT-OSS models, about twenty) work for a new track, parts, mix and commands. Nobody has judged the music by ear. Gemini and OpenRouter have not been tried.
 - Groq does not hold a model to the schema: it checks the answer afterwards. `server/plan-repair.ts` and `repairActions()` fix small slips, then the strict check runs as before. Actions that cannot be done are dropped and named in the preview.
 - Any wish passes, also "in the style of" an artist (the owner's decision). `server/brief.ts` stops only links, addresses and file names. The instructions ask for the style and new notes, but nothing checks that a melody does not resemble a known one.
 - After the plan of "Create track" the user chooses who writes the notes: the model (steps A.9a to A.9e) or the built-in generator. With the generator two artists of one genre sound close.
-- The free Groq plan may allow about 8000 tokens a minute. The answer of a part reserves 4096, so a second part within a minute can be refused.
+- The free Groq plan may allow about 8000 tokens a minute. The answer of a part reserves 4096, so the chat waits before a second request to Groq within a minute and shows the time.
 - The model sees one phrase of at most 4 bars. In a longer range the phrase repeats, and later chords are not taken into account.
 - One key of the site serves all users: 30 Groq requests a day by default, 8 a day per account. The terms of the free plans for serving other people were not checked. AI stays off when `STUDIO_HTTPS_ORIGIN` is set.
 - The song list in "step by step" recognises a part by the kind of the track. After a reload a bass on a plain synth track counts as a melody.
@@ -176,7 +177,7 @@ The beat, parts and conversation tests use `openHostedPage()` from `tests/sound-
 
 **Task 2 complete locally.** Vite follows all ES imports from `src/main.js`. The worker remains separate. Only `tests/studio-fixture.mjs` installs the prior test names on a disposable page. Production startup reads no test settings. Keep the main browser, saving, sound, editor and timing tests green when changing this boundary.
 
-**Task 3 complete locally.** Genre names are matched as whole words in Ukrainian and English. The producer no longer treats "попередньому" as pop or "average" as rage. `tests/producer-plan.mjs` covers false matches and all 15 genres. `tests/producer-panel-browser.mjs` checks that the proposals edit the current project without applying anything. As before, the scope control selects the bars to edit.
+**Task 3 complete locally.** Genre names are matched as whole words in Ukrainian and English. The producer no longer treats "попередньому" as pop or "average" as rage. `tests/producer-plan.mjs` covers false matches and all 15 genres. `tests/chat-browser.mjs` checks that the proposals edit the current project without applying anything. As before, the scope control selects the bars to edit.
 
 ### The beat of a model (A.9a to A.9e)
 
@@ -190,7 +191,7 @@ The beat, parts and conversation tests use `openHostedPage()` from `tests/sound-
 
 Not checked: a beat of a real model by ear. Known: some recordings in `src/pack.json` have a note that is an octave or more off (for example `v415`, `v416`, `v492`). Beats do not use them, old projects do, so they were left as they are.
 
-Keep `select()`, `prepare()` and `engineView()` in `src/coproducer.js` independent of `producerTalk` for `tests/engine-groups.mjs`.
+Keep `selectModel()`, `prepare()` and `engineView()` in `src/coproducer.js` independent of `producerTalk` for `tests/engine-groups.mjs`.
 
 ### Only with a clear yes of the owner
 
