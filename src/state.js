@@ -78,6 +78,12 @@ const soundSource = {
 };
 const homeState = {
   archived: [],
+  bin: [],
+  binState: 'ready',
+  section: 'mine',
+  search: '',
+  scroll: 0,
+  renaming: null,
   shelfSort: 'updated',
   compactCards: false,
   leftProducer: false,

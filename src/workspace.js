@@ -23,7 +23,7 @@ function mountShell(html) {
 function showProjects() {
   editorNavigation.tab = 'projects';
   const key = 'projects|' + language;
-  const header = studioFrame === key && document.querySelector('#app > .homeHeader > studio-header');
+  const header = studioFrame === key && document.querySelector('#app studio-home-bar');
   if (header) header.refresh();
   else mountShell(homeMasthead() + '<main class="homePage page" id="main"></main>');
   studioFrame = key;

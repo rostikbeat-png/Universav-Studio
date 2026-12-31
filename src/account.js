@@ -5,10 +5,10 @@ import { drawProducer } from './desktop.js';
 import { locale, tr } from './i18n.js';
 import { adoptVersion, closeProject, conflictName, creationCurrent, download, editorIdle, projectData,
   projectFile, rec, refreshIdentity, requireCreationSource, showSaveNotice, status, switchTo } from './io.js';
-import { $, bank, blankProject, fingerprint, uid } from './music.js';
-import { bars, qwenModels } from './offline-core.ts';
-import { freshProject } from './panels.js';
-import { filterHome, homeHero, shelf, shelfSearch, txt } from './session.js';
+import { $, bank, blankProject, fingerprint, idsOf, uid } from './music.js';
+import { bars, projectAssetIds, qwenModels } from './offline-core.ts';
+import { projectPanel as hub, showTemplates, unusedName } from './home.js';
+import { txt } from './session.js';
 import { documentStore, editorNavigation, editorSelection, hosted, sessionState } from './state.js';
 import { fail, modal, navTo, notify } from './ui.js';
 
@@ -29,7 +29,7 @@ const localDesk = (() => {
   channel.onmessage = () => location.reload();
   const mb = n => (n / 1048576).toFixed(1);
   const when = n => new Date(n).toLocaleString(locale(), {dateStyle:"short", timeStyle:"short"});
-  const active = () => links.get(documentStore.project.id);
+  const active = () => links.get(documentStore.project?.id);
   async function saveOriginal(x, source) {
     if(switching)throw Error(tr("Завершіть перемикання проєкту"));
     switching=true;
@@ -161,7 +161,19 @@ const localDesk = (() => {
     if(who!==user?.id)throw Object.assign(Error(tr("Сеанс змінився. Увійдіть знову.")),{status:403});
     return bytes;
   }
+  const nextKey = "us.next";
   let authView;
+  // What the user wanted before signing in. A sign-in through Google leaves the page, so it is kept for this tab.
+  function wish(next) {
+    try { next ? sessionStorage.setItem(nextKey,next) : sessionStorage.removeItem(nextKey); } catch {}
+  }
+  function takeWish() {
+    try { return sessionStorage.getItem(nextKey); } catch { return null; } finally { wish(); }
+  }
+  function authMode(register) {
+    authView.register = register && !authView.publicSite;
+    document.querySelector("studio-sign-in").refresh();
+  }
   function auth(register = false) {
     const publicSite = location.protocol === "https:";
     authView = { register: register && !publicSite, publicSite, outcome };
@@ -176,7 +188,8 @@ const localDesk = (() => {
   async function start() {
     try { user = await api("me"); }
     catch (e) { if (e.status === 401) return auth(); throw e; }
-    if (outcome === "#auth-ok") channel.postMessage("session");
+    const next = takeWish(), arrived = outcome;
+    if (arrived === "#auth-ok") channel.postMessage("session");
     outcome = "";
     rows = await api("projects");
     resetAtMidnight();
@@ -185,8 +198,15 @@ const localDesk = (() => {
     editorNavigation.tab = "projects";
     sessionState.saveState = "Чернетка · до першої зміни";
     refreshProject();
+    if (next === "new") showTemplates();
+    if (next === "delete") {
+      await openAccount("data");
+      if (arrived !== "#auth-ok") $("err").textContent = tr("Вхід через Google не завершено. Спробуйте ще раз.");
+    }
   }
+  const readOnly = () => active()?.role === "listener";
   function schedule() {
+    if (readOnly()) return;
     pending.set(documentStore.project.id, documentStore.project);
     status("Збереження…");
     clearTimeout(timer);
@@ -244,7 +264,8 @@ const localDesk = (() => {
         resent.delete(key);
         links.set(key,row);
         rowsEpoch++;
-        rows = [row,...rows.filter(r => r.id !== row.id)];
+        // The answer has no owner, role or drawing. The next list brings the new drawing.
+        rows = [{...rows.find(r => r.id === row.id),...row},...rows.filter(r => r.id !== row.id)];
         sessionState.projects = [{id:key,print:fingerprint(x)},...sessionState.projects.filter(i => i.id !== key)].slice(0,12);
         if (documentStore.project.id === key && !pending.has(key)) status("Збережено · локально");
         if (copies.has(key)) {
@@ -256,6 +277,8 @@ const localDesk = (() => {
       } catch (e) {
         resent.delete(key);
         if (!pending.has(key)) pending.set(key,x);
+        // The owner has just made this editor a listener.
+        if (old && e.status === 403) old.role = "listener";
         const missingAudio = e.status === 410 && Array.isArray(e.missing) && e.missing.length > 0;
         const temporary = missingAudio || e.unanswered || e.status === 408 || e.status === 429 || e.status >= 500;
         if (temporary && !missingAudio && body) {
@@ -362,7 +385,7 @@ const localDesk = (() => {
     finally{if(ticket===listTicket&&editorNavigation.tab==="projects")hub();}
   }
   async function load(id, again = true, valid = () => true) {
-    const {project:x,version} = await api("projects/"+id);
+    const {project:x,version,role} = await api("projects/"+id);
     if (!valid()) return;
     try { await loadAudio(id,x.assets); }
     catch (e) {
@@ -371,16 +394,23 @@ const localDesk = (() => {
       throw e;
     }
     delete x.assets;
-    return {x,version};
+    return {x,version,role};
   }
   // The project as one file with its audio inside.
-  async function exportFile(id) {
-    return projectFile((await load(id)).x);
+  async function exportFile(id, release = false) {
+    const known = new Set(Object.keys(bank)), {x} = await load(id), file = projectFile(x);
+    // A copy of all projects would otherwise keep the audio of the whole account in memory.
+    if (release && !switching && active()?.id !== id) {
+      const used = projectAssetIds(documentStore.project,idsOf);
+      for (const key of projectAssetIds(x,idsOf)) if (!known.has(key) && !used.has(key)) delete bank[key];
+    }
+    return file;
   }
   async function preview(id) {
     const x = active()?.id === id ? documentStore.project : (await load(id)).x;
     previewPart(x,0,Math.min(64,bars(x)*16));
   }
+  const readyState = role => role === "listener" ? "Лише для слухання" : "Збережено · локально";
   async function open(id) {
     if(switching||rec?.state==="recording")return;
     switching=true;
@@ -395,53 +425,96 @@ const localDesk = (() => {
         revision = documentStore.revision;
         loaded = await load(id);
       } while (pending.size || writing || documentStore.revision !== revision);
-      const {x,version} = loaded;
-      links.set(x.id,{id,version});
-      sessionState.saveState = "Збережено · локально";
+      const {x,version,role} = loaded;
+      links.set(x.id,{id,version,role});
+      sessionState.saveState = readyState(role);
       sessionState.message = "";
       switchTo(x,[],false);
     }finally{switching=false;}
   }
-  async function newProject(){
+  async function newProject(x = unusedName(blankProject())){
     if(switching||rec?.state==="recording")return;
     switching=true;
     try{
       if(pending.size||writing)await flush();
       sessionState.message="";
       sessionState.saveState="Чернетка · до першої зміни";
-      switchTo(freshProject(rows.map(row=>row.name)));
+      switchTo(x);
       await flush();
     }finally{switching=false;}
   }
-  async function edit(id, remove) {
-    if (!remove || id === active()?.id) await flush();
+  async function change(id, method, name) {
+    if (method === "PATCH" || id === active()?.id) await flush();
     else if (writing) await writing;
     const row = rows.find(r => r.id === id);
     if (!row) return;
     if (active()?.id === id && active().version !== row.version)
       throw Error(tr("Версія змінилася. Відкрийте проєкт зі списку ще раз."));
-    const name = remove ? null : prompt(tr("Назва проєкту"),row.name)?.trim();
-    if (remove ? !confirm(txt("У кошик на 30 днів? ","Move to trash for 30 days? ")+row.name) : !name) return;
-    const updated = await api("projects/"+id,remove?"DELETE":"PATCH",{version:row.version,name});
-    if (remove) sessionState.projects = sessionState.projects.filter(i => links.get(i.id)?.id !== id);
-    if (active()?.id === id) {
-      if (remove) {
-        links.delete(documentStore.project.id);
-        sessionState.saveState = "Чернетка · до першої зміни";
-        closeProject();
-      } else {
-        links.set(documentStore.project.id,updated);
-        documentStore.project.name = updated.name;
-        refreshProject();
-      }
+    return api("projects/"+id,method,{version:row.version,name});
+  }
+  async function rename(id, name) {
+    const updated = await change(id,"PATCH",name);
+    if (updated && active()?.id === id) {
+      links.set(documentStore.project.id,updated);
+      documentStore.project.name = updated.name;
+      refreshProject();
     }
     await reloadRows();
   }
-  function accountView() {
-    return {
-      name: user.name, email: user.email, listState,
-      pending: Array.from(pending, ([id, project]) => ({ id, name: project.name })),
-    };
+  async function trash(id) {
+    if (!await change(id,"DELETE")) return;
+    sessionState.projects = sessionState.projects.filter(i => links.get(i.id)?.id !== id);
+    if (active()?.id === id) {
+      forget();
+      closeProject();
+    }
+    await reloadRows();
+  }
+  // The open project does not belong to a project on the server any more.
+  function forget() {
+    links.delete(documentStore.project.id);
+    sessionState.saveState = "Чернетка · до першої зміни";
+  }
+  async function copyProject(id) {
+    await flush();
+    const {version} = await api("library/revision","POST",{id});
+    const row = await api("library/copy","POST",{id,version,english:document.documentElement.lang === "en"});
+    await reloadRows();
+    return open(row.id);
+  }
+  function homeNotices() {
+    return {listState, pending:Array.from(pending,([id,project]) => ({id,name:project.name}))};
+  }
+  const unsaved = id => [...pending.keys()].some(key => links.get(key)?.id === id);
+  // Settings of the account. The server is asked every time: another session may have changed them.
+  let settings = null;
+  async function openAccount(tab = "profile") {
+    settings = {...await api("account"), tab};
+    modal(tr("Акаунт"), '<studio-account style="display:contents"></studio-account>');
+  }
+  const accountView = () => ({
+    ...settings, name:user.name, email:user.email,
+    sessions:settings.sessions.map(s => ({...s,started:when(s.started)})),
+  });
+  async function renameUser(name) {
+    user.name = (await api("account/name","POST",{name})).name;
+    document.querySelector("studio-home-bar")?.refresh();
+  }
+  async function endSessions() {
+    await api("account/sessions","POST",{});
+    settings = {...settings,...await api("account")};
+  }
+  async function changePassword(old, password) {
+    await api("account/password","POST",{old,password});
+    settings = {...settings,...await api("account")};
+  }
+  async function deleteAccount(email, password) {
+    await api("account/delete","POST",{email,password});
+    pending.clear();
+    clearTimeout(timer);
+    clearTimeout(retryTimer);
+    channel.postMessage("session");
+    location.reload();
   }
   function rescue(key, discard) {
     const x = pending.get(key);
@@ -507,33 +580,31 @@ const localDesk = (() => {
     checking=true;
     try{
       const meta=await api('library/revision','POST',{id:a.id});
-      if(!idle()||meta.version===a.version)return;
+      if(!idle())return;
+      if((meta.role??'owner')!==(a.role??'owner')){
+        a.role=meta.role;
+        sessionState.saveState=readyState(meta.role);
+        refreshProject();
+        reloadRows().catch(()=>{});
+      }
+      if(meta.version===a.version)return;
       // A newer save may remove an audio part between metadata and download.
       const data=await load(a.id,true,idle);
       if(!data || !idle())return;
       links.delete(old.id);
-      links.set(data.x.id,{id:a.id,version:data.version});
+      links.set(data.x.id,{id:a.id,version:data.version,role:data.role});
       const original=rows.find(row=>row.id===a.id);
       if(original)original.version=data.version;
       adoptVersion(data.x);
-      status('Збережено · локально');
+      status(readyState(data.role));
     }catch(e){if(idle()&&[401,404].includes(e.status))status(txt('Немає доступу · експортуй JSON','Access lost · export JSON'));}
     finally{checking=false;}
   }
   setInterval(checkRevision,4500);
-  function hub() {
-    const search=$("projectSearch")?.value??shelfSearch;
-    $("main").innerHTML = `<div class="hub projectHome padded v">
-      ${homeHero()}
-      <studio-account-panel style="display:contents"></studio-account-panel>
-      ${shelf(rows)}
-      ${documentStore.active ? '<studio-project-history style="display:contents"></studio-project-history>' : ""}
-</div>`;
-    {$("projectSearch").value=search;filter(search);}
-  }
-  const filter=filterHome;
-  return {auth,authView:()=>authView,signIn,start,hub,credits,storage,accountView,schedule,flush,refresh,open,newProject,preview,edit,logout,analyze,report:()=>report,rescue,filter,
-    active, api, soundBytes, fits, exportFile, rows:()=>rows, reloadRows, checkRevision, saveOriginal, profile:()=>user};
+  return {auth,authMode,authView:()=>authView,wish,signIn,start,credits,storage,accountView,openAccount,renameUser,endSessions,changePassword,
+    deleteAccount,homeNotices,unsaved,schedule,flush,refresh,open,newProject,preview,rename,trash,copyProject,forget,logout,analyze,
+    report:()=>report,rescue,active,readOnly,api,soundBytes,fits,exportFile,rows:()=>rows,reloadRows,checkRevision,saveOriginal,
+    profile:()=>user};
 })();
 
 export { localDesk };

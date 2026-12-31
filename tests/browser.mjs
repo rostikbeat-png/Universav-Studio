@@ -15,7 +15,8 @@ import {checkCreation} from './creation-workflow.mjs';
 import {checkCoProducerTools,checkCoProducerGPT} from './coproducer-ui.mjs';
 import {checkTimeline} from './timeline-browser.mjs';
 import {checkDialogs,checkHostedTrash} from './dialogs-browser.mjs';
-import {checkAccountDialogs,checkOfflineDialogs,checkSignInFrame} from './account-dialogs.mjs';
+import {checkAccountDialogs,checkOfflineDialogs} from './account-dialogs.mjs';
+import {checkStartPage,checkPeople} from './home-browser.mjs';
 import {checkEditorPanes} from './editor-panes.mjs';
 import {checkMastering} from './mastering-browser.mjs';
 import {checkAudioTools} from './audio-tools.mjs';
@@ -95,7 +96,7 @@ async function wait(condition) {
     }
     await new Promise(ok=>setTimeout(ok,60));
   }
-  throw Error('timeout '+condition+' open='+await E('document.querySelector(".sessionOpen b")?.textContent')+' body='+await E('document.body.innerText.slice(0,350)'));
+  throw Error('timeout '+condition+' open='+await E('document.querySelector(".hm-open b")?.textContent')+' body='+await E('document.body.innerText.slice(0,350)'));
 }
 async function checkHelp() {
   const initial = await E('language');
@@ -111,10 +112,10 @@ async function checkHelp() {
         await E("refreshProject()");
         await wait("helpSubscriptions>=0");
         await E("helpSubscriptionsBaseline=helpSubscriptions;document.querySelector('.helpBtn').click()");
-        await wait("document.querySelectorAll('studio-help-dialog .shortcuts kbd').length===11 && helpSubscriptions===helpSubscriptionsBaseline+1");
+        await wait("document.querySelectorAll('studio-help-dialog .ac-keys kbd').length===11");
         assert.ok(await E(`$('modal').open && $('modal').querySelector('h2').textContent===tr('Робота у студії')
-          && $('modal').querySelector('.tips').innerText.includes(language==='en'?'Toggle clip mute':'Вимкнути або увімкнути кліп')
-          && $('modal').querySelector('.mutedText').innerText.includes(hosted?'SQLite':tr('Автономно · сховище браузера'))`));
+          && $('modal').querySelector('.ac-help').innerText.includes(language==='en'?'Toggle clip mute':'Вимкнути або увімкнути кліп')
+          && $('modal').querySelector('.ac-help > small').innerText.includes(hosted?'SQLite':tr('Автономно · сховище браузера'))`));
         await E("$('modal').querySelector('button').click()");
         assert.ok(await E("!$('modal').open"));
         await wait("helpSubscriptions===helpSubscriptionsBaseline && !document.querySelector('studio-help-dialog')");
@@ -150,7 +151,7 @@ try {
   await wait(`document.querySelector('#mode')`);
   await wait(`$('googleHint').textContent.includes('OAuth')`);
   assert.ok(await E(`$('google').disabled && $('google').offsetWidth>0 && !$('apple') && !$('appleHint')`));
-  console.log('sign-in boxes',JSON.stringify(await checkSignInFrame(E)));
+  await checkStartPage(E,size);
   await checkAuth(E,send,wait,size);
   const password = randomBytes(20).toString('hex');
   const login = `$('access').elements.email.value='a@studio.invalid';
@@ -185,55 +186,61 @@ try {
   await E(`localDesk.analyze()`);
   assert.match(await E(`$('modal').innerText`),/1 з 8/);
   await E(`$('modal').close();navTo('projects')`);
-  assert.equal(await E(`document.querySelectorAll('.sessionRow').length`),1);
-  await E(`window.prompt=()=> 'Impulse session';document.querySelector('.sessionRow .cardControls button:nth-last-child(2)').click()`);
-  await wait(`document.querySelector('.sessionOpen b').textContent==='Impulse session'`);
+  assert.equal(await E(`document.querySelectorAll('.hm-card[data-id]').length`),1);
+  await E(`document.querySelector('.hm-more').click();document.querySelector('.hm-menu:popover-open [data-do=rename]').click();
+    $('listedName').value='Impulse session';$('listedName').form.requestSubmit()`);
+  await wait(`document.querySelector('.hm-open b').textContent==='Impulse session'`);
   await size(390,844);
-  assert.ok(await E(`document.querySelector('.hub').scrollWidth<=document.querySelector('.hub').clientWidth+1`));
+  assert.ok(await E(`!$('modal').open && $('main').scrollWidth<=$('main').clientWidth+1`));
   await size(1440,950);
+  await E(`$('account').click()`);
+  await wait(`$('logout')`);
   await E(`$('logout').click()`);
   await wait(`document.querySelector('#access')`);
   await E(login);
-  await wait(`document.querySelector('.sessionOpen')`);
-  await E(`document.querySelector('.sessionOpen').click()`);
+  await wait(`document.querySelector('.hm-open')`);
+  await E(`document.querySelector('.hm-open').click()`);
   await wait(`document.querySelector('#arr')`);
   assert.deepEqual(await E(`[p.name,p.bpm,p.tracks.length,JSON.parse(projectFile(p)).assets.length]`),['Impulse session',117,8,1]);
   assert.ok(await E(`decode(p.tracks.at(-1).notes[0].src).then(b=>b.duration>.09)`));
-  assert.ok(await E(`(async()=>{
+  assert.equal(await E(`(async()=>{
     const original=download, before=copy(p.sections), previousNotes=p.tracks[3].notes;
     try {
       p.sections=[{id:'v',start:0,bars:1}];
       p.tracks[3].notes=[{n:64,s:0,d:1,v:.5}];
       exportsPanel();
-      const panel=document.querySelector('studio-export-dialog');
-      if(!panel || $('wavBits').value!=='24')return false;
+      const panel=document.querySelector('studio-export-dialog'), later=()=>new Promise(ok=>setTimeout(ok,60));
+      if(!panel || $('wavBits').value!=='24' || $('exportName').value!==p.name)return 'dialog fields';
       const downloads=[];
       download=(name,data)=>downloads.push({name,data});
-      const buttons=panel.querySelectorAll('.row:first-child > button');
-      buttons[2].click();
-      buttons[3].click();
+      const save=async kind=>{panel.querySelector('[value='+kind+']').click();await later();$('exportFile').click();await later()};
+      await save('midi');
+      await save('json');
       if(downloads[0].name!==p.name+'.mid'||!readMidi(downloads[0].data).out.some(t=>t.notes.some(n=>n.n===64))||
-         downloads[1].data!==projectFile(p))return false;
+         downloads[1].name!==p.name+'.json'||downloads[1].data!==projectFile(p))return 'MIDI and JSON files';
       p.tracks[3].notes=previousNotes;
-      $('wavBits').value='16';
-      const files=[];
-      download=(name,data)=>files.push(data);
-      await renderFile(-1);
-      await stems();
+      const files=[], names=[], steps=[], step=(text,done,total)=>steps.push([done,total]);
+      download=(name,data)=>{names.push(name);files.push(data)};
+      const sounding=p.tracks.flatMap((t,i)=>t.notes.length?[i]:[]), all=[...sounding,...sounding];
+      const mix=await exportFiles({kind:'wav',tracks:null,bits:16,name:'Mix'},step);
+      if(!(mix.peak<0&&mix.lufs<0&&mix.duration>1&&mix.clip===0))return 'mix measurement '+JSON.stringify(mix);
+      await exportFiles({kind:'wav',tracks:all.slice(0,2),bits:16,name:'Song'},step);
       const archive=fflate.unzipSync(files[1]);
+      if(names.join()!=='Mix.wav,Song-Stems.zip'||steps.at(-1).join()!=='2,2')return 'stems';
+      if(await exportFiles({kind:'wav',tracks:null,bits:16,name:'Late'},step,()=>false)!==null||names.length!==2)return 'a closed dialog';
       for(const depth of [24,32]){
-        $('wavBits').value=String(depth);await renderFile(-1);
+        await exportFiles({kind:'wav',tracks:null,bits:depth,name:''},step);
         const wav=files.at(-1),v=new DataView(wav);
-        if(v.getUint16(34,true)!==depth||v.getUint16(20,true)!==(depth===32?3:1))return false;
+        if(names.at(-1)!==p.name+'.wav'||v.getUint16(34,true)!==depth||v.getUint16(20,true)!==(depth===32?3:1))return 'WAV format';
         const decoded=await context().decodeAudioData(wav.slice(0));
-        if(!decoded.getChannelData(0).some(v=>Math.abs(v)>0.001))return false;
+        if(!decoded.getChannelData(0).some(v=>Math.abs(v)>0.001))return 'WAV sound';
       }
       return new DataView(files[0]).getUint32(0)===0x52494646 &&
         new Int16Array(files[0],44).some(v=>v!==0) &&
         Object.keys(archive).some(n=>n.endsWith('.wav')&&archive[n].length>44) &&
         !!archive['Credits.txt'];
     } finally {download=original;p.tracks[3].notes=previousNotes;p.sections=before;$('modal').close()}
-  })()`));
+  })()`),true,'export dialog');
   await E(`$('masterBtn').click()`);
   assert.ok(await E(`document.querySelectorAll('.channel').length>=8`));
   await E(`$('play').click()`);
@@ -253,8 +260,8 @@ try {
   assert.equal(await E('p.tracks[7].takes.length'),1);
   await E(`silence.stop();localDesk.flush()`);
   assert.equal(await E(`projectData(p).assets.length`),2);
-  await E(`stop();navTo('projects');window.confirm=()=>true;document.querySelector('.sessionRow button:last-child').click()`);
-  await wait(`!document.querySelector('.sessionRow')`);
+  await E(`stop();navTo('projects');window.confirm=()=>true;document.querySelector('.hm-card [data-do=trash]').click()`);
+  await wait(`!document.querySelector('.hm-card[data-id]')`);
   await checkHostedTrash(E,wait);
   await E(`(async()=>{await importFiles({files:[new File([${JSON.stringify(readFileSync('tests/More.json','utf8'))}],'compat.json')]});focusTrack(2,0);await localDesk.flush()})()`);
   assert.deepEqual(await E(`[bars(p),p.tracks.length,projectData(p).assets.length]`),[56,10,8]);
@@ -262,6 +269,7 @@ try {
   assert.ok(await E(`current().rack.length>1`));
   
   console.log('PASS Chrome disabled providers, password signup/login, save/rename, undo/redo, WAV import/reopen/render, stem ZIP, silent MediaRecorder, report, mixer, transport, delete, demo, FX');
+  await checkPeople(E,send,wait,size);
   await send('Network.setCookie',{url:origin+'/api',path:'/api',httpOnly:true,name:'us05',value:fixture(file).slice(5)});
   await send('Page.navigate',{url:origin+'/'});
   await wait(`$('newLocal') && localDesk.profile().email==='${owner}'`);

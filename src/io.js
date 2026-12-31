@@ -17,6 +17,7 @@ import { producerTalk } from './producer-talk.js';
 import { busy } from './producer.js';
 import { resetPick } from './roll.js';
 import { resetSessionView, txt } from './session.js';
+import { paintListenOnly } from './sharing.js';
 import { browserState, documentStore, editHistory, editorNavigation, editorSelection, editorSettings,
   homeState, hosted, layoutState, libraryFilters, playbackState, sessionState, soundSource, viewport } from './state.js';
 import { fail, focusTrack, navTo, notify } from './ui.js';
@@ -112,6 +113,12 @@ if (typeof window!=="undefined") {
     }
   });
   if(!hosted)for(const name of ["focus","pageshow"])window.addEventListener(name,()=>syncOffline().catch(()=>{}));
+}
+// In a project that was shared for listening only. The server refuses its changes too.
+function listenOnly() {
+  if (!hosted || !localDesk.readOnly?.()) return false;
+  notify(tr("Проєкт відкрито лише для слухання. Щоб змінювати, зробіть копію."));
+  return true;
 }
 function save() {
   if (!documentStore.active) return;
@@ -259,6 +266,7 @@ function showSaveNotice(notice) {
 }
 // Stays on screen until the user closes it and follows the language of the interface.
 function paintSaveNotice() {
+  paintListenOnly();
   let box = $("saveNotice");
   if (!saveNotice) return box?.remove();
   if (box) return box.firstElementChild.refresh();
@@ -344,6 +352,8 @@ function switchTo(x, h = [], persist = true) {
   refreshProject();
 }
 function commit(label, fn, keep = false, replacement) {
+  // The timeline and the notes show a dragged clip at its new place until they are drawn again.
+  if (listenOnly()) return refreshProject();
   if (!keep) stop(false);
   try {
     const line = new Date().toLocaleTimeString(locale()) + " · " + label;
@@ -541,7 +551,7 @@ async function record() {
     rec.stop();
     return;
   }
-  if (arming) return;
+  if (arming || listenOnly()) return;
   arming = true;
   try {
     await startRecording();

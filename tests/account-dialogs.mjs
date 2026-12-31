@@ -20,27 +20,27 @@ export async function checkAccountDialogs(E, wait) {
 
   // Sharing
   await E('sharing()');
-  await is('[heading(),buttons()]', ['Поділитися проєктом', ['Проєкт зі звуками · JSON', 'Додати редактора']]);
-  await is("$('modal').innerText.includes('Редактор отримає весь проєкт із записами у своєму акаунті на цьому сервері. Зміни оновлюються під час паузи. Одночасні правки не об’єднуються.')", true);
-  await is("[$('memberEmail').type,$('memberEmail').placeholder,$('memberEmail').value]", ['email', 'Email', '']);
+  await is('[heading(),buttons()]', ['Поділитися проєктом', ['Надати доступ', 'Проєкт зі звуками · JSON']]);
+  await is("[$('modal').innerText.includes('Слухач відкриває, слухає і може зробити свою копію, але нічого не змінює.'),$('modal').innerText.includes('Лише ви.')]", [true, true]);
+  await is("[$('memberEmail').type,$('memberEmail').value]", ['email', '']);
   await E("window.saved=[];window.realDownload=download;download=(...a)=>saved.push(a);press('Проєкт зі звуками · JSON');download=realDownload");
   await is("[saved.length,saved[0][0]===p.name+'.json',saved[0][1]===projectFile(p),saved[0][2],$('modal').open]", [1, true, true, 'application/json', true]);
-  await E("$('memberEmail').value='nobody@studio.invalid';press('Додати редактора')");
-  await wait("$('err').textContent");
-  await is("[$('err').textContent,$('modal').open,$('memberEmail').value]", ['Потрібен інший зареєстрований користувач цього сервера.', true, 'nobody@studio.invalid'], 'an error keeps the address');
-  await E("$('memberEmail').value=' A&B@studio.invalid ';press('Додати редактора')");
-  await wait("$('modal').innerText.includes('a&b@studio.invalid')");
-  await is("[buttons().slice(-1),$('memberEmail').value,$('err').textContent,[...$('modal').querySelectorAll('b.grow')].map(e=>e.textContent)]",
-    [['Закрити доступ'], '', '', ['a&b@studio.invalid']]);
+  await E("$('memberEmail').value='nobody@studio.invalid';press('Надати доступ')");
+  await wait("$('modal').querySelector('.ac-error').textContent");
+  await is("[$('modal').querySelector('.ac-error').textContent,$('modal').open,$('memberEmail').value]", ['Потрібен інший зареєстрований користувач цього сервера.', true, 'nobody@studio.invalid'], 'an error keeps the address');
+  await E("window.people=()=>[...$('modal').querySelectorAll('[data-member]')].map(e=>[e.dataset.member,e.querySelector('select').value]);$('memberEmail').value=' A&B@studio.invalid ';press('Надати доступ')");
+  await wait('people().length');
+  await is("[people(),$('memberEmail').value,$('modal').querySelector('.ac-error').textContent]", [[['a&b@studio.invalid', 'listener']], '', '']);
+  await E("(()=>{const s=$('modal').querySelector('[data-member] select');s.value='editor';s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+  await wait("people()[0][1]==='editor'");
   await E("$('modal').close();sharing()");
-  await is("[...$('modal').querySelectorAll('b.grow')].map(e=>e.textContent)", ['a&b@studio.invalid'], 'the list comes from the server');
+  await is('people()', [['a&b@studio.invalid', 'editor']], 'the list comes from the server');
   await E("press('Закрити доступ')");
-  await wait("$('modal').open&&!$('modal').querySelector('b.grow')");
-  await is('buttons()', ['Проєкт зі звуками · JSON', 'Додати редактора']);
+  await wait("$('modal').open&&!people().length");
   await E("$('modal').close()");
   // A guest can only take a copy, also a project that was never saved.
-  await E("window.row=localDesk.rows().find(r=>r.id===localDesk.active().id);row.shared=true;sharing()");
-  await is('[heading(),buttons()]', ['Поділитися проєктом', ['Проєкт зі звуками · JSON']]);
+  await E("window.row=localDesk.rows().find(r=>r.id===localDesk.active().id);row.shared=true;row.role='editor';row.ownerName='<b>Ann';sharing()");
+  await is("[heading(),buttons(),$('modal').querySelector('p b').textContent]", ['Поділитися проєктом', ['Зробити копію', 'Вийти з проєкту'], '<b>Ann']);
   await E("$('modal').close();row.shared=false;window.realActive=localDesk.active;localDesk.active=()=>undefined;sharing()");
   await is('buttons()', ['Проєкт зі звуками · JSON']);
   // The answer for a project that is not open any more does not show its members.
@@ -109,8 +109,8 @@ export async function checkAccountDialogs(E, wait) {
   // The same dialogs in English
   await E('toggleLanguage()');
   await E('sharing()');
-  await is('[heading(),buttons()]', ['Share project', ['Project with audio · JSON', 'Add editor']]);
-  await is("$('modal').innerText.includes('Editors on this server can access the full project and recordings. Updates sync when idle. Simultaneous edits are not merged.')", true);
+  await is('[heading(),buttons()]', ['Share project', ['Give access', 'Project with audio · JSON']]);
+  await is("$('modal').innerText.includes('Edits made at the same time are not merged.')", true);
   await is("/[А-Яа-яІіЇїЄє]/.test($('modal').innerHTML)", false);
   // The report loaded the profile again, without the plug-ins of this test.
   await E("$('modal').close();localDesk.profile().vst=['Echo'];vstPanel(3)");
@@ -131,7 +131,7 @@ export async function checkOfflineDialogs(E) {
   if (initial !== 'uk') await E('toggleLanguage()');
   await E('sharing()');
   await is('[heading(),buttons()]', ['Поділитися проєктом', ['Проєкт зі звуками · JSON']]);
-  await is("$('modal').innerText.includes('Інший користувач може імпортувати цю копію. Спільне редагування доступне на локальному сервері.')", true);
+  await is("$('modal').innerText.includes('Інший користувач може імпортувати цю копію. Спільний доступ працює лише на сервері студії.')", true);
   await E("$('modal').close();showSaveNotice({original:'<b>A',copy:'\"B\" & c'})");
   const notice = "[lines($('saveNotice')),$('saveNotice').getAttribute('role'),$('saveNotice').querySelectorAll('b').length]";
   await is(notice, [['Проєкт змінено в іншій вкладці', 'Обидві версії збережено. Зміни з іншої вкладки: «<b>A». Зміни з цієї вкладки: «"B" & c».', 'Зрозуміло'], 'alert', 1]);
@@ -140,7 +140,7 @@ export async function checkOfflineDialogs(E) {
   await E("showSaveNotice({original:'A',copy:'B',removed:true})");
   await is("lines($('saveNotice'))[1]", 'Both versions are saved. Changes from the other tab: «A» (in the trash). Changes from this tab: «B».');
   await E('sharing()');
-  await is("[heading(),buttons(),$('modal').innerText.includes('Import the file on another computer. Shared editing requires the local server.')]", ['Share project', ['Project with audio · JSON'], true]);
+  await is("[heading(),buttons(),$('modal').innerText.includes('Shared access works only on a studio server.')]", ['Share project', ['Project with audio · JSON'], true]);
   await E("$('modal').close();toggleLanguage()");
   await is("lines($('saveNotice'))[1]", 'Обидві версії збережено. Зміни з іншої вкладки: «A» (у кошику). Зміни з цієї вкладки: «B».');
   await E("refreshProject();$('saveNotice').querySelector('button').click()");
@@ -149,27 +149,4 @@ export async function checkOfflineDialogs(E) {
   await is("!!$('saveNotice')", false, 'a closed notice stays closed');
   if (initial !== 'uk') await E('toggleLanguage()');
   console.log('PASS offline sharing and the notice about a second tab in both languages');
-}
-
-// The frame around the sign-in form.
-export async function checkSignInFrame(E) {
-  const is = checker(E);
-  await is("document.querySelector('.gate .signature').textContent", 'UNIVERSAL / STUDIO 0.18 LOCAL');
-  await is("document.querySelector('.gate .signature span').textContent", '0.18 LOCAL');
-  await is("document.querySelectorAll('.gate .gateArt svg.soundArt[aria-hidden=true] path').length", 34);
-  await is("[...document.querySelectorAll('.gate .gateArt path')].filter((e,i)=>[0,33].includes(i)).map(e=>[e.getAttribute('d'),e.getAttribute('opacity'),e.getAttribute('stroke')])", [
-    ['M0 51 C60 42,68 118,117 47 S175 39,212 62 S268 13,310 49', '0.28', 'url(#tide)'],
-    [await E("'M0 '+(51-33*.35)+' C60 '+(42+33*.82)+',68 '+(118-33*3.35)+',117 '+(47-33*.77)+' S175 '+(39+33*2.7)+',212 '+(62-33*1.1)+' S268 '+(13+33*2.2)+',310 49'"), await E("String(.28+33*.009)"), 'url(#tide)'],
-  ]);
-  await is("[...document.querySelectorAll('.gate stop')].map(e=>[e.getAttribute('stop-color'),e.getAttribute('offset'),e.getAttribute('stop-opacity')])",
-    [['#aa79ff', null, '0'], ['#9f75fe', '.23', null], ['#e4d7ff', '.5', null], ['#8f89ff', '.76', null], ['#8a7fff', '1', '0']]);
-  const box = "(()=>{const r=e=>{const b=document.querySelector(e).getBoundingClientRect();return [b.left,b.top,b.width,b.height].map(Math.round)};return ['.gate section','.signature','#language','.gateArt svg','.gate h1','#access'].map(r)})()";
-  const before = await E(`[language,$('language').textContent,$('language').title,$('language').getAttribute('aria-label')]`);
-  assert.deepEqual(before, ['uk', 'EN', 'Перейти на англійську · English', 'Перейти на англійську · English']);
-  await E("$('access').elements.email.value='typed@studio.invalid';$('language').focus();$('language').click()");
-  await is("[language,$('language').textContent,$('language').title,document.activeElement===$('language'),$('access').elements.email.value]",
-    ['en', 'УКР', 'Switch to Ukrainian · Українська', true, 'typed@studio.invalid'], 'the language changes without losing the form or the focus');
-  await E("$('language').click();$('access').elements.email.value=''");
-  console.log('PASS frame of the sign-in page, language switch keeps the form');
-  return E(box);
 }

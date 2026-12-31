@@ -9,7 +9,8 @@ import { mixPanel } from '../mixing.js';
 import { $, bank, sectionLabel } from '../music.js';
 import { bars, containsBar, projectSecs, secAt } from '../offline-core.ts';
 import { resetPick } from '../roll.js';
-import { clipAction, customCycle, cycleDialog, journal, sharing } from '../session.js';
+import { clipAction, customCycle, cycleDialog, journal } from '../session.js';
+import { sharing } from '../sharing.js';
 import { documentStore, editorNavigation, editorSelection, editorSettings, homeState, layoutState,
   playbackState, sessionState, viewport } from '../state.js';
 import { fail, focusTrack, wavePath } from '../ui.js';

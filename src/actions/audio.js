@@ -3,12 +3,12 @@ import { analyzeFile, matchTone } from '../analysis.js';
 import { live, playing } from '../audio.js';
 import { dbText, resumeRange } from '../desktop.js';
 import { adjust } from '../editor.js';
+import { checkMix, exportFiles, exportView } from '../export.js';
 import { tr } from '../i18n.js';
 import { commit, download, projectFile } from '../io.js';
 import { mastering } from '../mastering.js';
 import { credits, fxnames, ton } from '../music.js';
 import { amountRange, bars, cleanCurve, curveLimits, filterHz, midi, restAmount, transpose } from '../offline-core.ts';
-import { renderFile, stems } from '../panels.js';
 import { resetPick } from '../roll.js';
 import { documentStore, editorNavigation, editorSelection, editorSettings, gridSettings } from '../state.js';
 import { fail, flip, icon, modal, notify } from '../ui.js';
@@ -136,15 +136,10 @@ const audioControls = {
     }
     element.replaceChildren(template.content.cloneNode(true));
   },
-  renderFile: (index, test) => renderFile(index, test).catch(fail),
-  stems: () => stems().catch(fail),
-  midi(index = -1) {
-    const project=documentStore.project;
-    const name = index < 0 ? project.name : project.tracks[index].name;
-    download(name + ".mid", midi(project, index), "audio/midi");
-  },
+  exportView: () => exportView(),
+  exportFiles: (order, progress, alive) => exportFiles(order, progress, alive),
+  checkMix: (progress, alive) => checkMix(progress, alive),
   projectFile: () => download(documentStore.project.name + ".json", projectFile(documentStore.project), "application/json"),
-  credits: () => credits(documentStore.project),
   saveCredits: () => download("Credits.txt", credits(documentStore.project), "text/plain"),
 };
 

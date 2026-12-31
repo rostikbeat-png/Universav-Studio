@@ -4,8 +4,11 @@ import {releaseParts} from './audio.ts';
 import type {DatabaseSync} from 'node:sqlite';
 import type {Project} from '../src/core/project.d.ts';
 
-type Access = {owner: number; version: number};
+// A member is an editor or a listener. A listener opens, plays and copies, but never writes.
+export type Role = 'owner' | 'editor' | 'listener';
+type Access = {owner: number; version: number; role: Role | null};
 type DashboardRow = Access & {
+  ownerName: string; members: number;
   id: string; name: string; bpm: number; bars: number; tracks: number; updated: number; bytes: number;
 };
 
@@ -15,6 +18,8 @@ export function librarySchema(db: DatabaseSync){
     CREATE INDEX IF NOT EXISTS by_removed ON bin(owner,removed);
     CREATE TABLE IF NOT EXISTS editors(project TEXT REFERENCES projects(id) ON DELETE CASCADE, member INTEGER REFERENCES users, PRIMARY KEY(project,member));
     CREATE INDEX IF NOT EXISTS by_editor ON editors(member);
+    CREATE TABLE IF NOT EXISTS listeners(project TEXT REFERENCES projects(id) ON DELETE CASCADE, member INTEGER REFERENCES users, PRIMARY KEY(project,member));
+    CREATE INDEX IF NOT EXISTS by_listener ON listeners(member);
     CREATE TABLE IF NOT EXISTS previews(project TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,version INTEGER,info TEXT);`);
 }
 // Occupancy bitmaps stay bounded even for long recordings with many MIDI events.
@@ -35,16 +40,27 @@ export function archive(db: DatabaseSync,owner: number,id: string,now: number){
   // archive and deletion share the transaction in handle().
   check(storageUsage(db,owner,true).used<=capacity,413,'Кошик заповнений. Відновіть проєкти або звільніть місце.');
 }
+export const listenOnly='Проєкт відкрито лише для слухання. Щоб змінювати, зробіть копію.';
+// Editors have their own table since the first sharing, listeners got a second one. A server of an
+// earlier version does not know listeners and gives them no access. With two rows the smaller right wins.
+const roleOf=`CASE WHEN p.owner=:user THEN 'owner'
+  WHEN EXISTS (SELECT 1 FROM listeners WHERE project=p.id AND member=:user) THEN 'listener'
+  WHEN EXISTS (SELECT 1 FROM editors WHERE project=p.id AND member=:user) THEN 'editor' END`;
+// Every request about a project of somebody else goes through this function. It says who may read:
+// a route that writes also has to refuse the role "listener".
 export function accessible(db: DatabaseSync,user: number,id: string){
-  const row=db.prepare('SELECT owner,version FROM projects WHERE id=? AND (owner=? OR EXISTS (SELECT 1 FROM editors WHERE project=? AND member=?))').get(id,user,id,user) as Access | undefined;
-  check(row,404,'Проєкт недоступний');
-  return row;
+  const row=db.prepare(`SELECT p.owner,p.version,${roleOf} role FROM projects p WHERE p.id=:id`).get({user,id}) as Access | undefined;
+  check(row?.role,404,'Проєкт недоступний');
+  return {...row,role:row.role};
 }
 export function dashboard(db: DatabaseSync,user: number,now: number){
-  const rows=db.prepare(`SELECT id,name,bpm,bars,tracks,updated,version,bytes,owner FROM projects WHERE owner=? OR id IN
-    (SELECT project FROM editors WHERE member=?) ORDER BY updated DESC LIMIT 128`).all(user,user) as DashboardRow[];
+  const rows=db.prepare(`SELECT p.id,p.name,p.bpm,p.bars,p.tracks,p.updated,p.version,p.bytes,p.owner,${roleOf} role,u.name ownerName,
+    (SELECT count(*) FROM (SELECT member FROM editors WHERE project=p.id UNION SELECT member FROM listeners WHERE project=p.id)) members
+    FROM projects p JOIN users u ON u.id=p.owner WHERE p.owner=:user OR p.id IN
+    (SELECT project FROM editors WHERE member=:user UNION SELECT project FROM listeners WHERE member=:user)
+    ORDER BY p.updated DESC LIMIT 128`).all({user}) as DashboardRow[];
   const accountBytes = storageUsage(db,user).used;
-  return rows.map(({owner,...r})=>{
+  return rows.map(({owner,ownerName,members,...r})=>{
     let preview: ReturnType<typeof geometry>;
     const cached=db.prepare('SELECT info FROM previews WHERE project=? AND version=?').get(r.id,r.version);
     if(cached) preview=JSON.parse(cached.info as string);
@@ -52,7 +68,7 @@ export function dashboard(db: DatabaseSync,user: number,now: number){
       preview=geometry(JSON.parse(db.prepare('SELECT data FROM projects WHERE id=?').get(r.id)!.data as string),r.bars);
       db.prepare('INSERT OR REPLACE INTO previews VALUES(?,?,?)').run(r.id,r.version,JSON.stringify(preview));
     }
-    return {...r,preview,shared:owner!==user,...(owner===user ? {accountBytes} : {})};
+    return {...r,preview,shared:owner!==user,...(owner===user ? {accountBytes,members} : {ownerName})};
   });
 }
 export function libraryAction(db: DatabaseSync,user: number,op: string,b: unknown,now: number){
@@ -67,8 +83,8 @@ export function libraryAction(db: DatabaseSync,user: number,op: string,b: unknow
     releaseParts(db);
     return result;
   }
-  const {owner,version}=accessible(db,user,b.id);
-  if(op==='revision')return {version};
+  const {owner,version,role}=accessible(db,user,b.id);
+  if(op==='revision')return {version,role};
   if(op==='copy'){
     check('version' in b && version===b.version,409);
     const x=JSON.parse(db.prepare('SELECT data FROM projects WHERE id=?').get(b.id)!.data as string);
@@ -76,14 +92,31 @@ export function libraryAction(db: DatabaseSync,user: number,op: string,b: unknow
     // The copy of a shared project takes its audio from the account of the owner.
     return projectRoute(db,user,null,'POST',{project:x},now,owner);
   }
-  check(owner===user,403);
-  if(op==='invite'||op==='revoke'){
-    check('email' in b && typeof b.email==='string'&&b.email.length<=254);
-    const member=db.prepare('SELECT id FROM users WHERE email=?').get(b.email.toLowerCase().trim());
-    check(member&&member.id!==user,400,'Потрібен інший зареєстрований користувач цього сервера.');
-    if(op==='invite')db.prepare('INSERT OR IGNORE INTO editors VALUES(?,?)').run(b.id,member.id);
-    else db.prepare('DELETE FROM editors WHERE project=? AND member=?').run(b.id,member.id);
+  const forget=(member: number)=>{
+    for(const table of ['editors','listeners'])db.prepare(`DELETE FROM ${table} WHERE project=? AND member=?`).run(b.id as string,member);
+  };
+  if(op==='leave'){
+    check(owner!==user,400);
+    forget(user);
+    return {};
   }
-  check(['members','invite','revoke'].includes(op),404);
-  return db.prepare('SELECT name,email FROM users JOIN editors ON member=users.id WHERE project=?').all(b.id);
+  check(owner===user,403);
+  check(['members','invite','role','revoke'].includes(op),404);
+  if(op!=='members'){
+    check('email' in b && typeof b.email==='string'&&b.email.length<=254);
+    const wanted='role' in b?b.role:'editor';
+    check(op==='revoke'||wanted==='editor'||wanted==='listener');
+    const member=db.prepare('SELECT id FROM users WHERE email=?').get(b.email.toLowerCase().trim())?.id as number|undefined;
+    check(member&&member!==user,400,'Потрібен інший зареєстрований користувач цього сервера.');
+    if(op==='role')check(members(db,b.id).some(m=>m.id===member),404,'Цей користувач уже не має доступу.');
+    forget(member);
+    if(op!=='revoke')db.prepare(wanted==='listener'?'INSERT INTO listeners VALUES(?,?)':'INSERT INTO editors VALUES(?,?)').run(b.id,member);
+  }
+  return members(db,b.id).map(({id,...member})=>member);
+}
+function members(db: DatabaseSync,project: string){
+  return db.prepare(`SELECT u.id,u.name,u.email,'listener' role FROM listeners JOIN users u ON member=u.id WHERE project=:project
+    UNION SELECT u.id,u.name,u.email,'editor' FROM editors JOIN users u ON member=u.id WHERE project=:project
+      AND member NOT IN (SELECT member FROM listeners WHERE project=:project)
+    ORDER BY 3`).all({project}) as {id:number; name:string; email:string; role:Role}[];
 }
