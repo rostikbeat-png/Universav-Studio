@@ -208,7 +208,7 @@ The owner uses it at the same time. Run one heavy command at a time and stop at 
 
 ## 5. Rules that are easy to break
 
-- Both languages stay. On 29 December the owner asked whether the Ukrainian interface slows the page down. It does not: the dictionary is 72 KB of 8.4 MB.
+- The interface is English only (owner, 31 December 2026). Ukrainian is switched off, not deleted: `data-ukrainian` on `<html>` brings it back, and tests still use it. So write every text as `tr("Ukrainian")` with an entry in `src/english.js`; `tests/english-browser.mjs` finds the missing ones. The AI producer still understands Ukrainian requests.
 
 - Never edit `dist/Studio.html` by hand. Commit it together with the source change that produced it.
 - Change the project only through `commit()`. It gives undo, autosave and rollback.

@@ -5,7 +5,10 @@ import { filterHome } from './session.js';
 
 // Translate only interface strings. Never run the dictionary over project data,
 // form values, instrument IDs, user names, logs or rendered HTML.
-let language = "uk";
+// The studio speaks English. The Ukrainian interface is switched off for now (owner, 31 December 2026):
+// data-ukrainian on <html> in offline/index.html brings it back together with its button.
+const bilingual = document.documentElement.hasAttribute("data-ukrainian");
+let language = bilingual ? "uk" : "en";
 try {
   if (localStorage.getItem("us.language") === "en") language = "en";
 } catch {} // Private file browsing may disable storage.
@@ -21,6 +24,7 @@ function labels(source) {
   return result;
 }
 function languageControl() {
+  if (!bilingual) return null;
   const en = language === "en";
   const label = en ? "Switch to Ukrainian · Українська" : "Перейти на англійську · English";
   return { label, text: en ? "УКР" : "EN" };

@@ -29,7 +29,7 @@ The project is being moved step by step from Windows scripts to Docker and from 
 2. Never read, print, copy or commit secrets, `.env` files or real `*.sqlite` databases.
 3. Never delete user data. No `docker compose down -v`, no `docker volume rm`, no `git clean`.
 4. Never weaken a security check or a test to make something pass.
-5. Both languages, Ukrainian and English, must work. So must old saved projects.
+5. The interface is English only (owner, 31 December 2026). Ukrainian is switched off, not deleted: `data-ukrainian` on `<html>` brings it back, and tests still use it. So write every text as `tr("Ukrainian")` with an entry in `src/english.js`; `tests/english-browser.mjs` finds the missing ones. The AI producer still understands Ukrainian requests. Old saved projects must work.
 6. Do only the task you were given. Write other problems you notice in your answer.
 7. Dependencies named explicitly by the active migration skill are allowed for that named migration step; otherwise ask before adding a dependency.
 8. If the same thing fails three times, stop. Say what you tried and show the error.

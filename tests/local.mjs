@@ -36,7 +36,7 @@ try {
   for(const [path,local] of [['/',true],['/offline',false]]){
     const res=await fetch(origin+path);assert.equal(res.status,200);
     const html=await res.text();
-    assert.equal(html.includes('<html lang="uk" data-local="true">'),local);
+    assert.equal(/<html data-local="true" lang=/.test(html),local);
     assert.ok(html.includes('Universal Studio 0.18'));
   }
   await call('projects','GET','',undefined,401);

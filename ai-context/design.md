@@ -33,5 +33,5 @@ All colours come from `src/tokens.css`. Do not write a new colour in another fil
 3. Text 13 px, second text 12 px, never below 11 px. Names in sentence case. No capitals except units.
 4. Status is one grey line that says what happens now. An error says what happened and what to do. Never pretend that something worked.
 5. Every control works with the keyboard, has a name for screen readers and a visible focus. Animations stop with `prefers-reduced-motion`.
-6. Every text in Ukrainian and English.
+6. The interface shows English. Every text has an entry in `src/english.js`.
 7. A new part of the page has its own CSS file with one prefix for its classes. Do not add rules for the parts of others.

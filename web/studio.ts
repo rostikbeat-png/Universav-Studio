@@ -42,7 +42,7 @@ export interface Studio {
     cycleView(): { cycle: string; range?: string };
     setGrid(value: number): void;
     railView(): {
-      page: string; library: boolean; pane: string; language: { label: string; text: string };
+      page: string; library: boolean; pane: string; language: { label: string; text: string } | null;
       account: { name: string; remaining: number; daily: number } | null;
     };
     toggleLibrary(): void;
@@ -62,7 +62,7 @@ export interface Studio {
     closeRename(): void;
     undo(): void;
     redo(): void;
-    headerView(): { tab: string; hosted: boolean; language: { label: string; text: string } };
+    headerView(): { tab: string; hosted: boolean; language: { label: string; text: string } | null };
     navigate(page: 'studio' | 'library' | 'reference' | 'projects'): void;
     toggleLanguage(): void;
     help(): void;

@@ -57,7 +57,7 @@ export function studio({file, standalone = readFileSync(new URL('../dist/Studio.
   check(Number.isSafeInteger(daily) && daily >= 0 && daily <= 100000);
   if (['openai','free'].includes(env.STUDIO_AI_PROVIDER ?? '')) daily = Math.min(daily,8);
   const html = Buffer.from(standalone
-    .replace('<html lang="uk">','<html lang="uk" data-local="true">')
+    .replace('<html ','<html data-local="true" ')
     .replace("connect-src 'none'", "connect-src 'self'")
     .replace('Universal Studio 0.18 · Offline','Universal Studio 0.18 · Local'));
   const db = new DatabaseSync(file);

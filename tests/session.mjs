@@ -8,7 +8,7 @@ const code=html.split('<script>').pop().split('</script>')[0];
 new Script(code);
 const pack=JSON.parse(html.split('id="pack">')[1].split('</script>')[0]);
 const ctx=createContext({HTMLElement:class{},customElements:{define(){}},console,crypto:webcrypto,structuredClone,TextEncoder,TextDecoder,atob,btoa,
- document:{documentElement:{hasAttribute:()=>false},addEventListener(){},getElementById:id=>id==='pack'?{textContent:JSON.stringify(pack)}:null,querySelector:()=>null,querySelectorAll:()=>[]},
+ document:{documentElement:{hasAttribute:name=>name==='data-ukrainian'},addEventListener(){},getElementById:id=>id==='pack'?{textContent:JSON.stringify(pack)}:null,querySelector:()=>null,querySelectorAll:()=>[]},
  localStorage:{getItem:()=>null},window:{addEventListener(){}},location:{protocol:'file:'},innerWidth:1366,innerHeight:768,clearInterval,setTimeout,clearTimeout,URL,Blob});
 const run=src=>runInContext(src,ctx);
 run(instrument(code,false));
@@ -132,7 +132,7 @@ console.log('PASS spectral masks, low band, transient, centre rejection of sides
 if(process.argv[2]){
   const old=readFileSync(process.argv[2],'utf8').split('<script>').pop().split('</script>')[0];
   const oldContext=createContext({console,crypto:webcrypto,structuredClone,TextEncoder,TextDecoder,atob,btoa,
-    document:{documentElement:{hasAttribute:()=>false},addEventListener(){},getElementById:id=>id==='pack'?{textContent:JSON.stringify(pack)}:null,querySelector:()=>null,querySelectorAll:()=>[]},
+    document:{documentElement:{hasAttribute:name=>name==='data-ukrainian'},addEventListener(){},getElementById:id=>id==='pack'?{textContent:JSON.stringify(pack)}:null,querySelector:()=>null,querySelectorAll:()=>[]},
     localStorage:{getItem:()=>null},window:{addEventListener(){}},location:{protocol:'file:'},innerWidth:1366,innerHeight:768,clearInterval,setTimeout,clearTimeout,URL,Blob});
   const older=runInContext(old.split('(hosted ? localDesk.start() : init()).catch(fail);')[0]+
     '\n p=blankProject(24);p.tracks[3].notes=[{n:64,s:24,d:8,v:.8}];projectFile(p);',oldContext);

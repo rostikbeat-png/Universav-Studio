@@ -1069,11 +1069,19 @@ const english = {
   "Уся пісня": "Whole song",
   "Очистити доріжку": "Clear the track",
   "Поділитися": "Share",
+  "Клавіші й мелодія": "Keys and melody",
   "Меню": "Menu",
   "Назад до студії": "Back to the studio",
   "Імпорт аудіо, MIDI або проєкту": "Import audio, MIDI or a project",
   "Новий MIDI-кліп на вибраній доріжці": "New MIDI clip on the selected track",
-  "Розмір такту": "Time signature"
+  "Розмір такту": "Time signature",
+  "Цей сервіс не пише цілий біт. Оберіть іншу модель.": "This service does not write a whole beat. Choose another model.",
+  "Модель надіслала партії, які не можна прочитати. Кредит повернено.": "The model sent parts that cannot be read. The credit is returned.",
+  "GPT API для команд не підключено": "GPT API for commands is not connected",
+  "Кошик заповнений. Відновіть проєкти або звільніть місце.": "The trash is full. Restore projects or free some space.",
+  "Потрібен інший зареєстрований користувач цього сервера.": "Another registered user of this server is needed.",
+  "Некоректний сеанс. Увійдіть знову.": "The session is not valid. Sign in again.",
+  "Публічна реєстрація доступна лише через підтверджений Google.": "Public sign-up works only through a verified Google account."
 };
 
 export { english };

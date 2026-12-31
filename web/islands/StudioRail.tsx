@@ -39,9 +39,9 @@ export function StudioRail() {
       <button className="railItem helpBtn" title={tr("Довідка")} onClick={() => { actions.closeMenu(); actions.help(); }}>
         <StudioIcon name="circle-question-mark" size={19}/><span>{tr("Довідка")}</span>
       </button>
-      <button className="railItem" id="language" title={language.label} aria-label={language.label} onClick={actions.toggleLanguage}>
+      {language && <button className="railItem" id="language" title={language.label} aria-label={language.label} onClick={actions.toggleLanguage}>
         <b>{language.text}</b><span>{language.label}</span>
-      </button>
+      </button>}
       <button className="railItem" data-nav="projects" title={account ? account.name + ' · ' + quota : tr("Мої проєкти")}
         onClick={() => { actions.closeMenu(); actions.navigate('projects'); }}>
         {account ? <Avatar letter={account.name.slice(0, 1).toUpperCase()} left={account.daily ? account.remaining / account.daily : 0}/>

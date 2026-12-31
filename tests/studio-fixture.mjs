@@ -67,7 +67,9 @@ export function instrument(html, start = true) {
 }
 
 export function testPage() {
-  return instrument(readFileSync(new URL('../dist/Studio.html', import.meta.url), 'utf8'));
+  // The Ukrainian interface is switched off in the studio but stays checked, so that it can come back.
+  return instrument(readFileSync(new URL('../dist/Studio.html', import.meta.url), 'utf8')
+    .replace('<html lang="en">', '<html lang="uk" data-ukrainian>'));
 }
 
 export function testFile(dir) {
