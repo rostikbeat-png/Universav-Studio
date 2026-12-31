@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { amountRange, effectNumber, effectNumbers } from '../../src/core/effects.ts';
 import { studio } from '../studio';
 import type { EffectsView, InstrumentParam } from '../editor';
 import { EditorSlider } from '../EditorSlider';
@@ -47,10 +48,30 @@ function Instrument({ view }: { view: EffectsView }) {
   </>;
 }
 
-function EffectRack({ view: { rack, names, track } }: { view: EffectsView }) {
+// The other numbers of the newer effects. The names are here because tr() needs them at read time.
+const numberNames: Record<string, () => string> = {
+  release: () => tr("Відновлення, с"), freq: () => tr("Від частоти, Гц"), threshold: () => tr("Поріг, dBFS"),
+  res: () => tr("Резонанс"), width: () => tr("Ширина стерео"), mono: () => tr("Моно нижче, Гц"), time: () => tr("Відстань, мс"),
+};
+const amountName = (id: string) => id === 'eq' ? tr("дБ") : id === 'filter' ? tr("Частота") : id === 'util' ? tr("Гучність") : tr("Сила");
+
+function EffectNumbers({ effect, index }: { effect: EffectsView['rack'][number]; index: number }) {
+  return <>
+    {effect.id === 'filter' && <select aria-label={tr("Тип фільтра")} defaultValue={effectNumber(effect, 'type')}
+      ref={node => show(node, effectNumber(effect, 'type'))}
+      onChange={event => actions.effectNumber(index, 'type', +event.currentTarget.value)}>
+      <option value={0}>{tr("Нижні частоти")}</option><option value={1}>{tr("Верхні частоти")}</option><option value={2}>{tr("Смуга")}</option>
+    </select>}
+    {Object.entries(effectNumbers[effect.id] ?? {}).filter(([name]) => numberNames[name]).map(([name, { min, max, step }]) =>
+      <EditorSlider key={name} label={numberNames[name]()} value={effectNumber(effect, name)} min={min} max={max} step={step}
+        onCommit={value => actions.effectNumber(index, name, value)}/>)}
+  </>;
+}
+
+function EffectRack({ view: { rack, names, track, moving, sources, sourceOf, channel } }: { view: EffectsView }) {
   const selector = useRef<HTMLSelectElement>(null);
   return <>
-    <div className="grid">{rack.map(({ id, on, gains, v, smooth }, i) =>
+    <div className="grid">{rack.map((effect, i) => { const { id, on, gains, v, smooth } = effect; return (
       <div className="card v" key={i}>
         <div className="row">
           <button title={tr("Увімкнути / обійти")} className={on ? 'on' : ''} aria-pressed={on}
@@ -64,14 +85,26 @@ function EffectRack({ view: { rack, names, track } }: { view: EffectsView }) {
             <EditorSlider key={freq} band={freq} label={freq > 999 ? freq / 1000 + 'k' : String(freq)}
               value={gains?.[j] ?? 0} min={-12} max={12} step={.5}
               onCommit={value => actions.effectValue(i, value, j)}/>)}
-        </div> : <EditorSlider label={id === 'eq' ? tr("дБ") : tr("Сила")} value={v}
-          min={id === 'eq' ? -12 : id === 'limit' ? .5 : 0} max={id === 'eq' ? 12 : 1}
+        </div> : <EditorSlider label={amountName(id)} value={v}
+          min={id === 'limit' ? .5 : amountRange(id)[0]} max={amountRange(id)[1]}
           step={.01} onCommit={value => actions.effectValue(i, value)}/>}
         {id === 'limit' && <div className="row">
           <small>{smooth ? tr("Плавний алгоритм") : tr("Попередній алгоритм")}</small>
           <button className="tiny compareLimiter" onClick={() => actions.compareLimiter(i)}>{tr("Порівняти A/B")}</button>
         </div>}
-      </div>)}</div>
+        {id === 'duck' && <label className="v">{tr("Слухає доріжку")}
+          <select defaultValue={sourceOf[i]} ref={node => show(node, sourceOf[i])}
+            onChange={event => actions.effectSource(i, +event.currentTarget.value)}>
+            <option value={-1}>{tr("Вибери доріжку")}</option>
+            {sources.map(({ name, index }) => <option key={index} value={index}>{index + 1} · {name}</option>)}
+          </select>
+          {sourceOf[i] < 0 && <small className="warn">{tr("Без доріжки ефект нічого не робить.")}</small>}
+        </label>}
+        {id === 'denoise' && <small>{tr("Стишує паузи. Шум під голосом залишається.")}</small>}
+        <EffectNumbers effect={effect} index={i}/>
+        <div className="row"><button className={moving[i] ? 'tiny on' : 'tiny'} onClick={() => actions.openAutomation(channel, `fx:${i}`)}>{tr("Крива")}</button>
+          {moving[i] && <small>{tr("Силою керує крива.")}</small>}</div>
+      </div>); })}</div>
     <div className="row">
       {track && <button onClick={actions.showVst}>VST3</button>}
       <select id="addFx" ref={node => { selector.current = node; show(node, 'eq'); }} defaultValue="eq" aria-label={tr("Вибір")}>

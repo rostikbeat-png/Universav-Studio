@@ -1,6 +1,7 @@
 import { studio } from '../src/studio.js';
 import type { TimelineActions } from './timeline';
 import type { DialogActions } from './dialogs';
+import type { AutomationActions } from './automation';
 import type * as Editor from './editor';
 import { useCallback, useRef, useSyncExternalStore } from 'react';
 
@@ -34,7 +35,7 @@ export interface Studio {
   notify(): void;
   commit(label: string, fn: (project: Project) => void, keep?: boolean): void;
   tr(key: string): string;
-  actions: ProducerActions & ProducerSoundActions & Editor.EditorActions & TimelineActions & DialogActions & {
+  actions: ProducerActions & ProducerSoundActions & Editor.EditorActions & TimelineActions & DialogActions & AutomationActions & {
     transportView(): {
       bpm: number; tone: string; tones: Record<string, string>; producerVisible: boolean;
     };

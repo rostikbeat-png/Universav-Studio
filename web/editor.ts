@@ -24,6 +24,12 @@ export interface EffectsView {
   kitNames: string[];
   waveforms: string[];
   sampleName: string;
+  // Index of the track, -1 for the master.
+  channel: number;
+  // Per effect of the rack: has an automation curve; the track that a sidechain listens to, or -1.
+  moving: boolean[];
+  sourceOf: number[];
+  sources: { name: string; index: number }[];
 }
 
 export interface AudioView {
@@ -124,6 +130,8 @@ export interface EditorActions {
   moveEffect(index: number, direction: -1 | 0 | 1): void;
   effectValue(index: number, value: number, band?: number): void;
   addEffect(id: string): void;
+  effectNumber(index: number, name: string, value: number): void;
+  effectSource(index: number, source: number): void;
   compareLimiter(index: number): void;
   showVst(): void;
   editorView(): EditorView;

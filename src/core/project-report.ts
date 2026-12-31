@@ -56,6 +56,11 @@ export function projectChanges(a: ReportSong, b: ReportSong, { t, section, sound
     if ((x.pan ?? 0) !== (y.pan ?? 0)) add(`${name} · ${t('Панорама', 'Pan')}`, pct(x.pan ?? 0), pct(y.pan ?? 0));
     if (!same(x.rack, y.rack)) add(`${name} · ${t('Ефекти', 'Effects')}`, chain(x.rack), chain(y.rack),
       chain(x.rack) === chain(y.rack) ? t('Змінено налаштування.', 'Settings changed.') : '');
+    if (!same(x.curves, y.curves)) {
+      const points = (z: typeof x) => ([['vol', t('Гучність', 'Gain')], ['pan', t('Панорама', 'Pan')]] as const)
+        .flatMap(([k, title]) => z.curves?.[k] ? [`${title}: ${z.curves[k].length}`] : []).join(', ') || '—';
+      add(`${name} · ${t('Криві автоматизації', 'Automation curves')}`, points(x), points(y));
+    }
   }
 
   b.tracks.forEach((y, i) => {

@@ -25,6 +25,7 @@ import { SoundResults } from './islands/SoundResults';
 import { LibraryHead, SoundFilters } from './islands/SoundFilters';
 import { ReferencePanel } from './islands/ReferencePanel';
 import { Mixer } from './islands/Mixer';
+import { AutomationPanel } from './islands/AutomationLane';
 import { ExportDialog } from './islands/ExportDialog';
 import { defineIsland } from './island';
 import { HelpDialog } from './islands/HelpDialog';
@@ -40,6 +41,7 @@ import { ArrangementReport, SaveNotice, ShareDialog, VstDialog } from './islands
 defineIsland('studio-help-dialog', HelpDialog);
 defineIsland('studio-export-dialog', ExportDialog);
 defineIsland('studio-mixer', Mixer);
+defineIsland('studio-automation', AutomationPanel);
 defineIsland('studio-reference', ReferencePanel);
 defineIsland('studio-sound-filters', SoundFilters);
 defineIsland('studio-sound-results', SoundResults);

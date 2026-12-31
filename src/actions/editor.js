@@ -6,9 +6,9 @@ import { arrangeSlices, audition, channel, clipEdit, current, fxChange, fxMove, 
 import { tr } from '../i18n.js';
 import { commit, latency, rec } from '../io.js';
 import { limiterCompare } from '../limiter-compare.js';
-import { $, bank, colors, copy, fx, fxnames, icons, instruments, kit, kitNames, limiter, num, pool,
-  range, sectionLabel, soundName, ton, uniq, waveforms } from '../music.js';
-import { bars, pitch, scale, secAt } from '../offline-core.ts';
+import { $, bank, colors, copy, fxnames, icons, instruments, kit, kitNames, limiter, num, pool,
+  range, sectionLabel, soundName, ton, uid, uniq, waveforms } from '../music.js';
+import { bars, effectNumbers, isMoving, newEffect, pitch, scale, secAt, sourceTrack } from '../offline-core.ts';
 import { applyNote, commitNotes, drawRoll, editPick, editor, noteH, noteSettings, quantize, rollA,
   rollB, rollDown, selection, setForce, setLength, togglePad, visibleBarCount } from '../roll.js';
 import { layerMenu, processLayers } from '../separate.js';
@@ -105,6 +105,10 @@ const editorControls = {
       instruments:t.kind === 0 || t.kind === 5 ? { drum:instruments.drum }
         : { synth:instruments.synth, fm:instruments.fm, sample:instruments.sample },
       sampleName:t.inst === 'sample' ? soundName(bank[t.sample]) : '',
+      channel:editorSettings.masterEdit ? -1 : editorSelection.track,
+      moving:channel().rack.map(isMoving),
+      sources:documentStore.project.tracks.map(({ name }, index) => ({ name, index })).filter(x => editorSettings.masterEdit || x.index !== editorSelection.track),
+      sourceOf:channel().rack.map(f => sourceTrack(documentStore.project, f)),
     };
   },
   fxChannel(master) { editorSettings.masterEdit = master; editor(); },
@@ -143,7 +147,21 @@ const editorControls = {
   },
   addEffect(id) {
     if (Object.hasOwn(fxnames, id))
-      fxChange(t => t.rack.push(id === 'limit' ? limiter() : fx(id, id === 'eq' ? 2 : .28)));
+      fxChange(t => t.rack.push(id === 'limit' ? limiter() : newEffect(id)));
+  },
+  effectNumber(index, name, value) {
+    fxChange(t => {
+      const f = t.rack[index], n = effectNumbers[f.id]?.[name];
+      if (n) f.set = { ...f.set, [name]:Math.max(n.min, Math.min(n.max, value)) };
+    });
+  },
+  // The sidechain keeps a link to the track, not its number, see tidyLinks().
+  effectSource(index, source) {
+    fxChange(t => {
+      const f = t.rack[index], from = documentStore.project.tracks[source];
+      if (f.id !== 'duck' || from === t) return;
+      if (from) f.source = from.link ??= uid(); else delete f.source;
+    });
   },
   limiterView: () => limiterCompare.view(),
   listenLimiter: key => limiterCompare.listen(key),
