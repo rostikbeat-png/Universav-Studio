@@ -1,5 +1,5 @@
 import { refreshSelection } from '../workspace.js';
-import { analyzeFile } from '../analysis.js';
+import { analyzeFile, matchTone } from '../analysis.js';
 import { live, playing } from '../audio.js';
 import { dbText, resumeRange } from '../desktop.js';
 import { adjust } from '../editor.js';
@@ -100,6 +100,7 @@ const audioControls = {
       transpose(documentStore.project, result.key, result.mode);
     });
   },
+  matchReference: result => matchTone(result).catch(fail),
   adjust: (index, field, value) => adjust(index, field, value),
   flip: (index, field) => flip(index, field),
   decibels: value => dbText(value),

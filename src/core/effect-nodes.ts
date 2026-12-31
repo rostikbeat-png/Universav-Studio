@@ -227,16 +227,16 @@ export function createDoubler(c: BaseAudioContext, f: RackEffect, mono: boolean)
 
 // Without a curve these are one WaveShaper each, see graph() in audio.js. Its shape cannot change during
 // playback, so here gains before and after a fixed shape do it. A flat curve sounds like the fixed effect.
-const shape = (c: BaseAudioContext, points: number, map: (a: number) => number) => {
+const shaper = (c: BaseAudioContext, points: number, map: (a: number) => number) => {
   const s = c.createWaveShaper(), half = (points - 1) / 2;
   s.curve = Float32Array.from({ length: points }, (_, i) => map(i / half - 1));
   return s;
 };
-const straight = (c: BaseAudioContext) => shape(c, 3, a => a);
+const straight = (c: BaseAudioContext) => shaper(c, 3, a => a);
 
 export function createMovingDrive(c: BaseAudioContext): EffectNodes {
   const input = straight(c), before = c.createGain(), after = c.createGain(), most = 7;
-  input.connect(before).connect(shape(c, 4097, a => Math.tanh(a * most))).connect(after);
+  input.connect(before).connect(shaper(c, 4097, a => Math.tanh(a * most))).connect(after);
   const force = (v: number) => 1 + v * 6;
   return { input, output: after, amount: [{ param: before.gain, map: v => force(v) / most },
     { param: after.gain, map: v => 1 / Math.sqrt(force(v)), bend: true }] };
@@ -246,7 +246,7 @@ export function createMovingCrush(c: BaseAudioContext): EffectNodes {
   const input = c.createGain(), output = c.createGain(), amount: EffectNodes['amount'] = [];
   for (let bits = 2; bits <= 13; bits++) {
     const on = c.createGain();
-    input.connect(shape(c, 4097, a => Math.round(a * 2 ** bits) / 2 ** bits)).connect(on).connect(output);
+    input.connect(shaper(c, 4097, a => Math.round(a * 2 ** bits) / 2 ** bits)).connect(on).connect(output);
     amount.push({ param: on.gain, map: v => Number(Math.round(13 - v * 11) === bits), bend: true });
   }
   return { input, output, amount };

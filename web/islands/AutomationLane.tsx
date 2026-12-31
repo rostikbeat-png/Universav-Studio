@@ -12,9 +12,9 @@ interface Props {
 }
 type Points = readonly AutomationPoint[];
 
-const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n));
+const between = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n));
 const round = (n: number, step: number) => +(Math.round(n / step) * step).toFixed(4);
-const place = (s: number) => {
+const barPlace = (s: number) => {
   const step = Math.floor(s + 1e-6);
   return [Math.floor(step / 16) + 1, Math.floor(step / 4) % 4 + 1, step % 4 + 1].join('.');
 };
@@ -60,7 +60,7 @@ function Lane({ track, param }: Props) {
   // A point stays between its neighbours.
   function move(index: number, s: number, v: number) {
     const list = [...now.current];
-    list[index] = { s: clamp(s, list[index - 1]?.s ?? 0, list[index + 1]?.s ?? Math.max(total, list[index].s)), v: clamp(v, min, max) };
+    list[index] = { s: between(s, list[index - 1]?.s ?? 0, list[index + 1]?.s ?? Math.max(total, list[index].s)), v: between(v, min, max) };
     change(list);
   }
   function remove(index: number) {
@@ -79,8 +79,8 @@ function Lane({ track, param }: Props) {
   function read(e: PointerEvent) {
     const r = box.current!.getBoundingClientRect(), snap = e.altKey ? .01 : view!.snap;
     return {
-      s: clamp(round((e.clientX - r.left) / r.width * total, snap), 0, total),
-      v: clamp(round(max - (e.clientY - r.top) / r.height * (max - min), (max - min) / 200), min, max),
+      s: between(round((e.clientX - r.left) / r.width * total, snap), 0, total),
+      v: between(round(max - (e.clientY - r.top) / r.height * (max - min), (max - min) / 200), min, max),
     };
   }
 
@@ -138,7 +138,7 @@ function Lane({ track, param }: Props) {
       const s = view!.cursor, at = points.findIndex(p => p.s >= s);
       const a = points[at < 0 ? points.length - 1 : Math.max(0, at - 1)], b = points[at < 0 ? points.length - 1 : at];
       const v = !points.length ? rest : b.s === a.s || at === 0 ? b.v : a.v + (b.v - a.v) * (s - a.s) / (b.s - a.s);
-      add(s, clamp(v, min, max));
+      add(s, between(v, min, max));
       save(now.current);
     } else {
       const index = +found.getAttribute('data-point')!, p = now.current[index], step = (max - min) / (e.shiftKey ? 10 : 100);
@@ -161,7 +161,7 @@ function Lane({ track, param }: Props) {
   const x = (s: number) => s / total * 100, y = (v: number) => (max - v) / (max - min) * 100;
   const shown = points.length ? points : [{ s: 0, v: rest }];
   const path = 'M0 ' + y(shown[0].v) + shown.map(p => `L${x(p.s)} ${y(p.v)}`).join('') + 'H100';
-  const text = (p: AutomationPoint) => place(p.s) + ' · ' + actions.automationText(track, param, p.v);
+  const text = (p: AutomationPoint) => barPlace(p.s) + ' · ' + actions.automationText(track, param, p.v);
   const at = points[active];
   return <div className={'au-lane' + (locked ? ' au-locked' : '')}>
     <div className="au-box" ref={box} role="group" tabIndex={0}

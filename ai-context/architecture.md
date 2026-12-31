@@ -40,6 +40,7 @@ Node 24 is the CI baseline. Run `npm ci` for TypeScript and Node development typ
 | `core/effects.ts` | Ids, ranges and extra numbers of rack effects, checks of the fields, links of sidechains (`tidyLinks()`). |
 | `core/effect-nodes.ts` | Sidechain, de-esser, expander, filter, utility and doubler from standard Web Audio nodes, and forms of older effects whose amount can move. |
 | `core/crossfade.ts` | Where an audio clip may overlap another one (`clipPlacement()`), the `cross` flag (`markCrossfades()`) and the equal-power envelope. |
+| `core/match-eq.ts` | Average level of eight bands and the `eq8` gains that bring the mix closer to a reference. `matchTone()` in analysis.js measures the mix and sets the master. |
 | `core/project-rows.ts` | Offline project rows in IndexedDB. Reads and writes a row in one transaction and refuses to overwrite a version that this tab did not open or write. |
 | `core/editor-selection.ts` | Track, clip, focused note and multi-selection. Selection stays out of project files and undo snapshots. Restore rechecks track and clip bounds. |
 | `core/editor-navigation.ts` | Typed owner for tab, pane, bar, scope and panel layout. All callers access editorNavigation directly. |

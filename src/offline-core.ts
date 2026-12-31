@@ -29,6 +29,7 @@ export * from './core/automation.ts';
 export * from './core/effects.ts';
 export * from './core/effect-nodes.ts';
 export * from './core/crossfade.ts';
+export * from './core/match-eq.ts';
 export * from './core/time-stretch.ts';
 export * from './core/signal-analysis.ts';
 export * from './core/sound-search.ts';

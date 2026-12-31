@@ -29,7 +29,7 @@ hosted editorSelection editorNavigation editHistory documentStore pref validMast
 projectSecs secAt copySectionToEnd createEditHistory createDocumentStore createProjectRows
 createEditorSelection createEditorNavigation midi prepareProjectImport finishProjectImport
 pitch scale sections mid nearest grooves progress transpose createProjectCommands projectChanges
-partRoles beatTone similarity audioWav analyzeMix createLimiter separateSignal
+partRoles beatTone similarity audioWav analyzeMix bandLevels createLimiter separateSignal
 `.trim().split(/\s+/);
 const state = {
   editorNavigation: 'tab pane bar scope panelState',

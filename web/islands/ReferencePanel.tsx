@@ -28,6 +28,10 @@ export function ReferencePanel() {
           <button onClick={() => actions.applyReference(result)}>
             {tr("Застосувати темп і тональність")}
           </button>
+          {result.bands && <>
+            <button onClick={() => actions.matchReference(result)}>{tr("Наблизити тембр міксу до референсу")}</button>
+            <p className="mutedText">{tr("Порівнює середню гучність восьми смуг і налаштовує еквалайзер майстра, до 6 дБ на смугу. Аранжування й динаміку не змінює.")}</p>
+          </>}
         </div>
       )}
     </>

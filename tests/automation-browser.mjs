@@ -24,6 +24,7 @@ await withStudio(async () => {
       left:await made('Left tone',(t,c)=>c?0:.5*sine(1000,t),2),
       low:await made('Side bass',(t,c)=>(c?-1:1)*.4*sine(50,t),2),
       noiseA:await made('Noise A',()=>.4*noise()),noiseB:await made('Noise B',()=>.4*noise()),
+      beat:await made('Noise beat',t=>.6*noise()*Math.exp(-12*(t%.5)),1,8),
       // A vowel with hiss from second 1 to 2.
       voice:await made('Voice',t=>.2*sine(200,t)+.1*sine(800,t)+(t>=1&&t<2?.4*(sine(7000,t)+sine(8300,t))/2:0)),
       // A loud tone for half a second, then only quiet noise.
@@ -179,6 +180,24 @@ await withStudio(async () => {
     const mean = r.levels[0];
     assert.ok(r.levels.every(v => Math.abs(v - mean) < .4) && r.old - mean > 2.5 && r.apart < 1e-5 && r.seek < -45, JSON.stringify(r));
     return 'levels ' + show(r.levels);
+  });
+
+  // ------------------------------------------------------------ match EQ
+  await check('the master equalizer comes closer to a reference in one step of undo', async () => {
+    const r = await E(`(async()=>{
+      // The reference is the same rhythm with less bass and more treble.
+      const x=song([lane('a',part(sounds.beat,0,64))]),bright=copy(x);bright.master.rack=[{id:'eq',v:4,on:true},{id:'highpass',v:.17,on:true}];
+      const reference=await bounce(bright,-1,true),target=bandLevels(reference);
+      const wrong=async()=>{const own=bandLevels(await bounce(p,-1,true)),d=target.map((v,i)=>v-own[i]),m=d.toSorted((a,b)=>a-b)[4];return Math.hypot(...d.map(v=>v-m))};
+      switchTo(x,[],false);tab='reference';refreshProject();await until(()=>document.querySelector('studio-reference input'));
+      const pick=new DataTransfer(),input=document.querySelector('studio-reference input'),buttons=()=>document.querySelectorAll('studio-reference button');
+      pick.items.add(new File([audioWav(reference)],'Reference.wav'));input.files=pick.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+      await until(()=>buttons().length===2,20000);
+      const before=await wrong();buttons()[1].click();await until(()=>p.master.rack.length,20000);
+      const after=await wrong(),rack=JSON.stringify(p.master.rack);recall();
+      return {before,after,rack,left:p.master.rack.length}})()`);
+    assert.ok(r.before > 4 && r.after < r.before * .5 && r.left === 0, JSON.stringify(r));
+    return `error over eight bands ${r.before.toFixed(1)} dB before, ${r.after.toFixed(1)} dB after`;
   });
 
   // ------------------------------------------------------------ saving and the lane

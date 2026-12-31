@@ -659,7 +659,7 @@ function schedule(
     if ((s >= start && s < end) || z === section)
       automation.push({ bar: z.start, at: late + Math.max(0, s - start) * u });
   }
-  for (const m of b.moves) movePart(m, start, end, when + m.late, u, first);
+  for (const m of b.moves ?? []) movePart(m, start, end, when + m.late, u, first);
   let kicks;
   x.tracks.forEach((t, i) => {
     const strip = b.strips[i];
