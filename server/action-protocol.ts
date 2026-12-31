@@ -55,7 +55,7 @@ const choices=[
   operation("mix",{track,field:en("pan"),value:int(-100,100)}),
   operation("mix",{track,field:en("mute","solo"),value:bool}),
   operation("fx",{track:target,effect:en("eq"),value:int(-12,12),on:bool}),
-  operation("fx",{track:target,effect:en("comp","drive","crush","chorus","flanger","phaser","delay","verb"),value:percent,on:bool}),
+  operation("fx",{track:target,effect:en("comp","drive","crush","chorus","flanger","phaser","delay","verb","deess","denoise","double"),value:percent,on:bool}),
   operation("fx",{track:target,effect:en("limit"),value:int(50,100),on:bool}),
   operation("automation",{track,bar,value:int(0,150)}),
   operation("section",{action:en("move"),section:bar,to:bar}),

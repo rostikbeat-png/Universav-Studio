@@ -36,6 +36,10 @@ Node 24 is the CI baseline. Run `npm ci` for TypeScript and Node development typ
 | `core/document-store.ts` | Owns active document, revision and session status. Normal edits preserve document identity for playback. Opening, restoring and applying an approved replacement publish a new reference. The dashboard placeholder is inactive. |
 | `core/limiter.ts` | Look-ahead peak limiter from standard Web Audio nodes. No AudioWorklet, because the server CSP allows no script URLs. |
 | `core/audio-timing.ts` | Delays of the mix in sample frames, removal of the delay from a render, and the position of the first beat inside a recorded file. |
+| `core/automation.ts` | Automation curves: value at a position, checks, moving with sections, the straight lines that playback schedules. |
+| `core/effects.ts` | Ids, ranges and extra numbers of rack effects, checks of the fields, links of sidechains (`tidyLinks()`). |
+| `core/effect-nodes.ts` | Sidechain, de-esser, expander, filter, utility and doubler from standard Web Audio nodes, and forms of older effects whose amount can move. |
+| `core/crossfade.ts` | Where an audio clip may overlap another one (`clipPlacement()`), the `cross` flag (`markCrossfades()`) and the equal-power envelope. |
 | `core/project-rows.ts` | Offline project rows in IndexedDB. Reads and writes a row in one transaction and refuses to overwrite a version that this tab did not open or write. |
 | `core/editor-selection.ts` | Track, clip, focused note and multi-selection. Selection stays out of project files and undo snapshots. Restore rechecks track and clip bounds. |
 | `core/editor-navigation.ts` | Typed owner for tab, pane, bar, scope and panel layout. All callers access editorNavigation directly. |
@@ -63,6 +67,14 @@ The smoke test first opens the unmodified production file and checks that the ed
 ## Project format
 
 Version field `v: 2`. Times are in sixteenth notes: `s` start, `d` length, `n` MIDI pitch, `v` velocity 0 to 1. One bar is 16. A project has at least 6 tracks with fixed roles. Built-in sounds have ids like `v284`. User sounds start with `u` and are described in `assets`. A project file (JSON) has their audio there as base64, a project on the server has `parts` instead, see "Storage". The exact rules are in `validate()` in `server/projects.ts`.
+
+Optional fields. A project that does not use them does not have them, and import never adds them:
+
+- `track.curves` and `master.curves`: `{ vol?: [{s, v}], pan?: [{s, v}] }`. Straight lines between the points, the first and last value hold outside them, two points at one `s` are a jump. `vol` is a factor from 0 to 1.5 on the fader, `pan` replaces the pan knob. At most 2000 points. Replace the array in an edit, do not change it in place: playback compares the array.
+- `rack[i].curve`: the same for the amount `v` of that effect. It moves with the effect.
+- `rack[i].set`: the numbers of the newer effects by name, see `effectNumbers`. A missing number has its default.
+- `rack[i].source` of a `duck` effect is the `link` of another track. Never store the number of a track: tracks move. `commit()` and import call `tidyLinks()`. It drops the link of a copied track and the source of a deleted one, so a sidechain never moves on to another track by itself.
+- `note.cross` on the later of two overlapping audio clips makes the overlap an equal-power crossfade. Without it both simply sound, as in older projects.
 
 The server entry point is `server/main.ts`. Run `npm start` to compile and start `.server-build/server/main.js`. Docker runs the compiled `server/main.js`.
 
@@ -110,13 +122,25 @@ Saving never replaces work it has not seen:
 
 - Live playback builds a per-session note index in `src/core/schedule-index.ts` before choosing the transport start time. Each note belongs to one four-step bucket by raw start position. The index stores offsets into the original array. A query expands the window for swing, preserves source order and leaves the exact time check to `schedule()`. The start of playback, seeks and loop restarts scan the notes directly to include earlier sustaining clips. Offline renders skip the index entirely.
 - Keep live edits to note timing inside `commitNotes()`. It invalidates the current array before changing notes in place. New arrays and length changes are detected automatically. The next window rebuilds just the affected track. Gain and pan changes do not discard note indexes. Each scheduling window computes automation boundaries once and shares the raw kick times across ducking strips.
-- `DynamicsCompressorNode` delays its signal by 6 ms. `mixDelays()` counts the active compressors and smooth limiters, `graph()` and `schedule()` delay the other tracks to match, and `bounce()` cuts the common delay from the start. A project without a compressor gets no extra node. A new effect with its own delay must be added to `mixDelays()`.
+- `DynamicsCompressorNode` delays its signal by 6 ms. `mixDelays()` counts the active compressors and smooth limiters, `graph()` and `schedule()` delay the other tracks to match, and `bounce()` cuts the common delay from the start. A project without a compressor gets no extra node. A new effect with its own delay must be added to `effectFrames()`, which `mixDelays()` uses.
 - A delayed track gets its sound in two ways. Samples and clips start later. Synthesized sound goes through a mono delay line before the rack. Do not put clips into a `DelayNode`: Chrome empties it when the number of channels changes, so the end of a stereo clip disappears. Do not start a synthesized kick later: its phase in Chrome depends on the place inside a block of 128 frames.
 - The panner plays a mono track 3 dB lower than a stereo one. An inserted node must therefore keep a mono track mono. `DynamicsCompressorNode` cannot, the smooth limiter does it when all sounds of the track are mono.
 - Automation, ducking and the metronome are scheduled at `when + bus.aligned`, because they act after the compensation. Notes are scheduled at `when`.
 - A take stays on the bar line. Its `from` hides the part of the file before the moment when the performer heard the first beat: output delay (`getOutputTimestamp`), input delay (`getSettings().latency`), the delay of the mix and the 6.5 ms that Chrome's Opus encoder adds without declaring it.
 - The browser does not tell which 10 ms block starts a `MediaRecorder` file. Three short probe recorders start 2.5 ms apart before the take. A probe with the same first samples got the same block.
 - The offset is measured once, when playback starts. An edit during recording restarts playback, and the rest of that take is then late by the gap.
+
+## Automation, sidechain and effects
+
+- `graph()` collects parameters that follow a curve in `bus.moves`, `schedule()` writes the part of each window. Every parameter is late by the delay of the effects before it, so curves stay on the grid of the audio. Without a curve there are no extra nodes.
+- An effect with a curve is always in the signal path, also at zero, and counts in `mixDelays()`. `inPath()` decides that for the graph and for the delays.
+- Drive, crush and limit are one `WaveShaper` whose shape cannot move. With a curve they use another set of nodes that sounds the same at a constant amount.
+- `duck` listens to the raw sound of its source, before the effects and the fader. So a muted track is a silent key, and two tracks can duck each other without a loop. A stem renders the key without its sound. The older `track.duck` for kicks stays as it is.
+- The six newer effects have no delay. An effect that has one belongs in `effectFrames()`.
+- The level detector uses a feedback loop of `DelayNode`s. `dispose()` breaks it when playback stops.
+- `denoise` is a downward expander. It lowers pauses and does not remove the noise under a voice. Do not promise more in a text.
+- Chrome sums the inputs of a node in no fixed order, so two renders of one project differ in the last bits. To prove that a change keeps the sound, compare the calls that build the graph, not only the samples.
+- `tests/automation-browser.mjs` renders all this in Chrome and edits the lane with the mouse and the keyboard.
 
 ## Limiters
 

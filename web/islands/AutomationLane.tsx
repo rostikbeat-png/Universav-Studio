@@ -32,7 +32,7 @@ function Lane({ track, param }: Props) {
   const box = useRef<HTMLDivElement>(null);
   // The newest points, also between two events of one gesture.
   const now = useRef<Points>([]);
-  const drag = useRef<{ index: number; moved: boolean; before: Points; added: boolean } | null>(null);
+  const drag = useRef<{ index: number; moved: boolean; added: boolean; gone: boolean } | null>(null);
   const press = useRef({ time: 0, index: -1 });
   const focus = useRef<number | null>(null);
   const pending = useRef<Points | null>(null);
@@ -90,11 +90,8 @@ function Lane({ track, param }: Props) {
     e.stopPropagation();
     const found = (e.target as Element).closest('[data-point]');
     let index = found ? +found.getAttribute('data-point')! : -1;
-    if (index >= 0 && press.current.index === index && e.timeStamp - press.current.time < 350) {
-      press.current.index = -1;
-      return remove(index);
-    }
-    const before = view!.points, added = index < 0;
+    // The point goes when the button is released: without its target the browser would move the focus to the page.
+    const added = index < 0, gone = !added && press.current.index === index && e.timeStamp - press.current.time < 350;
     if (added) {
       const p = read(e);
       index = add(p.s, p.v);
@@ -104,12 +101,12 @@ function Lane({ track, param }: Props) {
       change([...now.current]);
     }
     // Only a point that was there before the first press goes with a double click.
-    press.current = { time: e.timeStamp, index: added ? -1 : index };
-    drag.current = { index, moved: false, before, added };
+    press.current = { time: e.timeStamp, index: added || gone ? -1 : index };
+    drag.current = { index, moved: false, added, gone };
     box.current!.setPointerCapture(e.pointerId);
   }
   function drags(e: PointerEvent<HTMLDivElement>) {
-    if (!drag.current) return;
+    if (!drag.current || drag.current.gone) return;
     const { s, v } = read(e), p = now.current[drag.current.index];
     // A click with a trembling hand is not a move.
     if (!drag.current.moved && !drag.current.added) {
@@ -123,6 +120,7 @@ function Lane({ track, param }: Props) {
     const d = drag.current;
     drag.current = null;
     if (!d) return;
+    if (d.gone) return remove(d.index);
     if (d.moved) press.current.index = -1;
     if (d.moved || d.added) save(now.current); else setDraft(null);
   }
