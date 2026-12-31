@@ -73,7 +73,8 @@ export function ProducerChat() {
     const card = box.current?.querySelector<HTMLElement>(`[data-card="${view.focus}"]`), now = document.activeElement;
     // Somebody who writes the next wish keeps the prompt.
     if (card && (now === document.body || box.current!.contains(now)) && !(now instanceof HTMLTextAreaElement && now.value)) card.focus({ preventScroll: true });
-    card?.scrollIntoView({ block: 'nearest' });
+    // A long card begins at its first line.
+    card?.scrollIntoView({ block: card.offsetHeight > log.current!.clientHeight ? 'start' : 'nearest' });
   }, [view.focus]);
   const scroll = () => {
     const node = log.current!;
