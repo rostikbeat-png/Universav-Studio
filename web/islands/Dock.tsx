@@ -20,11 +20,11 @@ export function DockInstrument() {
 
 // Right of the notes: loudness and place of the track.
 export function DockMix() {
-  const { vol, pan } = actions.instrumentView();
+  const { vol, pan, panCurve } = actions.instrumentView();
   return <div className="dockMix">
     <Knob label={tr("Гучність")} caption={tr("Гучність")} value={vol} min={0} max={1.35} step={.01} rest={.7} size={52}
       text={actions.decibels} onPreview={value => actions.previewLevel('vol', value)} onCommit={value => actions.trackLevel('vol', value)}/>
-    <Knob label={tr("Панорама")} caption={tr("Панорама")} value={pan} min={-1} max={1} step={.01} rest={0} size={52}
+    <Knob label={tr("Панорама")} caption={tr("Панорама")} value={pan} min={-1} max={1} step={.01} rest={0} size={52} curve={panCurve ? tr("Панорамою керує крива автоматизації") : undefined}
       text={panText} onPreview={value => actions.previewLevel('pan', value)} onCommit={value => actions.trackLevel('pan', value)}/>
   </div>;
 }

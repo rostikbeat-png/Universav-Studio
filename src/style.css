@@ -163,7 +163,6 @@ time {
 .flex,
 .row,
 header,
-.brand,
 .head {
   display: flex;
   align-items: center;
@@ -188,12 +187,6 @@ header,
 }
 .padded {
   padding: 16px;
-}
-.sep {
-  width: 1px;
-  height: 24px;
-  background: var(--line);
-  margin: 0 6px;
 }
 details {
   border-top: 1px solid var(--line);
@@ -310,7 +303,4 @@ dialog::backdrop {
 }
 #saveNotice p {
   margin: 6px 0 10px;
-}
-.onlySmall {
-  display: none;
 }

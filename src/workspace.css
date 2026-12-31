@@ -212,20 +212,6 @@ button.producerToggle.on {
 .pager b {
   font-size: 12px;
 }
-.tips p {
-  color: #bcc1c9;
-}
-.shortcuts {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 8px;
-}
-.shortcuts kbd {
-  background: #272a2f;
-  text-align: center;
-  padding: 4px;
-  border-radius: 4px;
-}
 .page > .padded {
   padding: 24px;
   gap: 18px;
@@ -257,11 +243,6 @@ button.producerToggle.on {
     --label: 211px;
   }
 }
-@media (max-width: 1050px) {
-  .brand strong {
-    font-size: 15px;
-  }
-}
 @media (max-width: 739px) {
   :root{
     --label: 137px;
@@ -275,15 +256,6 @@ button.producerToggle.on {
   }
   header {
     padding-top: 6px;
-  }
-  .brand strong {
-    font-size: 14px;
-  }
-  .brand > svg {
-    width: 27px;
-  }
-  .brand {
-    gap: 5px;
   }
   .page > .padded {
     padding: 13px;
@@ -360,88 +332,19 @@ button.producerToggle.on {
 }
 
 /* CoProducer starts with composition; mixer edits stay in their own mode. */
-.creationTabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; background:#101114; border:1px solid var(--line); padding:4px; border-radius:12px; margin-bottom:11px; }
-.creationTabs button { min-width:0; justify-content:center; padding:7px 4px; min-height:38px; border:1px solid transparent; background:transparent; color:var(--sub); font-size:11px; gap:5px; line-height:1.2; text-wrap:balance; }
-.creationTabs button.active { color:var(--ac); background:#1c2949; border-color:#4a505a; }
-.creationTabs button svg { flex:none; }
-#talk .mixSelect { gap:6px; padding:10px; }
-.mixSelect .providerState { display:flex; align-items:flex-start; gap:6px; font-size:11px; }
 .providerState span { border:1px solid #d5ab73; border-radius:50%; width:7px; height:7px; margin-top:5px; flex:none; background:#d5ab7366; }
 .providerState.ready span { background:var(--ac); border-color:var(--ac); }
-.creationDesk .creationIntro { background:linear-gradient(150deg,#162039,#16181b 68%); border:1px solid #22335a; border-radius:12px; padding:13px 12px; }
-.creationIntro .creationEyebrow { font-size:9px; color:var(--ac); font-weight:750; letter-spacing:1px; }
-.creationIntro h2 { font-size:19px; line-height:1.25; letter-spacing:-.3px; margin:4px 0 6px; }
-.creationIntro p { font-size:12px; color:var(--sub); margin:0; line-height:1.5; }
-.creationDesk #mixForm { gap:10px; }
-.creationDesk #mixPrompt { background:#121316; border-color:#4d535e; border-radius:10px; min-height:100px; line-height:1.5; padding:10px; }
-.creationDesk #mixPrompt:focus { border-color:var(--ac); }
-.creationFields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
-.creationFields label { display:grid; min-width:0; gap:4px; font-size:11px; color:var(--sub); }
-.creationFields input, .creationFields select { width:100%; min-width:0; max-width:100%; font-size:12px; padding:7px 5px; }
-.creationDesk #mixSend, .creationDesk #mixApprove, .postCreate .primary { color:#0e1424; background:var(--ac); border-color:transparent; min-height:40px; }
-.creationDesk #mixSend:disabled, .creationDesk #mixApprove:disabled { opacity:.4; }
-.creationDesk .bubble { margin:4px 0 6px; background:#191b1e; border-color:#34373e; }
 .creationSummary { display:flex; flex-direction:column; gap:3px; border-bottom:1px solid var(--line); padding-bottom:7px; }
 .creationSummary strong { font-size:15px; }
 .creationSummary span { color:var(--sub); font-size:11px; font-variant-numeric:tabular-nums; }
-.energyPreview { display:flex; align-items:end; height:39px; gap:3px; margin:2px 0; border-bottom:1px solid #3a3e46; }
-.energyPreview span { flex:var(--units) 1 0; height:var(--energy); min-width:3px; background:linear-gradient(0deg,#585f6b,var(--ac)); border-radius:3px 3px 0 0; }
-.sectionPlan { list-style:none; padding:0; margin:0; display:grid; gap:5px; }
-.sectionPlan li { display:grid; grid-template-columns:39px minmax(0,1fr); align-items:center; gap:8px; padding:5px 0; border-bottom:1px solid #2b2e33; margin:0; }
-.sectionPlan li b { color:#e7e9ec; display:block; font-size:12px; }
-.sectionPlan li small { display:block; font-size:11px; }
-.sectionBars { color:#a5abb6; font:10px ui-monospace,Consolas,monospace; }
-.creationRoles { display:flex; flex-wrap:wrap; gap:4px; margin:3px 0; }
-.creationRoles span { border:1px solid #33363d; border-radius:5px; background:#192541; color:#71aef4; padding:2px 6px; font-size:10px; }
-.postCreate { display:grid; gap:7px; padding:8px; background:#1a1c1f; border:1px solid #3d4149; border-radius:10px; }
 #producerStatus { color:#e0e6f4; font-size:12px; overflow-wrap:anywhere; }
 
-#talk:has(.creationDesk) .contextLine { display:none; }
-#talk:has(.creationDesk) { padding-top:11px; }
-.creationOptions { border:1px solid #32363c; border-radius:9px; background:#191b1e; }
-.creationOptions summary { padding:8px 10px; font-size:11px; }
-.creationOptions .creationFields { padding:0 10px 10px; }
-@media (max-height:820px) {
-  #talk .mixSelect { padding:8px; gap:4px; margin-bottom:8px; }
-  .creationDesk .creationIntro { padding:9px; }
-  .creationIntro h2 { font-size:16px; }
-  .creationDesk #mixPrompt { min-height:84px; height:84px; }
-  .creationDesk #mixForm { gap:8px; }
-}
 
 /* CoProducer studio actions: compact tabs, legible forms and measured-result cards. */
-.creationTabs button {display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;line-height:1.15;min-height:44px;white-space:normal;overflow-wrap:anywhere}
-.creationTabs button svg {width:15px;height:15px}
-.studioDesk {min-width:0;gap:10px}
-.studioDesk .creationIntro {background:linear-gradient(150deg,#162039,#16181b 68%);border:1px solid #22335a;border-radius:12px;padding:12px}
-.studioDesk select, .studioDesk textarea, .studioDesk input {min-width:0;max-width:100%}
-.studioDesk #studio-op, .studioDesk #studio-engine {width:100%;font-size:12px;padding:7px;min-height:36px;border-color:#4d535e}
-.studioDesk textarea {width:100%;resize:vertical;min-height:86px;padding:9px;white-space:pre-wrap;overflow-wrap:anywhere}
-.studioDesk #studio-send, .studioDesk #studio-approve {background:var(--ac);color:#0e1424;min-height:38px;border-color:transparent;font-weight:650}
-.studioDesk #studio-send:disabled, .studioDesk #studio-approve:disabled {opacity:.45}
-.studioDesk #studio-status {color:#dae6ed;font-size:12px;overflow-wrap:anywhere}
-.studioDesk .bubble {background:#191b1e;border-color:#34373e;overflow-wrap:anywhere}
-.studioDesk ul {padding-left:17px}
-.studioDesk details {border:1px solid #32363c;border-radius:8px;padding:8px}
-.studioDesk pre {white-space:pre-wrap;overflow-wrap:anywhere;font-size:10px;line-height:1.45}
-.studioDesk small {overflow-wrap:anywhere}
-.mixDesk #talkTarget {width:100%;min-width:0;font-size:12px;padding:7px;min-height:36px;border-color:#4d535e;text-overflow:ellipsis}
 .producerTalk {gap:6px;padding:9px;border:1px solid #32363c;border-radius:9px;background:#191b1e}
 .producerTalk ol {margin:0;padding-left:17px;font-size:12px;overflow-wrap:anywhere}
 .producerTalk li span {margin-right:6px}
 .producerTalk pre {white-space:pre-wrap;overflow-wrap:anywhere;font-size:10px;line-height:1.45}
-.producerSteps {gap:6px}
-.producerSteps .row {flex-wrap:wrap}
-.partOption {gap:6px;border-top:1px solid #34373e;padding-top:9px}
-.partNotes {height:46px;padding:4px;background:#0c0d0e;border-radius:7px;color:var(--c)}
-.partNotes svg {width:100%;height:100%}
-.partPlaces {gap:4px;max-height:92px;overflow:auto}
-.studioDesk #part-track {text-overflow:ellipsis}
-.partSong .creationRoles .todo, .partSong .creationRoles .skipped {background:none;border-color:var(--line);color:var(--sub)}
-.partSong .creationRoles .current {border-color:var(--ac);color:#e7e9ec}
-.studioDesk #partEngine {width:100%;font-size:12px;padding:7px;min-height:36px;border-color:#4d535e}
-.studioDesk #partSend, .studioDesk #partNext {min-height:38px}
-.studioDesk #partStatus {color:#dae6ed;font-size:12px;overflow-wrap:anywhere}
 .producerSounds, .producerSounds .v {min-width:0}
 .producerSounds {gap:10px}
 .producerSounds select, .producerSounds input {width:100%;min-height:36px;padding:7px;font-size:12px}
@@ -454,13 +357,9 @@ button.producerToggle.on {
 .levels {margin:0;display:grid;gap:7px;font-size:12px}
 .levels dt {color:var(--sub)}
 .levels dd {margin:0;font-weight:650}
-.studioDesk #level-advice {margin:0;font-size:12px;line-height:1.5}
-.studioDesk #level-advice li {margin-bottom:5px}
-@media(max-height:820px){.studioDesk .creationIntro {padding:9px}.creationTabs button {min-height:40px}}
 
 /* A beat written by a model: its three requests, listening and saving. */
-#beatCard, #beatForm {gap:9px;min-width:0}
-#beatForm {border-top:1px solid #34373e;padding-top:9px}
+#beatCard{gap:9px;min-width:0}
 .beatSteps {list-style:none;margin:0;padding:0;display:grid;gap:5px}
 .beatSteps li {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:7px 9px;border:1px solid var(--line);border-radius:8px}
 .beatSteps li.done {border-color:#33363d;background:#192541}
@@ -468,5 +367,3 @@ button.producerToggle.on {
 .beatSteps b, .beatSteps small {display:block}
 .beatSteps .beatSounds {color:var(--text)}
 .beatListen {flex-wrap:wrap}
-.creationDesk #beatStart, .creationDesk #beatSave, .creationDesk #beatContinue {color:#0e1424;background:var(--ac);border-color:transparent;min-height:40px}
-.creationDesk #beatStart:disabled, .creationDesk #beatContinue:disabled {opacity:.4}

@@ -13,6 +13,8 @@ interface KnobProps {
   text: (value: number) => string;
   caption?: string;
   size?: number;
+  // Shown when a curve moves this control, so the dial has no effect.
+  curve?: string;
   onPreview?: (value: number) => void;
   onCommit: (value: number) => void;
 }
@@ -20,7 +22,7 @@ interface KnobProps {
 const SWEEP = 270;
 
 // A dial over a native range input: the keyboard, screen readers and one change event per gesture stay as with a slider.
-export function Knob({ id, label, value, min, max, step, rest, text, caption, size = 30, onPreview, onCommit }: KnobProps) {
+export function Knob({ id, label, value, min, max, step, rest, text, caption, size = 30, curve, onPreview, onCommit }: KnobProps) {
   const input = useRef<HTMLInputElement>(null), dial = useRef<SVGGElement>(null);
   const arc = useRef<SVGPathElement>(null), output = useRef<HTMLOutputElement>(null);
   const part = (v: number) => (v - min) / (max - min);
@@ -32,7 +34,7 @@ export function Knob({ id, label, value, min, max, step, rest, text, caption, si
     dial.current?.setAttribute('transform', `rotate(${at * SWEEP - SWEEP / 2} 20 20)`);
     arc.current?.setAttribute('stroke-dasharray', `0 ${a} ${b} 100`);
     if (output.current) output.current.textContent = text(now);
-    node.title = label + ' · ' + text(now);
+    node.title = curve || label + ' · ' + text(now);
   }
   function put(next: number) {
     const node = input.current!;
@@ -43,7 +45,7 @@ export function Knob({ id, label, value, min, max, step, rest, text, caption, si
   useLayoutEffect(paint);
   const save = () => input.current!.dispatchEvent(new Event('change', { bubbles: true }));
   const change = nativeChange(raw => onCommit(+raw), value);
-  return <span className="knob" onDoubleClick={() => { put(rest); save(); }}
+  return <span className={curve ? 'knob byCurve' : 'knob'} title={curve} onDoubleClick={() => { put(rest); save(); }}
     onPointerDown={event => {
       if (event.button) return;
       event.preventDefault();

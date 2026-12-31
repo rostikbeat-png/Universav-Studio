@@ -21,18 +21,21 @@ function Channel({ index, track, volume, color }: {
   const level = useRef<HTMLOutputElement>(null);
   const fader = useRef<HTMLInputElement>(null);
   const change = slider(index, 'vol', volume);
+  const moving = !!track?.curves?.pan?.length;
   const lockTitle = tr("Захист від продюсера і редагування");
   return (
     <div className={track ? "channel" : "channel master"} style={{ '--c': color } as CSSProperties}>
       <b>{name}</b>
       {track ? (
         <input type="range" min="-1" max="1" step=".01" defaultValue={track.pan}
-          ref={slider(index, 'pan', track.pan)} title={tr("Панорама")} aria-label={tr("Панорама ·") + " " + name}
+          ref={slider(index, 'pan', track.pan)} className={moving ? 'byCurve' : undefined}
+          title={moving ? tr("Панорамою керує крива автоматизації") : tr("Панорама")} aria-label={tr("Панорама ·") + " " + name}
           onDoubleClick={event => {
             event.currentTarget.value = '0';
             actions.adjust(index, 'pan', 0);
           }} />
-      ) : <small>{tr("Вихід · L / R")}</small>}
+      ) : <button className="masterCurve" title={tr("Криві гучності й панорами виходу")}
+        onClick={() => actions.openAutomation(-1, 'vol')}><StudioIcon name="activity" size={14}/>{tr("Автоматизація")}</button>}
       <div className="fader">
         <input type="range" min="0" max="1.35" step=".01" defaultValue={volume}
           ref={node => { fader.current = node; return change(node); }} aria-label={tr("Гучність ·") + " " + name}

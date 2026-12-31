@@ -144,7 +144,7 @@ export interface EditorActions {
   saveTrackMidi(): void;
   trackLevel(field: 'vol' | 'pan', value: number): void;
   previewLevel(field: 'vol' | 'pan', value: number): void;
-  instrumentView(): { icon: TrackIcon; group: string; sound: string; vol: number; pan: number; locked: boolean };
+  instrumentView(): { icon: TrackIcon; group: string; sound: string; vol: number; pan: number; panCurve: boolean; locked: boolean };
   instrumentList(): { current: string; groups: { id: string; label: string; items: { id: string; label: string }[] }[] };
   openInstruments(): void;
   previewInstrument(id: string): void;

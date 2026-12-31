@@ -604,7 +604,6 @@ const english = {
   "Потрібні сумісна доріжка та достатньо тактів": "Select a compatible track with enough bars",
   "Вставити фрагмент": "Paste range",
   "Пік до захисту!": "Pre-limiter peak!",
-  "Вихід · L / R": "Output · L / R",
   "Панорама ·": "Pan ·",
   "Стерео": "Stereo",
   "Гучність ·": "Volume ·",
@@ -1308,7 +1307,9 @@ const english = {
   "Сила корекції": "Amount",
   "Ціль {target} LUFS не досягнуто: вийшло {after}. Мастер додає щонайбільше 8 dB, тому підніміть фейдери міксу.": "The target of {target} LUFS was not reached: the result is {after}. The master adds 8 dB at most, so turn up the faders of the mix.",
   "Мікс і майстер": "Mix & Master",
-  "Жанр": "Genre"
+  "Жанр": "Genre",
+  "Панорамою керує крива автоматизації": "An automation curve controls the pan",
+  "Криві гучності й панорами виходу": "Volume and pan curves of the output"
 };
 
 export { english };

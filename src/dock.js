@@ -78,7 +78,7 @@ function instrumentView() {
   if (!sound && track.inst === 'sample') sound = instrumentName(track) || soundName(bank[track.sample]);
   if (!sound && track.inst === 'drum') sound = kitNames[documentStore.project.kit];
   return { icon: icons[track.kind], group: group?.label ?? tr(instruments[track.inst]), sound: sound || tr(instruments[track.inst]),
-    vol: track.vol, pan: track.pan, locked: !!track.lock };
+    vol: track.vol, pan: track.pan, panCurve: !!track.curves?.pan?.length, locked: !!track.lock };
 }
 function openInstruments() {
   if (guard()) modal(tr('Інструмент') + ' · ' + current().name, '<studio-instruments style="display:contents"></studio-instruments>');

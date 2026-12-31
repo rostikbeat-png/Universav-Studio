@@ -1,18 +1,12 @@
 
 body, body #app {background:var(--bg)}
 header {background:#070708;border-color:#1c1e22}
-.cpTools {display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 #aside #talk {background:#080809}
-#aside .mixSelect, #aside .mixDesk {background:#101113;border-color:var(--line)}
-#aside .contextLine {font-size:12px;color:#c5c9cf}
-#aside .mixSelect select, #aside textarea, #aside input, #aside select {background:#0a0a0c}
-#aside .mixDesk>form {display:flex;flex-direction:column;gap:8px}
+#aside textarea, #aside input, #aside select {background:#0a0a0c}
 #aside textarea {line-height:1.5}
-#aside .cpTools {gap:4px;margin:0 0 10px}
-.cpTools button {font-size:11px;min-height:27px;padding:4px 7px}
 @media(min-width:1051px){.workspace.flip #aside {order:-3}}
 
-.eqBands {display:flex;justify-content:space-between;gap:4px;overflow:auto}.eqBands label {display:grid;justify-items:center;gap:6px;min-width:24px;color:var(--sub);font-variant-numeric:tabular-nums;font-size:11px}.eqBands input[type=range] {writing-mode:vertical-lr;direction:rtl;width:20px;height:110px;accent-color:var(--ac)}.eqBands output {color:var(--ac)}#rangeA, #rangeB {width:7em}#sessionNote {resize:vertical;min-height:180px}@media(max-width:1050px){.cpTools .swapSide {display:none}}
+.eqBands {display:flex;justify-content:space-between;gap:4px;overflow:auto}.eqBands label {display:grid;justify-items:center;gap:6px;min-width:24px;color:var(--sub);font-variant-numeric:tabular-nums;font-size:11px}.eqBands input[type=range] {writing-mode:vertical-lr;direction:rtl;width:20px;height:110px;accent-color:var(--ac)}.eqBands output {color:var(--ac)}#rangeA, #rangeB {width:7em}#sessionNote {resize:vertical;min-height:180px}
 
 /* Studio chrome and compact controls */
 
@@ -21,34 +15,19 @@ button, input, select, textarea {font-family:inherit}
 button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visible {outline:2px solid var(--ac);outline-offset:-2px}
 
 #app>header:not(.homeHeader) {background:#070708}
-#app>header .brand strong {letter-spacing:-.4px;font-size:16px}
-#app>header .brand strong small {letter-spacing:.1em;background:transparent;color:var(--sub)}
 #app .primary, dialog .primary {color:#0a0b0c;background:#71aef4;border:1px solid #71aef4;border-radius:8px}
 #app .primary:enabled:hover, dialog .primary:enabled:hover {background:#71aef4}
 #app #ribbon {background:#0c0d0e}
 #app #browser input[type=search], #app #browser select, #app .soundModes {background:#121316;border:1px solid #25272c;border-radius:7px}
-#app .soundModes button.on, #app .creationTabs button.active {background:#16213b;color:var(--ac);border-color:#223259}
+#app .soundModes button.on{background:#16213b;color:var(--ac);border-color:#223259}
 #app .soundItem .soundName {font-weight:550;font-size:12px}
 #app .soundItem .soundName small {font-size:10px}
 #aside #talk {padding:10px 12px}
-#aside .mixSelect, #aside .mixDesk {border-radius:10px;padding:10px;gap:6px;margin:9px 0}
-#aside .mixDesk {padding:0;border:none;background:none}
-#aside .mixDesk .creationIntro {display:none}
-#aside .creationTabs button {font-size:11px;padding:6px 3px;line-height:1.3;min-height:48px}
-#aside #mixPrompt {padding:11px;min-height:110px;border:1px solid #2e3137;border-radius:10px;font-size:13px}
-#aside .engineInfo {font-size:11px;color:var(--sub)}
-#aside .engineInfo summary {padding:3px 0}
-#aside .modelGuide .locked {opacity:.6}
-#aside .engineInfo[open] {display:flex;flex-direction:column;gap:7px}
-#aside .contextLine {padding:4px 0 8px;line-height:1.5}
 #aside .head {padding-inline:12px}
-#aside #mixForm label[for=mixPrompt] {color:var(--ink);font-weight:680}
-#aside #mixForm button.primary {position:sticky;bottom:2px;box-shadow:0 4px 14px #0004}
 dialog {background:#0f1012;color:var(--ink);border:1px solid #2d3036;border-radius:15px;box-shadow:0 20px 70px #0008}
 dialog::backdrop {background:#0505069c;backdrop-filter:blur(4px)}
 dialog h2 {letter-spacing:-.35px;font-size:18px}
 dialog select {max-width:100%}
 #nativePlugin {display:block;width:100%;margin-top:5px}
 @media(min-width:1051px){#app .workspace>#aside {border-radius:10px;border:1px solid var(--line);overflow:hidden}}
-@media(max-width:739px){#app .cpTools button {min-height:34px}}
 

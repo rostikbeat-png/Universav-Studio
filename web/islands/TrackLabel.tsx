@@ -51,7 +51,7 @@ export function TrackLabel({ lane, index, recording, curve }: { lane: Lane; inde
     </div>
     <div className="laneMix">
       <Volume index={index} lane={lane}/>
-      <Knob id={'pan' + index} label={tr("Панорама ·") + ' ' + track.name} value={track.pan} min={-1} max={1} step={.01} rest={0} size={24}
+      <Knob id={'pan' + index} label={tr("Панорама ·") + ' ' + track.name} value={track.pan} min={-1} max={1} step={.01} rest={0} size={24} curve={track.curves?.pan?.length ? tr("Панорамою керує крива автоматизації") : undefined}
         text={panText} onPreview={value => actions.previewLane(index, 'pan', value)} onCommit={value => actions.adjustLane(index, 'pan', value)}/>
       <button className={effects.length ? 'fxCapsule on' : 'fxCapsule'} title={effects.join(', ') || tr("Ефекти")}
         onClick={() => actions.laneEffects(index, true)}>FX{effects.length > 0 && <b>{effects.length}</b>}</button>

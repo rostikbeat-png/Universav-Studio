@@ -154,6 +154,7 @@ input[type="range"].laneVolume { flex: 1; width: 40px; min-width: 40px; }
 .knob { position: relative; display: inline-flex; flex-direction: column; align-items: center; gap: 2px; flex: none; cursor: ns-resize; touch-action: none; user-select: none; }
 #app .knob input[type="range"] { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; margin: 0; opacity: 0; pointer-events: none; }
 .knob svg { border-radius: 50%; }
+.byCurve { opacity: .4; }
 .knob:has(input:focus-visible) svg { outline: 2px solid var(--ac); outline-offset: 1px; }
 .knob path { fill: none; stroke-width: 3; stroke-linecap: round; }
 .knobTrack { stroke: #30343d; }
