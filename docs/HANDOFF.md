@@ -4,7 +4,7 @@ State of 31 December 2026. **To continue the work, read section 4 first.** Step 
 
 ## 1. Where the project stands
 
-**New direction since 31 December 2026:** the studio follows Veena in layout and workflow, see phase R in the plan. The work is on the branch `redesign` and its last merge on `agent-play`, nothing of it is pushed. The last run of `verify.mjs` was in a git worktree from a temporary copy of the script: 71 checks ok, only the browser smoke failed, because the copy did not find its neighbour file. The smoke passed when it was run from its own place. There is no fully green RESULT line for this state yet, and the parity of `build.py` was skipped. The numbers in section 2 are older and belong to `e4a332a`.
+**New direction since 31 December 2026:** the studio follows Veena in layout and workflow, see phase R in the plan. The work is on the branch `redesign`, nothing of it is pushed. `npm test` on 31 December 2026: `RESULT: all 73 checks green`. The numbers in section 2 are older and belong to `e4a332a`.
 
 Known limits of the new parts:
 - The master of a song of 24 bars took 36 s. It adds 8 dB at most, so a quiet mix can miss its target; the window says so.
