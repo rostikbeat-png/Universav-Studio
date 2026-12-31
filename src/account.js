@@ -63,7 +63,7 @@ const localDesk = (() => {
       signal: AbortSignal.any([AbortSignal.timeout(path==="vst"?105000:qwenModels.includes(data?.model)&&['mix','blueprint','mastering','parts','assistant'].includes(path)?135000:45000),...(stop?[stop]:[])]),
     }).catch(lost);
     const value = await r.json().catch(lost);
-    if (!r.ok) throw Object.assign(Error(coProducer.engineMessage(value.error)), {status:r.status,missing:value.missing});
+    if (!r.ok) throw Object.assign(Error(coProducer.engineMessage(value.error)), {status:r.status,missing:value.missing,retry:value.retry});
     return value;
   }
   function partsOf(asset) {

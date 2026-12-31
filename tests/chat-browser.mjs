@@ -122,7 +122,7 @@ async function offline() {
     await is("[options().length,now()===old,steps(),card('parts')===document.activeElement]", [3, true, 0, true]);
     await is("options().map(o=>o.querySelectorAll('svg path').length>0)", [true, true, true]);
     await E("listenFake();press('Слухати без партії');options().forEach(o=>o.querySelector('.pc-hear').click())");
-    await is("[heard.map(([x,a,b])=>[a,b]),heard[0][0]===old,now()===old]", [Array(4).fill([64, 192]), true, true]);
+    await is("[heard.map(([x,a,b])=>[a,b]),heard[0][0]===old,now()===old]", [Array(4).fill([64, 512]), true, true]);
     await is("heard.slice(1).every(([x])=>{x=JSON.parse(x);return x.tracks[0].notes.length&&x.tracks[1].notes.length===2})", true);
     const spot = await E("(()=>{heard=[];const r=options()[2].getBoundingClientRect();return [r.x+30,r.y+20]})()");
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: spot[0], y: spot[1] });
@@ -136,7 +136,7 @@ async function offline() {
     await E('listenReal()');
     await key('Enter', 13, '\r');
     await wait('done()');
-    await is("[steps(),p.tracks[0].notes.length>0,p.tracks[0].notes.every(n=>n.s>=64&&n.s<192),editorSelection.track,options().length]", [1, true, true, 0, 0]);
+    await is("[steps(),p.tracks[0].notes.length>0,p.tracks[0].notes.every(n=>n.s>=64&&n.s<512),editorSelection.track,options().length]", [1, true, true, 0, 0]);
     await is("[lines('done')[0].startsWith('1 · Барабани · Ноти'),chips().includes('Додай акорди')]", [true, true]);
     await E('recall()');
     await is('now()===old', true);
@@ -167,7 +167,7 @@ async function offline() {
       await is("[options().length,[...card('parts').querySelectorAll('.pc-add')].some(b=>b.disabled)]", [3, false], move);
       await E("options()[0].querySelector('.pc-add').click()");
       await wait('done()&&steps()===1');
-      await is("p.tracks[2].notes.length>0&&p.tracks[2].notes.every(n=>n.s>=64&&n.s<192)", true, move);
+      await is("p.tracks[2].notes.length>0&&p.tracks[2].notes.every(n=>n.s>=64&&n.s<512)", true, move);
     }
     await open();
     await say('додай акорди');
@@ -214,8 +214,8 @@ async function offline() {
     await is('[steps(),p.tracks.length]', [0, 7], 'nothing changed');
     await E("p.key=0;p.tracks[0].notes=[0,6,10].map(s=>({n:36,s,d:1,v:.8}));0");
     await is("producerParts.options(producerParts.fit({role:'bass',track:2,from:1,to:4})).then(y=>[y.plan.options.slice(0,2).every(o=>o.notes[0][0]===0),[0,6,10].every(k=>y.plan.options[1].notes.some(n=>n[0]===k))])", [true, true], 'a rule bass follows the kicks');
-    for (const [from, to] of [[1, 17], [6, 5], [0, 4], [30, 33]])
-      await is(`producerParts.options({request:{role:'drums',track:'new',from:${from},to:${to},mode:'add'},replaced:0}).then(()=>'made',e=>e.message)`, 'Виберіть від 1 до 16 тактів у межах проєкту');
+    for (const [from, to] of [[1, 33], [6, 5], [0, 4], [30, 33]])
+      await is(`producerParts.options({request:{role:'drums',track:'new',from:${from},to:${to},mode:'add'},replaced:0}).then(()=>'made',e=>e.message)`, 'Виберіть від 1 до 128 тактів у межах проєкту');
     return made.length + ' requests';
   });
 
@@ -362,14 +362,14 @@ async function hosted() {
     await open(groq, []);
     await is("[...$('chatModel').options].filter(o=>!o.disabled).map(o=>o.value).sort()", ['', groq, plain, qwen].sort());
     await is("$('chatCost').textContent", '1 кр.');
-    await say('зроби бас тихішим');
+    await say('зроби бас теплішим');
     const text = await E("$('chatConsent').textContent");
     assert.match(text, /Groq: ваше повідомлення.*до чотирьох попередніх побажань.*вибране місце.*темп, тональність.*Без нот, аудіо, файлів, назв.*зовнішній сервіс.*1 кредит.*Не пишіть особистих даних/);
     await is('[calls.length,turn()]', [0, 'wait']);
     await shot('chat-consent.png');
     await click('consentNo');
     await is("[calls.length,/нічого не надіслано/.test(reply()),chips(),$('chatRevoke')]", [0, true, ['Спробувати за правилами'], null]);
-    await say('зроби бас тихішим');
+    await say('зроби бас теплішим');
     await is("[calls.length,!!card('consent')]", [0, true], 'asked again after a refusal');
     await click('consentYes', "card('edit')");
     await is('calls.length', 1);
@@ -397,10 +397,10 @@ async function hosted() {
 
   await check('one ordinary edit is one request with the exact contract, one approval, one undo', async () => {
     await open();
-    await say('  зроби   бас тихішим ', "card('edit')");
+    await say('  зроби   бас теплішим ', "card('edit')");
     const { request, ...body } = await last('assistant');
     assert.match(request, /^[0-9a-f-]{36}$/);
-    assert.deepEqual(body, { id: uuid, version: await E('localDesk.active().version'), model: groq, consent: 'external-free-chat-v1', prompt: 'зроби бас тихішим' });
+    assert.deepEqual(body, { id: uuid, version: await E('localDesk.active().version'), model: groq, consent: 'external-free-chat-v1', prompt: 'зроби бас теплішим' });
     await is("[now()===old,steps(),localDesk.profile().quota.remaining,reply()]", [true, 0, 7, 'Ось моя думка.']);
     const shown = await E("last().querySelector('.pc-sent pre').textContent");
     assert.deepEqual(Object.keys(JSON.parse(shown)), ['prompt', 'metadata']);
@@ -417,12 +417,12 @@ async function hosted() {
 
   await check('the conversation: results, undo and refusals go along, a quoted name stays here', async () => {
     await open();
-    await say('зроби бас тихішим', "card('edit')");
+    await say('зроби бас теплішим', "card('edit')");
     await click('editApply');
     await E('next.assistant=plan({actions:[gain(2,50)]})');
     await say('ще трохи', "card('edit')");
     let body = await last('assistant');
-    const first = said('зроби бас тихішим', 'applied: track 2 (bass) gain 80->65');
+    const first = said('зроби бас теплішим', 'applied: track 2 (bass) gain 80->65');
     assert.deepEqual([body.consent, body.context], ['external-free-chat-v1-talk', { previous: [first] }]);
     await click('editApply');
     assert.deepEqual((await last('assistant/approve')).context, { previous: [first] }, 'approved together with what was sent');
@@ -495,7 +495,7 @@ async function hosted() {
   await check('several steps: edits, a part, a tool; a list of them; skipping one goes on', async () => {
     await open();
     await E("next.assistant=plan({actions:[gain(2,65)],steps:[{op:'part',role:'chords',track:3,from:5,to:8,mode:'add',wish:'теплі акорди'},{op:'export',kind:'midi'}],next:['Додай мелодію','Зроби тихіше']})");
-    await say('зроби бас тихішим, додай теплі акорди й збережи', "card('edit')");
+    await say('зроби бас теплішим, додай теплі акорди й збережи', "card('edit')");
     await click('editApply', "card('parts')");
     await shot('chat-parts.png');
     await is("[steps(),[...last().querySelectorAll('.pc-steps li')].map(l=>l.className)]", [1, ['now', 'todo']]);
@@ -552,25 +552,32 @@ async function hosted() {
     await is("[now()===old,$('chatLog').querySelectorAll('[data-kind=edit]').length]", [true, 1], 'another wish closes a card that waits');
   });
 
-  await check('a clear wish for a part goes straight to the work; a service with a limit of a minute is not asked too early', async () => {
+  await check('a clear wish goes straight to the work; a service with a limit of a minute is asked again by itself', async () => {
     await open();
     await say('додай акорди', "card('parts')");
     await is('calls.map(c=>c[0])', ['parts'], 'one credit, not two');
     await click('partSkip');
-    await E('groqEngine.pause=61');
-    await say('додай мелодію', "last().querySelector('.pc-status').textContent.includes('один великий запит')");
-    await is('calls.length', 1);
+    // Volume and effects need no model at all.
+    await say('зроби бас тихішим', "card('edit')");
+    await click('editApply');
+    await is("p.tracks[1].vol<.8", true);
+    await say('додай реверб на бас', "card('edit')");
+    await click('editApply');
+    await is("[calls.length,p.tracks[1].rack.find(f=>f.id==='verb').on]", [1, true]);
+    await E("answers.parts=(b,json)=>json({error:'Сервіс ШІ просить зачекати',retry:60},429)");
+    await say('додай мелодію', "last().querySelector('.pc-status')?.textContent.includes('Безкоштовний ліміт')");
+    await is('calls.length', 2);
     await E("$('chatStop').click()");
     await wait('done()');
-    await is("[turn(),calls.length,/міг бути витрачений/.test(told())]", ['stopped', 1, false]);
-    await E("say('додай мелодію')");
-    await E('window.realNow=Date.now;Date.now=()=>realNow.call(Date)+62000;0');
-    await E("$('chatStop').click();say('додай акорди у вступ')");
-    await wait("card('parts')");
-    await is('calls.length', 2, 'the minute is over');
+    await is("[turn(),calls.length,/міг бути витрачений/.test(told())]", ['stopped', 2, false]);
+    await E("answers.parts=(b,json)=>{delete answers.parts;return json({error:'Сервіс ШІ просить зачекати',retry:.2},429)}");
+    await say('додай акорди у вступ', "card('parts')");
+    await is('[calls.length,calls[2][1].request!==calls[3][1].request,quota.remaining]', [4, true, 6], 'the same wish again, a new request');
     assert.deepEqual((await last('parts')).part, { track: 3, role: 'chords', from: 1, to: 4, mode: 'add' }, 'the named section');
-    await E('Date.now=realNow;groqEngine.pause=0;0');
     await click('partSkip');
+    await E("answers.parts=(b,json)=>json({error:'Сервіс ШІ просить зачекати',retry:.1},429)");
+    await say('додай мелодію', "turn()==='failed'");
+    await is('[calls.length,failed()]', [8, 'Сервіс ШІ просить зачекати'], 'three more tries, then the truth');
   });
 
   await check('errors, wrong answers and a changed song change nothing and can be tried again', async () => {
@@ -705,8 +712,6 @@ try {
     await wait("typeof hosted!=='undefined'&&hosted&&$('newLocal')");
     await E(chatHelpers);
     await E(chatSong);
-    // The limit of a minute has a check of its own.
-    await E("window.groqEngine=freeEngines.find(e=>e.id==='groq');groqEngine.pause=0");
     await E('window.allCalls=[];{const push=calls.push;calls.push=(...a)=>{allCalls.push(...a);return push.apply(calls,a)}}0');
     await hosted();
     await check('the real server would take every conversation that the page sent', async () => {

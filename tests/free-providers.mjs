@@ -132,7 +132,7 @@ const used=()=>{
   const db=new DatabaseSync(file);try{return Object.fromEntries(db.prepare('SELECT engine,attempts FROM free_engine_dispatch WHERE period=?').all(Math.floor(now/day)).map(r=>[r.engine,r.attempts]));}finally{db.close();}
 };
 try {
-  assert.deepEqual(freeModelInfo.map(m=>m.id),[qwenSmall,qwenLarge,router,'openrouter/z-ai/glm-5.3:free','openrouter/nvidia/nemotron-3.5-super-vl:free',groq20,groq120,gemini]);
+  assert.deepEqual(freeModelInfo.map(m=>m.id),[qwenSmall,qwenLarge,router,'openrouter/z-ai/glm-5.3:free','openrouter/nvidia/nemotron-3.5-super-vl:free',groq120,groq20,gemini]);
   const missing=freeEngine({...config,STUDIO_OPENROUTER_API_KEY:undefined,STUDIO_GROQ_FREE_PLAN_CONFIRMED:undefined,STUDIO_GEMINI_UNBILLED_CONFIRMED:undefined},fakeSend);
   const disabled=(await missing.engines()).slice(1);
   assert.ok(disabled.every(e=>!e.available&&e.reason));

@@ -179,8 +179,9 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
     recover(id,now);
     transaction(()=>{
       db.prepare("DELETE FROM mix_requests WHERE started<? AND state!='pending'").run(now-day);
-      const recent = db.prepare('SELECT count(*) n FROM mix_requests WHERE owner=? AND started>?').get(id,now-60000) as {n:number};
-      check(recent.n < 6,429,'До 6 запитів на хвилину');
+      const recent = db.prepare('SELECT count(*) n,min(started) first FROM mix_requests WHERE owner=? AND started>?').get(id,now-60000) as {n:number;first:number};
+      // The browser waits for these seconds and asks again.
+      if (recent.n >= 6) throw Object.assign(new Error('До 6 запитів на хвилину'),{status:429,retry:Math.max(1,Math.min(60,Math.ceil((recent.first+60000-now)/1000)))});
       if(free) {
         check(freeConfigured&&engine!==undefined&&Object.hasOwn(freeConfig!.limits,engine),403,'Free AI is disabled or not configured.');
         const quota=freeDispatchStatus(now);
@@ -222,7 +223,13 @@ export function assistant({db,clock,daily,env={},provider = configuredProvider(e
       if (typeof raw !== 'string' || Buffer.byteLength(raw)>maxBytes) throw Error();
       return JSON.parse(raw);
     } catch (e) {
-      check((e as {busy?:boolean}|undefined)?.busy!==true,429,'Сервіс ШІ просить зачекати: забагато запитів за хвилину. Спробуйте через хвилину. Кредит повернено.');
+      const {busy,retry} = (e ?? {}) as {busy?:boolean; retry?:number};
+      if (busy) {
+        // The service did no work, so a refused request does not count against the limit of the day either.
+        const engine = provider!.known?.(input.model)?.provider;
+        if (free && engine) db.prepare('UPDATE free_engine_dispatch SET attempts=attempts-1 WHERE period=? AND engine=? AND attempts>0').run(Math.floor(clock()/day),engine);
+        throw Object.assign(new Error('Сервіс ШІ просить зачекати: забагато запитів за хвилину. Спробуйте через хвилину. Кредит повернено.'),{status:429,retry});
+      }
       check(false,controller.signal.aborted?504:502,controller.signal.aborted?
         'Час очікування минув. Кредит повернено.':'Сервіс не надав план. Кредит повернено.');
     } finally {

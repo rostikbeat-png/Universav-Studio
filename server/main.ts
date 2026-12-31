@@ -254,9 +254,9 @@ export function studio({file, standalone = readFileSync(new URL('../dist/Studio.
       const data = await handle(req,res);
       if (!res.writableEnded) res.end(JSON.stringify(data));
     } catch (error) {
-      const e = error as Error & {status?:number; missing?:string[]};
+      const e = error as Error & {status?:number; missing?:string[]; retry?:number};
       res.statusCode = e.status || 500;
-      res.end(JSON.stringify({error:e.status ? e.message : 'Помилка локального сервера',missing:e.missing}));
+      res.end(JSON.stringify({error:e.status ? e.message : 'Помилка локального сервера',missing:e.missing,retry:e.retry}));
     }
   });
   server.once('close',()=>db.close());

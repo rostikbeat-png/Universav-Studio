@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { balanceActions, explainTerm, levelActions, readWish } from '../src/core/producer-wish.ts';
+import { balanceActions, effectActions, explainTerm, levelActions, readWish } from '../src/core/producer-wish.ts';
 import { assistantSnapshot } from '../src/core/song-snapshot.ts';
 import { createProjectCommands } from '../src/core/project-commands.ts';
 import { project } from './project.mjs';
@@ -17,7 +17,7 @@ jobs('перетвори наспів на ноти', { op: 'notes' });
 jobs('збалансуй доріжки', { op: 'balance' });
 jobs('виміряй гучність', { op: 'measure' });
 jobs('mix & master', { op: 'master' });
-jobs('додай барабани й бас у такти 5-12', { op: 'part', role: 'drums', from: 5, to: 12 }, { op: 'part', role: 'bass', from: 5, to: 12 });
+jobs('додай барабани й бас у такти 5-12', { op: 'part', role: 'drums', from: 5, to: 12, mode: 'add' }, { op: 'part', role: 'bass', from: 5, to: 12, mode: 'add' });
 jobs('напиши качовий бас під бочку', { op: 'part', role: 'bass' });
 jobs('rewrite the bass on track 2 bars 1 to 4', { op: 'part', role: 'bass', from: 1, to: 4, track: 2, mode: 'replace' });
 assert.deepEqual(readWish('напиши бас у приспів', [{ id: 'v', start: 0, bars: 4 }, { id: 'h', start: 4, bars: 8 }])[0], { op: 'part', role: 'bass', from: 5, to: 12, wish: 'напиши бас у приспів' });
@@ -25,6 +25,22 @@ assert.equal(readWish('add drums to the bridge', [{ id: 'v', start: 0, bars: 4 }
 jobs('Створи темний трап, 140 BPM', { op: 'beat' });
 jobs('make a lo-fi beat', { op: 'beat' });
 jobs('зроби біт у стилі Travis Scott', { op: 'beat' });
+// A new beat may be described at length, and the song that is open is a place, not the thing to make.
+jobs('зроби біт як у Дрейка, повільний, з піаніно і м\'яким басом', { op: 'beat' });
+jobs('хочу трек у стилі Travis Scott, темний, 140', { op: 'beat' });
+jobs('make a beat like Drake with piano and soft bass', { op: 'beat' });
+for (const text of ['зроби біт темним', 'зроби цей біт у стилі дрил', 'make the beat slower', 'додай гітару']) jobs(text);
+jobs('додай бас у трек', { op: 'part', role: 'bass', mode: 'add' });
+jobs('add drums to the song', { op: 'part', role: 'drums', mode: 'add' });
+jobs('зроби барабани під цей біт', { op: 'part', role: 'drums' });
+jobs('зроби мелодію більш сумною', { op: 'part', role: 'lead', mode: 'replace' });
+// An effect is not a new part, and a part with an effect is not an effect.
+const fx = (effect, change, amount, ...roles) => ({ op: 'effect', effect, change, amount, roles });
+jobs('додай реверб на мелодію', fx('verb', 'add', 25, 'lead'));
+jobs('на мелодію додай трохи дилею 40', fx('delay', 'add', 40, 'lead'));
+jobs('прибери реверб з мелодії', fx('verb', 'off', 25, 'lead'));
+jobs('add more distortion to the bass', fx('drive', 'more', 25, 'bass'));
+jobs('додай мелодію з ревербом', { op: 'part', role: 'lead', mode: 'add' });
 jobs('зроби бас тихішим', { op: 'level', up: false, roles: ['bass'] });
 jobs('make everything louder', { op: 'level', up: true, roles: [] });
 assert.equal(readWish('знайди звук: теплий бас')[0].wish, 'теплий бас');
@@ -50,9 +66,16 @@ assert.deepEqual([seen.bars, seen.sections, seen.lockedCount, seen.tracks.map(t 
 const huge = { ...song, tracks: Array.from({ length: 80 }, () => song.tracks[1]) };
 assert.ok(JSON.stringify(assistantSnapshot(huge)).length <= 2650 && assistantSnapshot(huge).omittedTracks > 0, 'a long song still fits');
 
+// The same for effects.
+const wished = text => effectActions(song, readWish(text)[0]);
+assert.deepEqual(wished('додай реверб на бас'), [{ op: 'fx', track: 2, effect: 'verb', value: 25, on: true }]);
+assert.deepEqual(wished('зроби менше ревербу на басі'), [{ op: 'fx', track: 2, effect: 'verb', value: 5, on: true }]);
+assert.deepEqual(wished('прибери реверб'), [{ op: 'fx', track: 2, effect: 'verb', value: 20, on: false }]);
+assert.deepEqual([wished('прибери дилей з баса'), wished('додай реверб на мелодію')], [[], []], 'nothing to change, no such track');
+assert.deepEqual(wished('додай компресор').map(a => a.track), ['master']);
 // Levels by the rules are ordinary commands and never touch a locked track.
 const { parse } = createProjectCommands(uk => uk);
-for (const actions of [balanceActions(song), levelActions(song, { up: true, roles: ['bass'] })]) {
+for (const actions of [balanceActions(song), levelActions(song, { up: true, roles: ['bass'] }), wished('додай реверб на бас')]) {
   assert.ok(actions.length && actions.every(a => a.track !== 3));
   assert.deepEqual(parse(actions), actions);
 }

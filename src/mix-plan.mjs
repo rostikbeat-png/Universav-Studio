@@ -27,7 +27,7 @@ const planLimits = Object.freeze({maxTokens:1536,localTokens:900,maxBytes:4096,i
 export const aiTasks = Object.freeze({
   mix:planLimits, blueprint:planLimits, actions:planLimits, mastering:planLimits,
   // One answer of the chat: a text, edits and a list of steps. Cyrillic letters take two bytes.
-  assistant:Object.freeze({maxTokens:2048,localTokens:1400,localContext:8192,maxBytes:12288,inputBytes:8192,temperature:0.3,
+  assistant:Object.freeze({maxTokens:1600,localTokens:1400,localContext:8192,maxBytes:12288,inputBytes:8192,temperature:0.3,
     consent:Object.freeze({local:true,external:externalChatConsent,paid:paidChatConsent})}),
   // Three options do not fit in the answer of the other tasks. The free Groq plan has 8000 tokens a minute for the
   // context and the answer together. The context of Ollama must hold both, or it drops the beginning.
@@ -43,7 +43,8 @@ export const aiTasks = Object.freeze({
 // pricing "conditional-free", a fixed https url, model ids that start with "<id>/". For id "abc" the server
 // then reads STUDIO_ABC_API_KEY, STUDIO_ABC_FREE_PLAN_CONFIRMED and STUDIO_FREE_ABC_DAILY_LIMIT.
 // Optional: body (extra request fields), tokenField (when the service wants "max_tokens"),
-// pause (seconds between two long requests, when the limit of a minute does not hold both).
+// pause (seconds that a long request may have to wait for the limit of a minute, only for the estimate on the screen),
+// outline (the limit of a minute counts the schema too: send a short one where a task has it).
 // Every model has a level, see levelOf() in server/ai.ts, and a name and a description for the user.
 const planTasks = Object.freeze(["mix","blueprint","actions","assistant","parts","beat"]);
 export const modelLevels = Object.freeze(["free","pro"]);
@@ -68,13 +69,14 @@ export const freeEngines = Object.freeze([
       en:"A general NVIDIA model. Track plans, whole beats, parts, mixing and commands."}},
   ]},
   {id:"groq",label:"Groq",adapter:"openai-compatible",pricing:"conditional-free",limit:30,maxLimit:100,
-    url:"https://api.groq.com/openai/v1/chat/completions",body:{reasoning_effort:"low"},pause:61,models:[
-    {id:"groq/openai/gpt-oss-20b",label:"Groq GPT-OSS 20B (conditional free tier)",level:"free",tasks:planTasks,name:"GPT-OSS 20B",about:{
-      uk:"Менша з двох моделей GPT-OSS. План треку, цілий біт, партії, мікс і команди.",
-      en:"The smaller of the two GPT-OSS models. Track plans, whole beats, parts, mixing and commands."}},
+    url:"https://api.groq.com/openai/v1/chat/completions",body:{reasoning_effort:"low"},pause:61,outline:true,models:[
+    // The first model of the list is the one that a new user gets, and the larger one understands wishes better.
     {id:"groq/openai/gpt-oss-120b",label:"Groq GPT-OSS 120B (conditional free tier)",level:"free",tasks:planTasks,name:"GPT-OSS 120B",about:{
       uk:"Більша з двох моделей GPT-OSS. План треку, цілий біт, партії, мікс і команди.",
       en:"The larger of the two GPT-OSS models. Track plans, whole beats, parts, mixing and commands."}},
+    {id:"groq/openai/gpt-oss-20b",label:"Groq GPT-OSS 20B (conditional free tier)",level:"free",tasks:planTasks,name:"GPT-OSS 20B",about:{
+      uk:"Менша з двох моделей GPT-OSS. План треку, цілий біт, партії, мікс і команди.",
+      en:"The smaller of the two GPT-OSS models. Track plans, whole beats, parts, mixing and commands."}},
   ]},
   {id:"gemini",label:"Gemini",adapter:"gemini",pricing:"conditional-free",limit:10,maxLimit:100,models:[
     {id:"gemini/gemini-3.5-flash-lite",label:"Gemini 3.5 Flash-Lite (unbilled project)",level:"free",tasks:planTasks,name:"Gemini 3.5 Flash-Lite",about:{

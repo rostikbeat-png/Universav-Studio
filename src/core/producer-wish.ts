@@ -16,6 +16,7 @@ export type ProducerJob =
   // Only words of the user start these.
   | { op: 'song' | 'clip' | 'midside' | 'describe' | 'rules' }
   | { op: 'level'; up: boolean; roles: WishRole[]; track?: number; from?: number; to?: number }
+  | { op: 'effect'; effect: string; change: 'add' | 'more' | 'less' | 'off'; amount: number; roles: WishRole[]; track?: number }
   | { op: 'variant'; kind: 'scheme' | 'sounds' | 'notes' }
   | { op: 'explain'; term: string }
   | { op: 'open'; page: 'library' | 'online' | 'reference' | 'import' | 'record' | 'brief' | 'history' };
@@ -28,13 +29,34 @@ const wishRoles: readonly [WishRole, RegExp][] = [
   ['lead', says('мелод|лід(?!\\p{L})|melod|lead(?!\\p{L})')], ['atmosphere', says('атмосфер|пад(?:и|ів)?(?!\\p{L})|atmospher|pads?(?!\\p{L})')],
   ['percussion', says('перкус|шейкер|percuss|shaker')],
 ];
-const writes = says('додай|допиши|напиши|склади|створи|зроби|згенер|придумай|перепиши|заміни|потріб|хочу|треба|дай|add|write|make|create|compose|generate|rewrite|replace|need|want|give');
+const writes = says('додай|допиши|напиши|склади|створи|зроби|згенер|придумай|перепиши|заміни|потріб|хочу|треба|дай|сделай|создай|add|write|make|create|compose|generate|rewrite|replace|need|want|give');
 const rewrites = says('перепиши|заміни|rewrite|replace');
-const songs = says('біт(?!\\p{L})|трек(?!\\p{L})|пісн|композиці|beat(?!\\p{L})|song|track(?! \\d)|instrumental|інструментал');
+const adds = says('додай|допиши|add(?!\\p{L})');
+const songs = says('б[іи]т(?!\\p{L})|бітик|бітос|трек(?!\\p{L})|пісн|композиці|beat(?!\\p{L})|song|track(?! \\d)|instrumental|інструментал');
+// "Додай бас у трек", "drums for the song": the song is the place here, not the thing to make.
+const inSong = /(?<!\p{L})(?:у|в|на|до|для|під|із|зі|з|in|into|to|for|on|of|from|under)\s+(?:(?:the|this|my|цей|цю|цього|цій|цьому|мій|мою|моєму|моїй|весь|всю|усю)\s+)?(?:біт|трек|пісн|композиц|інструментал|beat|song|track(?! \d)|instrumental)\p{L}*/giu;
 // A song that is here already: "зроби цей трек темнішим". Only a word for something new makes it another wish.
-const edits = says('(?:цю|цей|цього|цій|мою|мій)(?!\\p{L})|\\p{L}+ш(?:им|ими|ою|ий|а|е|у|і)(?!\\p{L})|більш|менш|(?:this|my|more|less|better)(?!\\p{L})|\\w+er(?!\\p{L})');
+const edits = says('(?:цю|цей|цього|цій|мою|мій)(?!\\p{L})|\\p{L}+ш(?:им|ими|ою|ий|а|е|у|і)(?!\\p{L})|більш|менш|(?:біт|трек|пісню)\\s+\\p{L}+(?:им|ою)(?!\\p{L})|the (?:beat|song|track)(?!\\p{L})|(?:this|my|more|less|better)(?!\\p{L})|\\w+er(?!\\p{L})');
 const fresh = says('створи|згенер|нов(?:ий|у) |create|generate|new ');
 const asks = says('що таке|що означає|навіщо|поясни|розкажи про|what is|what does|what are|explain|why ');
+
+// The usual amount of an effect, in percent.
+const effects: readonly [string, RegExp, number][] = [
+  ['verb', says('ревер|reverb'), 25], ['delay', says('диле[йюяї]|деле[йюяї]|ехо(?!\\p{L})|delay|echo'), 25], ['comp', says('компрес|compress'), 40],
+  ['drive', says('дисторш|сатурац|овердрайв|distort|saturat|overdrive'), 25], ['chorus', says('хорус'), 30], ['flanger', says('фл[ае]нжер|фл[ае]нджер|flanger'), 30],
+  ['phaser', says('ф[ае]й?зер|phaser'), 30], ['crush', says('біткраш|bit ?crush'), 25],
+];
+// "Реверб на мелодію" is an effect, "мелодія з ревербом" is a part. Words like "more" always mean the effect.
+function readEffect(text: string, roles: WishRole[]): ProducerJob[] {
+  const found = effects.find(([, words]) => words.test(text));
+  if (!found) return [];
+  const at = text.search(found[1]), change = says('прибери|забери|вимкни|видали|remove|turn off|delete').test(text) ? 'off' as const :
+    says('менш|зменш|слабш|less|weaker').test(text) ? 'less' as const : says('більш|збільш|сильніш|more|stronger').test(text) ? 'more' as const : 'add' as const;
+  const between = text.slice(0, at).split(/(?<!\p{L})(?:додай|постав|накинь|увімкни|зроби|хочу|дай|add|put|make|give|want)(?!\p{L})/iu).at(-1)!;
+  if (change === 'add' && wishRoles.some(([, words]) => words.test(between))) return [];
+  const amount = +(/(?<!\p{N})(\d{1,3})(?!\p{N})/u.exec(text.slice(at))?.[1] ?? 0);
+  return [{ op: 'effect', effect: found[0], change, amount: amount <= 100 && amount || found[2], roles, ...only(namedPlace(text)) }];
+}
 
 // Short facts for a chat without a model.
 const terms: readonly [string, RegExp, string, string][] = [
@@ -110,13 +132,16 @@ export function readWish(text: string, sections?: WishSections): ProducerJob[] {
   // "Бас під бочку" is a bass: what it goes with is not a part to write.
   const wanted = text.replace(/(?<!\p{L})(?:під|до|for|under|to match)\s+(?:the\s+)?\p{L}+/giu, '');
   const roles = wishRoles.filter(([, words]) => words.test(wanted)).map(([role]) => role);
+  const effect = readEffect(text, roles);
+  if (effect.length) return effect;
   if (has('тихіш|гучніш|голосніш|quieter|louder|softer'))
     return [{ op: 'level', up: has('гучніш|голосніш|louder'), roles, ...namedPlace(text, sections) }];
-  if (roles.length && writes.test(text) && !songs.test(text) && !has('темніш|darker|інш.*мелод|new melody')) {
-    const place = namedPlace(text, sections), mode = rewrites.test(text) ? 'replace' as const : undefined;
+  const alone = wanted.replace(inSong, ' '), song = songs.test(text.replace(inSong, ' ')), added = adds.test(text);
+  if (roles.length && writes.test(text) && (!song || added) && !has('темніш|darker|інш.*мелод|new melody')) {
+    const place = namedPlace(text, sections), mode = rewrites.test(text) || edits.test(alone) ? 'replace' as const : added ? 'add' as const : undefined;
     return roles.slice(0, 3).map(role => ({ op: 'part' as const, role, ...place, ...(mode ? { mode } : {}), wish: text }));
   }
-  if ((parseRequest(text).fresh || songs.test(text) && writes.test(text)) && (fresh.test(text) || !edits.test(text))) return [{ op: 'beat', wish: text }];
+  if (!added && (parseRequest(text).fresh || song && writes.test(text)) && (fresh.test(text) || !edits.test(text))) return [{ op: 'beat', wish: text }];
   return [];
 }
 const only = ({ track }: { track?: number }) => track ? { track } : {};
@@ -132,6 +157,21 @@ export function levelActions(project: WishSong, { up, roles, track }: { up: bool
     return from ? sections.map(z => ({ op: 'automation', track: n, bar: z.start + 1, value: next(t.auto[z.start] ?? 1, 150) })) :
       [{ op: 'mix', track: n, field: 'gain', value: next(t.vol, 135) }];
   }).slice(0, 16);
+}
+
+// An effect on the named tracks. Without a name space goes to the tracks that keep the low end clean, the rest to the whole mix.
+export function effectActions(project: WishSong, { effect, change, amount, roles, track }: Omit<Extract<ProducerJob, { op: 'effect' }>, 'op'>) {
+  const space = effect === 'verb' || effect === 'delay', named = !!track || roles.length > 0;
+  const fits = (t: WishSong['tracks'][number], i: number) => track ? i + 1 === track : named ? roles.includes(trackRole(t) as WishRole) :
+    space && change === 'add' ? !['drums', 'bass'].includes(trackRole(t)) && t.notes.length > 0 : t.rack.some(f => f.id === effect && f.on);
+  const strips = [...project.tracks.flatMap((t, i) => !t.lock && fits(t, i) ? [{ track: i + 1 as number | 'master', rack: t.rack }] : []),
+    ...(!named && !(space && change === 'add') ? [{ track: 'master' as const, rack: project.master.rack }] : [])];
+  return strips.flatMap(({ track, rack }): object[] => {
+    const old = rack.find(f => f.id === effect && f.on), now = Math.round((old?.v ?? 0) * 100);
+    if (!old && change !== 'add' && !(change === 'more' && (named || track === 'master'))) return [];
+    const value = change === 'off' ? now : change === 'less' ? Math.max(5, now - 15) : old && change === 'more' ? Math.min(100, now + 15) : Math.max(amount, now);
+    return [{ op: 'fx', track, effect, value, on: change !== 'off' }];
+  }).slice(0, 12);
 }
 
 // Levels that usually work as a start, by what a track plays. A person decides after listening.

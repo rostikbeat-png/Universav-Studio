@@ -1,6 +1,6 @@
 import { request } from 'node:http';
 import {actionModelSchema,actionRules} from './action-protocol.ts';
-import {assistantInstructions,assistantSchema} from './assistant-protocol.ts';
+import {answerEnding,assistantInstructions,assistantOutline,assistantSchema} from './assistant-protocol.ts';
 import {partInstructions,partSchema} from './part-protocol.ts';
 import {beatInstructions,beatSchema} from './beat-protocol.ts';
 import type {FreeRequest as ProviderRequest,FreeEngineEntry,Protocol} from './free-providers.ts';
@@ -51,6 +51,7 @@ The wish can be in any language, with slang, typos or few words. Understand what
 - The wish may name an artist, a producer, a song or a scene. Recall how that music usually sounds and choose the nearest
   genre, its typical tempo, key and mode, the energy and the leading instrument of the intro, the main part and the outro.
   Take the style only: the result is new music, not a copy of a song.
+- "focus" is a role: a piano or a guitar is chords, a voice, a flute or a bell is lead.
 - When something is not said, choose what fits the wish best. A mood, a place or a situation is also a wish.
 - "article": the exact title of the English Wikipedia article about the artist, producer or music genre that the wish names, for example
   "Travis Scott", "Future (rapper)" or "Phonk". Correct typos and other alphabets. When the wish names none, "".
@@ -76,6 +77,7 @@ import {masterModelSchema,masterModelInstruction} from '../src/mix-plan.mjs';
 const protocol: Protocol = {
   schemas:{mix:mixSchema,blueprint:blueprintAnswerSchema,actions:actionModelSchema,assistant:assistantSchema,parts:partSchema,beat:beatSchema,mastering:masterModelSchema},
   instructions:{mix:instructions,blueprint:originalInstructions,actions:actionInstructions,assistant:assistantInstructions,parts:partInstructions,beat:beatInstructions,mastering:masterModelInstruction},
+  outlines:{assistant:assistantOutline},ending:{assistant:answerEnding},
 };
 export function ollama(env: NodeJS.ProcessEnv) {
   const host = env.STUDIO_AI_HOST === 'host.docker.internal' ? 'host.docker.internal' : '127.0.0.1';

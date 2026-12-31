@@ -140,13 +140,14 @@ Closed in step 6.1: overwriting between two tabs, server saves without a retry, 
 
 ### AI producer, not proven yet
 
-- The chat (`/api/assistant`, 31 December 2026) has had no real request to any model. The size of a request was measured with fakes: about 7449 tokens at most together with the answer.
+- The chat (`/api/assistant`) was tried on 31 December 2026 with both real Groq models, about thirty wishes in a real browser. A question, settings, an effect, new drums or bass, a sadder melody, "like Travis Scott" and a new beat go the right way now. The small model still picks a wrong genre at times (drill for Drake). Nobody has judged the notes by ear.
+- Groq gets the actions as a list in the rules and only an outline as the schema (`assistantOutline`), about 2500 tokens instead of 3600. Other services get the full schema. `answerEnding()` adds a hint for wishes that small models misread.
 - Real requests to Groq (2026-12-28, both GPT-OSS models, about twenty) work for a new track, parts, mix and commands. Nobody has judged the music by ear. Gemini and OpenRouter have not been tried.
 - Groq does not hold a model to the schema: it checks the answer afterwards. `server/plan-repair.ts` and `repairActions()` fix small slips, then the strict check runs as before. Actions that cannot be done are dropped and named in the preview.
 - Any wish passes, also "in the style of" an artist (the owner's decision). `server/brief.ts` stops only links, addresses and file names. The instructions ask for the style and new notes, but nothing checks that a melody does not resemble a known one.
 - After the plan of "Create track" the user chooses who writes the notes: the model (steps A.9a to A.9e) or the built-in generator. With the generator two artists of one genre sound close.
-- The free Groq plan may allow about 8000 tokens a minute. The answer of a part reserves 4096, so the chat waits before a second request to Groq within a minute and shows the time.
-- The model sees one phrase of at most 4 bars. In a longer range the phrase repeats, and later chords are not taken into account.
+- The free Groq plan allows 8000 tokens a minute for a model and has a limit of the day too. A refused request (429) costs no credit and no daily count. The server passes `retry` seconds (from `Retry-After`, at most 90, or from its own limit of six requests a minute), and the chat and the beat wait and ask again, three times at most.
+- The model sees one phrase of at most 4 bars. In a longer range (up to 128 bars) the phrase repeats, and later chords are not taken into account. A replaced part stays silent in whole sections where it was silent.
 - One key of the site serves all users: 30 Groq requests a day by default, 8 a day per account. The terms of the free plans for serving other people were not checked. AI stays off when `STUDIO_HTTPS_ORIGIN` is set.
 - The song list in "step by step" recognises a part by the kind of the track. After a reload a bass on a plain synth track counts as a melody.
 

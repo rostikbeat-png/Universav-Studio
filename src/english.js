@@ -837,7 +837,7 @@ const english = {
   "Сервіс ШІ просить зачекати: забагато запитів за хвилину. Спробуйте через хвилину. Кредит повернено.": "The AI service asks to wait: too many requests this minute. Try again in a minute. Credit refunded.",
   "Усі доріжки захищено": "All tracks locked",
   "Некоректний запит на партію": "Invalid part request",
-  "Виберіть від 1 до 16 тактів у межах проєкту": "Choose 1 to 16 bars inside the project",
+  "Виберіть від 1 до 128 тактів у межах проєкту": "Choose 1 to 128 bars inside the project",
   "Для заміни виберіть наявну доріжку": "Choose an existing track to replace notes",
   "Виберіть розблоковану MIDI-доріжку, що підходить до партії": "Choose an unlocked MIDI track that suits the part",
   "У вибраних тактах немає нот для заміни": "The chosen bars have no notes to replace",

@@ -69,7 +69,10 @@ for (const bad of [null, {}, { edits: [] }, { edits: [null] }, { edits: [{ index
 // New track.
 assert.deepEqual(validateBlueprint(repairBlueprint({ ...blueprint, genre: ' Dark Trap', tempo: '220', bars: 40 })),
   { ...blueprint, genre: 'dark trap', tempo: 180, bars: 32 });
-for (const bad of [null, {}, { ...blueprint, genre: 'polka' }, { ...blueprint, key: 'H' }, { ...blueprint, url: 'x' }])
+// A model names the instrument instead of its role, and flats instead of sharps.
+assert.deepEqual(validateBlueprint(repairBlueprint({ ...blueprint, key: 'Bb', mode: 'Minor', intro: { energy: 'Low', focus: 'piano' }, main: { energy: 'very high', focus: '808 bass' }, outro: { energy: 'mid', focus: 'vocals' } })),
+  { ...blueprint, key: 'A#', mode: 'minor', intro: { energy: 'low', focus: 'chords' }, main: { energy: 'high', focus: 'bass' }, outro: { energy: 'medium', focus: 'lead' } });
+for (const bad of [null, {}, { ...blueprint, intro: 'piano' }, { ...blueprint, main: { focus: 'bass', energy: 'low', url: 'x' } }, { ...blueprint, genre: 'polka' }, { ...blueprint, key: 'H' }, { ...blueprint, url: 'x' }])
   assert.throws(() => validateBlueprint(repairBlueprint(bad)));
 
 // Parts.

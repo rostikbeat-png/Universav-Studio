@@ -71,10 +71,9 @@ const producerBeat = (() => {
     const y=beat;
     Object.assign(y,{error:"",stopping:false});
     try {
-      for(const step of steps) {
-        y.step=step;y.until=coProducer.readyAt(y.model);
-        if(y.until>Date.now()){y.state="waiting";refresh();await sleep(y.until);}
-        if(y.stopping)break;
+      for(let i=0,tries=1;i<steps.length&&!y.stopping;) {
+        const step=steps[i];
+        y.step=step;
         if(localDesk.profile()?.id!==y.user)throw Error(t("Обліковий запис змінився.","The account changed."));
         if(!coProducer.modelAvailable(y.model,"beat"))throw Error(t("Модель зараз недоступна. Спробуйте пізніше.","The model is not available now. Try again later."));
         if(!credits())throw Error(tr("Кредити вичерпано"));
@@ -84,11 +83,12 @@ const producerBeat = (() => {
           const result=await localDesk.api("beat","POST",{model:y.model,consent:aiTasks.beat.consent.external,prompt:y.brief,request:crypto.randomUUID(),beat:request});
           if(result.model!==y.model)throw Error(tr("Модель не збігається"));
           y.parts=[...request.written,...validateBeat({parts:result.parts},request).parts];
-        } finally {
-          coProducer.used(y.model);
-          await localDesk.refresh().catch(()=>{});
-        }
-        if(y.stopping)break;
+          i++;tries=1;
+        } catch(e) {
+          // The limit of a minute: the service says when to come again, and the refused request costs nothing.
+          if(!e?.retry||tries++>3)throw e;
+          if(!y.stopping){y.until=Date.now()+(e.retry+1)*1000;y.state="waiting";refresh();await sleep(y.until);}
+        } finally {await localDesk.refresh().catch(()=>{});}
       }
     } catch(e){y.error=tr(e.message);}
     y.state=y.filled||!missing().length?"ready":"stopped";

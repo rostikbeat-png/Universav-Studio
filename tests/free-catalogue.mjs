@@ -61,7 +61,7 @@ try {
   }
   assert.deepEqual([parts.maxTokens,parts.localTokens,parts.maxBytes,parts.inputBytes],[4096,4096,16384,8192]);
   assert.deepEqual(parts.consent,{local:true,external:'external-free-notes-v1',paid:'openai-paid-v1-notes'});
-  assert.deepEqual([assistant.maxTokens,assistant.maxBytes,assistant.inputBytes],[2048,12288,8192]);
+  assert.deepEqual([assistant.maxTokens,assistant.maxBytes,assistant.inputBytes],[1600,12288,8192]);
   assert.deepEqual(assistant.consent,{local:true,external:'external-free-chat-v1',paid:'openai-paid-v1-chat'});
   assert.deepEqual([beat.maxTokens,beat.maxBytes,beat.inputBytes,beat.consent.external],[4096,16384,8192,'external-free-beat-v2']);
 
@@ -97,7 +97,7 @@ try {
   assert.deepEqual(read(file,"SELECT name FROM sqlite_master WHERE name='free_daily_dispatch'"),[]);
   const a=fixture(file,owner),b=fixture(file,'member@studio.invalid');
   const me=async cookie=>call('me',cookie),ai=async cookie=>(await me(cookie)).ai;
-  const ownerAi=await ai(a),guestAi=await ai(b),usable=['groq/openai/gpt-oss-20b','groq/openai/gpt-oss-120b','demo/plain-1'];
+  const ownerAi=await ai(a),guestAi=await ai(b),usable=['groq/openai/gpt-oss-120b','groq/openai/gpt-oss-20b','demo/plain-1'];
   assert.deepEqual(ownerAi.models,usable);assert.deepEqual(guestAi.models,usable);
   assert.deepEqual(guestAi.modelInfo,ownerAi.modelInfo);
   assert.equal((await me(a)).owner,true);assert.equal((await me(b)).owner,false);

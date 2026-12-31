@@ -9,6 +9,8 @@ type PartEvent = import('./project.d.ts').Note;
 
 export const partRoles = ['drums', 'bass', 'chords', 'lead', 'atmosphere', 'percussion'] as const;
 export const partFeels = ['simple', 'groovy', 'busy', 'calm', 'tense', 'bright'] as const;
+// A part may cover a whole song: a phrase of up to four bars is written once and repeated.
+export const partBars = 128;
 export type PartRole = typeof partRoles[number];
 export type PartFeel = typeof partFeels[number];
 // Track and bars are one-based, `to` is inclusive.
@@ -59,8 +61,8 @@ export function validatePartRequest(project: PartSong, request: unknown): PartRe
   const { track, role, from, to, mode } = request;
   partCheck(partRoles.includes(role as PartRole) && (mode === 'add' || mode === 'replace'), 'Некоректний запит на партію');
   const length = bars(project);
-  partCheck(partInteger(from, 1, length) && partInteger(to, from, Math.min(length, from + 15)),
-    'Виберіть від 1 до 16 тактів у межах проєкту');
+  partCheck(partInteger(from, 1, length) && partInteger(to, from, Math.min(length, from + partBars - 1)),
+    'Виберіть від 1 до 128 тактів у межах проєкту');
   const checked = request as PartRequest;
   if (track === 'new') {
     partCheck(mode === 'add', 'Для заміни виберіть наявну доріжку');
@@ -208,12 +210,16 @@ export function applyPartOption(
   partCheck(lane && (track !== 'new' || !lane.lock && !lane.notes.length && !lane.takes.length &&
     lane.inst !== 'audio' && (lane.inst === 'drum') === isPartDrum(role)), 'Нова доріжка не підходить до партії');
 
+  // A whole section where the replaced part was silent stays silent: a break without drums is a part of the song.
+  const silent = mode === 'add' ? [] : project.sections.filter(z => z.start >= from - 1 && z.start + z.bars <= to &&
+    !lane.notes.some(n => partReplaced(n, request) && n.s >= z.start * 16 && n.s < (z.start + z.bars) * 16));
+  const rests = (s: number) => silent.some(z => s >= z.start * 16 && s < (z.start + z.bars) * 16);
   const added: PartEvent[] = [];
   for (const [start, pitch, length, velocity] of notes) {
     // Another note of the same pitch would stop this one in a MIDI file, so it ends there.
     const next = Math.min(...notes.filter(n => n[1] === pitch && n[0] > start).map(n => n[0]), start + length);
     for (let s = first + start; s < end; s += loop)
-      added.push({ s, n: pitch, d: Math.min(next - start, end - s), v: velocity / 127 });
+      if (!rests(s)) added.push({ s, n: pitch, d: Math.min(next - start, end - s), v: velocity / 127 });
   }
   const kept = mode === 'replace' ? lane.notes.filter(n => !partReplaced(n, request)) : lane.notes;
   const others = project.tracks.reduce((sum, t) => sum + (t === lane ? 0 : t.notes.length) + t.takes.length, 0);
@@ -225,6 +231,7 @@ export function applyPartOption(
   const clips = trackRegions(lane, project.sections).filter(r => r.start <= to && r.start + r.bars >= from - 1);
   const fresh: { start: number; bars: number }[] = [];
   for (const z of project.sections) {
+    if (silent.includes(z)) continue;
     const stop = Math.min(to, z.start + z.bars);
     for (let b = Math.max(from - 1, z.start), open = false; b < stop; b++) {
       if (clips.some(r => b >= r.start && b < r.start + r.bars)) open = false;

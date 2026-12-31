@@ -1,19 +1,18 @@
 import { localDesk } from './account.js';
 import { previewPart } from './audio.js';
 import { coProducer } from './coproducer.js';
-import { midiRegions } from './desk.js';
 import { current } from './editor.js';
 import { language, tr } from './i18n.js';
 import { commit, rec } from './io.js';
 import { clamp, colors, copy, create, range, sectionLabel, seed, uniq } from './music.js';
-import { applyPartOption, bars, containsBar, partRoles, pick, pitch, rand, validatePartRequest, validateParts } from './offline-core.ts';
+import { applyPartOption, bars, partBars, partRoles, pick, pitch, rand, validatePartRequest, validateParts } from './offline-core.ts';
 import { documentStore, editorNavigation, editorSelection, editorSettings, hosted } from './state.js';
 
 // A part of the song in three options. The options come from a model through the server or from the
 // built-in generator. The project changes only in choose(), with one commit. What was asked and which options are
 // on the screen is kept by the chat, see producer-chat.js.
 const producerParts = (() => {
-  const LONGEST=16, PHRASE=4;
+  const PIECE=16, PHRASE=4;
   const t=(uk,en)=>language==="en"?en:uk;
   // New tracks made from options here, for a role that a person may change later.
   let written=[], owner=null;
@@ -22,20 +21,25 @@ const producerParts = (() => {
     calm:t("Спокійний","Calm"),tense:t("Напружений","Tense"),bright:t("Світлий","Bright")})[feel];
   const span=r=>r.from===r.to?tr("Такт ")+r.from:tr("Такти ")+r.from+"–"+r.to;
   const stale=()=>t("Проєкт змінився. Ці варіанти вже не діють, підготуйте нові.","The project changed. These options no longer apply, prepare new ones.");
-  // Sections in pieces of at most 16 bars, one request covers no more.
+  // For the song step by step: sections in pieces of at most 16 bars.
   function places() {
-    return documentStore.project.sections.flatMap(z=>range(Math.ceil(z.bars/LONGEST)).map(i=>({
-      from:z.start+i*LONGEST+1, to:z.start+Math.min(z.bars,(i+1)*LONGEST), label:z.title||sectionLabel(z)
+    return documentStore.project.sections.flatMap(z=>range(Math.ceil(z.bars/PIECE)).map(i=>({
+      from:z.start+i*PIECE+1, to:z.start+Math.min(z.bars,(i+1)*PIECE), label:z.title||sectionLabel(z)
     })));
   }
-  function selectedClip() {
-    const lane=current();
-    const clip=lane.inst==="audio"?null:midiRegions(lane).find(r=>containsBar(r,editorNavigation.bar));
-    if(!clip)return null;
-    const from=clip.start+LONGEST*Math.floor((editorNavigation.bar-clip.start)/LONGEST)+1;
-    return {from,to:Math.min(clip.start+clip.bars,from+LONGEST-1)};
+  // Without named bars a part is for the whole song: the bars where this part already plays, or for a new one everything
+  // between the intro and the outro.
+  function whole(role,track,drums) {
+    const {tracks,sections}=documentStore.project, plays=(lane,i)=>!lane.lock&&lane.inst!=="audio"&&(lane.inst==="drum")===drums&&
+      (track?i+1===track:lane.kind===partRoles.indexOf(role))&&lane.notes.some(n=>!n.src);
+    const lane=plays(current(),editorSelection.track)?current():tracks.find(plays);
+    if(lane) {
+      const starts=lane.notes.filter(n=>!n.src).map(n=>Math.floor(n.s/16)+1);
+      return {from:starts.reduce((a,b)=>Math.min(a,b)),to:starts.reduce((a,b)=>Math.max(a,b))};
+    }
+    const inner=sections.filter(z=>z.plain||z.id!=="i"&&z.id!=="f"), list=inner.length&&role!=="atmosphere"?inner:sections;
+    return {from:list[0].start+1,to:list.at(-1).start+list.at(-1).bars};
   }
-  const place=()=>selectedClip()||places().find(z=>editorNavigation.bar>=z.from-1&&editorNavigation.bar<z.to)||places()[0];
   // A note belongs to the bars where it begins, as in the shared checks.
   const notesIn=(lane,r)=>lane.notes.filter(n=>!n.src&&n.s>=(r.from-1)*16&&n.s<r.to*16).length;
   function hasPart(role,r) {
@@ -47,16 +51,17 @@ const producerParts = (() => {
   // Makes a full request from a wish that names only a role. Bars without notes get a new part, notes are rewritten.
   // `cut`: the chosen place is longer than one request.
   function fit({role,track,from,to,mode}) {
-    const {project}=documentStore, last=bars(project), auto=from?{from,to:to??from}:place(), drums=role==="drums"||role==="percussion";
-    const start=clamp(auto.from,1,last), end=clamp(auto.to,start,last), r={role,from:start,to:Math.min(end,start+LONGEST-1)};
+    const {project}=documentStore, last=bars(project), drums=role==="drums"||role==="percussion", auto=from?{from,to:to??from}:whole(role,track,drums);
+    const start=clamp(auto.from,1,last), end=clamp(auto.to,start,last), r={role,from:start,to:Math.min(end,start+partBars-1)};
     const make=track=>({track,role,from:r.from,to:r.to,mode:track!=="new"&&notesIn(project.tracks[track-1],r)?"replace":"add"});
     const allowed=request=>{try{return !!validatePartRequest(project,request);}catch{return false;}};
     const list=project.tracks.flatMap((lane,i)=>!lane.lock&&lane.inst!=="audio"&&(lane.inst==="drum")===drums&&allowed(make(i+1))?[i+1]:[]);
     let chosen=track??"";
     if(chosen!=="new"&&!list.includes(chosen)) {
+      // A second bass or beat over the first one is a mess, so without a clear "add" the present one is written anew.
       const own=list.filter(n=>project.tracks[n-1].kind===partRoles.indexOf(role)), selected=editorSelection.track+1;
       const free=n=>!notesIn(project.tracks[n-1],r);
-      chosen=mode==="replace"&&!own.includes(selected)?own.find(n=>!free(n))??own[0]:own.includes(selected)?selected:own.find(free);
+      chosen=mode==="add"?own.find(free):mode==="replace"&&!own.includes(selected)?own.find(n=>!free(n))??own[0]:own.includes(selected)?selected:own.find(free)??(role==="drums"||role==="bass"?own[0]:undefined);
       chosen??="new";
     }
     const request=make(chosen);

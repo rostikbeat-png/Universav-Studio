@@ -84,6 +84,8 @@ export type ActionPlan = SchemaValue<typeof actionSchema>;
 // repairActions() turns the answer back.
 const gridNames: Record<string,number>={"1/32":0.5,"1/16":1,"1/8":2,"1/4":4};
 const selectors=["action","field","effect"];
+// Usual names of effects that models write instead of the short ones.
+const effectNames: Record<string,string>={reverb:"verb",compressor:"comp",compression:"comp",distortion:"drive",saturation:"drive",overdrive:"drive",bitcrusher:"crush",echo:"delay",equalizer:"eq",limiter:"limit",deesser:"deess"};
 const opOf=(c: typeof choices[number])=>c.properties.op.enum[0];
 export const actionModelSchema=obj({
   actions:{type:"array",minItems:0,maxItems:12,items:{anyOf:choices.map(c=>{
@@ -98,13 +100,23 @@ export const actionModelSchema=obj({
   skipped:actionSchema.properties.skipped
 });
 
+// The same list in a few words, for a service that counts every word of the schema against the limit of a minute.
+// It is made from the schema, so the two cannot differ.
+const brief=(s: Schema): string=>"anyOf" in s?s.anyOf.map(brief).join("|"):"enum" in s?s.enum.join("|"):
+  "minimum" in s?s.minimum+".."+s.maximum:s.type==="boolean"?"true|false":"";
+export const actionList=(actionModelSchema.properties.actions.items.anyOf as readonly {properties: Record<string,Schema>}[]).map(({properties:{op,...fields}})=>
+  brief(op)+" {"+Object.entries(fields).map(([k,s])=>["track","from","to","bar","section","bars"].includes(k)&&"minimum" in s?k:k+": "+brief(s)).join(", ")+"}").join("\n");
+
 // What the actions mean. Two tasks have them: "actions" and "assistant".
+const actionStyle=" A named artist or style tells the direction: do the tempo, swing, levels, effects and sounds that fit it.";
 export const actionRules=`"role" says what a track plays. Use one-based numeric existing track, section and bar indexes; do not address omitted locked tracks or invent track indexes. Actions run in order: after a section action, section and bar numbers mean the changed song. For whole-range note changes set from=1 and to=the last bar.
-Understand any language, slang and typos. For a vague wish choose sensible values. A named artist or style tells the direction: do the tempo, swing, levels, effects and sounds that fit it.
+Understand any language, slang and typos. For a vague wish choose sensible values.${actionStyle}
 section_move/copy/insert put it at position "to", counted in the resulting order; copy variation none|humanize|octave; section_resize sets "bars"; section_kind changes intro/verse/chorus/drop/bridge/outro. With lockedCount>0 use no tempo, key, swing or section action except section_kind.
 dropout: drop silences a track in bars from..to, restore brings it back. sound changes a synth/fm/sample track, kit a drum track: 0 trap, 1 drill/phonk, 2 boom bap, 3 live, 4 lo-fi, 5 house. fade: seconds, for an audio clip at bar. rename: "quoted" stands for the name the user wrote in quotes; the project takes only "quoted".
 skipped: one reason for each part of the wish that no action does: new_notes, audio_edit, sound_search, lyrics, time_signature (always 4/4), locked, too_many (over 12 actions), unclear, unsupported. Otherwise []. Never replace an impossible wish with another action.
 Copy a clip or a section only when asked.`;
+// The chat can also write notes, so a style means more there than settings, see assistant-protocol.ts.
+export const chatActionRules=actionRules.replace(actionStyle,"");
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === "object" && !Array.isArray(v);
@@ -183,6 +195,7 @@ function fit(v: unknown,s: Schema,amount: boolean): unknown {
 function readAction(raw: Record<string,unknown>) {
   const [,name,choice]=/^(mix|fx|section)_(\w+)$/.exec(String(raw.op))??[,String(raw.op),"set"];
   const value: Record<string,unknown>={...raw,op:name};
+  if(typeof raw.effect==="string")value.effect=effectNames[raw.effect.trim().toLowerCase()]??raw.effect;
   if(name==="quantize"&&typeof raw.grid==="string")value.grid=gridNames[raw.grid]??numeric(raw.grid);
   for(const c of choices){
     if(opOf(c)!==name)continue;

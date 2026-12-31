@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { applyPartOption, partContext, partFeels, partLoop, partRoles, partSchema, validatePartRequest, validateParts } from '../src/core/part-options.ts';
+import { applyPartOption, partBars, partContext, partFeels, partLoop, partRoles, partSchema, validatePartRequest, validateParts } from '../src/core/part-options.ts';
 import { trackRegions } from '../src/core/clip-regions.ts';
 import { originalFocus } from '../src/mix-plan.mjs';
 
@@ -34,7 +34,10 @@ assert.deepEqual([partSchema.properties.options.minItems, partSchema.properties.
 const refuse = (extra, message, x = song()) => assert.throws(() => validatePartRequest(x, request(extra)), message);
 assert.deepEqual(validatePartRequest(song(), request()), request());
 assert.doesNotThrow(() => validatePartRequest(song(), request({ from: 5, to: 20 })));
-for (const bad of [{ from: 0 }, { to: 0 }, { from: 5 }, { to: 17 }, { from: 18, to: 21 }, { from: 1.5 }, { to: '4' }]) refuse(bad, /тактів/);
+for (const bad of [{ from: 0 }, { to: 0 }, { from: 5 }, { to: 21 }, { from: 18, to: 21 }, { from: 1.5 }, { to: '4' }]) refuse(bad, /тактів/);
+const long = { ...song(), sections: [{ id: 'v', start: 0, bars: 200 }] };
+assert.doesNotThrow(() => validatePartRequest(long, request({ to: partBars })), 'one phrase for a whole song');
+refuse({ to: partBars + 1 }, /128 тактів/, long);
 for (const bad of [{ role: 'vocal' }, { role: 'toString' }, { mode: 'mix' }, { extra: 1 }]) refuse(bad, /Некоректний запит/);
 for (const bad of [null, [], 'x', {}]) assert.throws(() => validatePartRequest(song(), bad), /Некоректний запит/);
 for (const bad of [{ track: 0 }, { track: 8 }, { track: 1.5 }, { track: '4' }, { track: 5 }, { track: 6 }, { track: 1 },
@@ -169,5 +172,12 @@ for (const [x, r, option, made] of [
   assert.throws(() => applyPartOption(x, request(r), option, made));
   assert.deepEqual(x.tracks.map(t => [t.notes.length, t.regions]), count);
 }
+
+// A break without this part stays a break, and the sections around it get the new notes.
+const broken = song(), beats = broken.tracks[0];
+broken.sections = [{ id: 'v', start: 0, bars: 4 }, { id: 'b', start: 4, bars: 4 }, { id: 'h', start: 8, bars: 4 }];
+beats.notes = [note(0, 36), note(130, 36)];
+applyPartOption(broken, request({ track: 1, role: 'drums', from: 1, to: 12, mode: 'replace' }), { feel: 'simple', notes: [[0, 36, 1, 100]] });
+assert.deepEqual(beats.notes.map(n => n.s), [0, 128]);
 
 console.log('PASS part options: request rules, hostile plans, private context with a size limit, repeated phrase, replaced notes and clips');

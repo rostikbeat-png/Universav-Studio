@@ -90,17 +90,24 @@ const producerChat = (() => {
         if(answer==="yes")producerConsent.give(id,kind);
         return answer==="no"?null:answer;
       },
-      // Another request right now would be refused by a service with a limit of a minute. Stop ends the waiting too.
-      async room(id) {
-        const until=coProducer.readyAt(id);
-        if(until<=Date.now())return;
-        y.phase(t("Сервіс приймає один великий запит на хвилину. Надішлю о ","The service takes one long request a minute. I send it at ")+new Date(until).toLocaleTimeString(language));
-        await new Promise((resolve,reject)=>{
-          const timer=setTimeout(resolve,until-Date.now());
-          y.signal.addEventListener("abort",()=>{clearTimeout(timer);reject(y.signal.reason);},{once:true});
-        });
+      // A free service has a limit of a minute. It refuses a request that is over it, for no credit, and says when to come
+      // again. Stop ends the waiting too.
+      async patient(request) {
+        for(let tries=1;;tries++) {
+          try {return await request();}
+          catch(e) {
+            if(!e?.retry||tries>3||y.signal.aborted)throw e;
+            const {phase}=msg, until=Date.now()+(e.retry+1)*1000;
+            y.phase(t("Безкоштовний ліміт сервісу на цю хвилину вичерпано. Повторю сам о ","The free limit of the service for this minute is used up. I try again at ")+new Date(until).toLocaleTimeString(language));
+            await new Promise((resolve,reject)=>{
+              const timer=setTimeout(resolve,until-Date.now());
+              y.signal.addEventListener("abort",()=>{clearTimeout(timer);reject(y.signal.reason);},{once:true});
+            });
+            y.phase(phase);
+          }
+        }
       },
-      async quota(id) {coProducer.used(id);await localDesk.refresh().catch(()=>y.note("info",t("Баланс кредитів не оновлено.","The credit balance was not updated.")));},
+      async quota() {await localDesk.refresh().catch(()=>y.note("info",t("Баланс кредитів не оновлено.","The credit balance was not updated.")));},
       applied(before,title,change,model="") {
         const mark={state:"applied",edit:editHistory.past.at(-1),before:JSON.stringify(before),title};
         msg.changes.push(mark);
@@ -206,13 +213,16 @@ const producerChat = (() => {
 
   const wishes=text=>readWish(text,documentStore.project.sections);
   // Jobs that need no question to a model: most of them only open or measure something here, and a clear wish for a new
-  // part or beat goes straight to the work and saves a credit. A long or a double wish is not one of them.
+  // part, beat, effect or level goes straight to the work and saves a credit. A long or a double wish is not one of them,
+  // but a description of a new beat may be long: "a beat like Drake, slow, with a piano and a soft bass".
   const plain=["song","clip","midside","export","master","measure","analyse","open","stems","notes"];
   function direct(text) {
     const jobs=wishes(text), op=jobs.length===1?jobs[0].op:"";
-    if(text.length>60||/(?<![\p{L}])(?:і|й|та|and|then|потім)(?![\p{L}])/iu.test(text)||op!=="beat"&&/[,;]/.test(text))return null;
+    if(op==="beat")return /(?<!\p{L})(?:then|потім|після цього)(?!\p{L})/iu.test(text)?null:jobs;
+    if(text.length>60||/(?<![\p{L}])(?:і|й|та|and|then|потім)(?![\p{L}])/iu.test(text)||/[,;]/.test(text))return null;
+    if(op==="effect"||op==="level")return (jobs[0].roles.length||jobs[0].track)&&!/(?<!\p{L})(?:біт|beat)(?!\p{L})/iu.test(text)?jobs:null;
     const made=op==="part"&&/^\s*(?:додай|допиши|напиши|склади|придумай|згенеруй|перепиши|add|write|compose|generate|rewrite)(?!\p{L})/iu.test(text);
-    return made||op==="beat"||plain.includes(op)?jobs:null;
+    return made||plain.includes(op)?jobs:null;
   }
   async function understand(y) {
     const {text}=y, id=coProducer.model;
@@ -264,7 +274,7 @@ const producerChat = (() => {
     let result;
     y.sending=true;
     try {result=await localDesk.api(route,"POST",{id:project,version,model:id,...body,...coProducer.talkFields(id,task,context),request:crypto.randomUUID()},y.signal);}
-    finally {if(!y.closed)y.sending=false;await y.quota(id);}
+    finally {if(!y.closed)y.sending=false;await y.quota();}
     y.signal.throwIfAborted();
     const current=()=>{const now=localDesk.active();return coProducer.sameProject(stamp)&&now?.id===project&&now.version===version;};
     if(!current())throw Error(t("Поки модель відповідала, проєкт змінився. Надішліть побажання ще раз.","The project changed while the model was answering. Send the wish again."));
@@ -289,10 +299,9 @@ const producerChat = (() => {
   async function byModel(y,id) {
     const {msg}=y, {prompt,name}=coProducer.withoutName(y.text.trim().replace(/\s+/g," "));
     if(!await y.permit(id,"chat"))return declined(y);
-    await y.room(id);
     const context=await talk(y,id,"assistant");
     y.sent(id,{prompt,...(context?{context}:{}),metadata:assistantSnapshot(documentStore.project)});
-    const answer=await ask(y,"assistant",id,{prompt},"assistant",context), {plan}=answer, service=coProducer.serviceOf(id);
+    const answer=await y.patient(()=>ask(y,"assistant",id,{prompt},"assistant",context)), {plan}=answer, service=coProducer.serviceOf(id);
     if(!["actions","skipped","steps","next"].every(k=>Array.isArray(plan[k]))||typeof plan.reply!=="string")throw Error(t("Неприпустимий план моделі.","Invalid model plan."));
     y.say(plan.reply);
     y.next(plan.next.map(label=>({label})));
@@ -314,10 +323,9 @@ const producerChat = (() => {
   async function byMixer(y,id) {
     const prompt=y.text.trim().replace(/\s+/g," ");
     if(!await y.permit(id,"chat"))return declined(y);
-    await y.room(id);
     const context=await talk(y,id,"mix");
     y.sent(id,{prompt,...(context?{context}:{}),metadata:mixSnapshot(documentStore.project)});
-    const answer=await ask(y,"mix",id,{prompt},"mix",context), plan=validateMix(answer.plan,documentStore.project);
+    const answer=await y.patient(()=>ask(y,"mix",id,{prompt},"mix",context)), plan=validateMix(answer.plan,documentStore.project);
     const mix=producerJobs.mix(y,plan,answer.approve);
     y.memo=producerTalk.remember(coProducer.serviceOf(id),prompt,mix.memo);
     y.say(t("Ця модель уміє лише гучність, панораму й вимкнення доріжок. Ось її план.","This model can only change levels, panning and mute. Here is its plan."));

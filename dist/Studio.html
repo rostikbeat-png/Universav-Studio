@@ -1861,7 +1861,7 @@ SOFTWARE.
 		actions: planLimits,
 		mastering: planLimits,
 		assistant: Object.freeze({
-			maxTokens: 2048,
+			maxTokens: 1600,
 			localTokens: 1400,
 			localContext: 8192,
 			maxBytes: 12288,
@@ -1999,17 +1999,8 @@ SOFTWARE.
 			url: "https://api.groq.com/openai/v1/chat/completions",
 			body: { reasoning_effort: "low" },
 			pause: 61,
+			outline: true,
 			models: [{
-				id: "groq/openai/gpt-oss-20b",
-				label: "Groq GPT-OSS 20B (conditional free tier)",
-				level: "free",
-				tasks: planTasks,
-				name: "GPT-OSS 20B",
-				about: {
-					uk: "Менша з двох моделей GPT-OSS. План треку, цілий біт, партії, мікс і команди.",
-					en: "The smaller of the two GPT-OSS models. Track plans, whole beats, parts, mixing and commands."
-				}
-			}, {
 				id: "groq/openai/gpt-oss-120b",
 				label: "Groq GPT-OSS 120B (conditional free tier)",
 				level: "free",
@@ -2018,6 +2009,16 @@ SOFTWARE.
 				about: {
 					uk: "Більша з двох моделей GPT-OSS. План треку, цілий біт, партії, мікс і команди.",
 					en: "The larger of the two GPT-OSS models. Track plans, whole beats, parts, mixing and commands."
+				}
+			}, {
+				id: "groq/openai/gpt-oss-20b",
+				label: "Groq GPT-OSS 20B (conditional free tier)",
+				level: "free",
+				tasks: planTasks,
+				name: "GPT-OSS 20B",
+				about: {
+					uk: "Менша з двох моделей GPT-OSS. План треку, цілий біт, партії, мікс і команди.",
+					en: "The smaller of the two GPT-OSS models. Track plans, whole beats, parts, mixing and commands."
 				}
 			}]
 		},
@@ -4963,7 +4964,7 @@ SOFTWARE.
 		const { track, role, from, to, mode } = request;
 		partCheck(partRoles.includes(role) && (mode === "add" || mode === "replace"), "Некоректний запит на партію");
 		const length = bars(project);
-		partCheck(partInteger(from, 1, length) && partInteger(to, from, Math.min(length, from + 15)), "Виберіть від 1 до 16 тактів у межах проєкту");
+		partCheck(partInteger(from, 1, length) && partInteger(to, from, Math.min(length, from + 128 - 1)), "Виберіть від 1 до 128 тактів у межах проєкту");
 		const checked = request;
 		if (track === "new") {
 			partCheck(mode === "add", "Для заміни виберіть наявну доріжку");
@@ -5012,10 +5013,12 @@ SOFTWARE.
 		const first = (from - 1) * 16, end = to * 16, loop = partLoop(request) * 16;
 		const lane = track === "new" ? newTrack : project.tracks[track - 1];
 		partCheck(lane && (track !== "new" || !lane.lock && !lane.notes.length && !lane.takes.length && lane.inst !== "audio" && lane.inst === "drum" === isPartDrum(role)), "Нова доріжка не підходить до партії");
+		const silent = mode === "add" ? [] : project.sections.filter((z) => z.start >= from - 1 && z.start + z.bars <= to && !lane.notes.some((n) => partReplaced(n, request) && n.s >= z.start * 16 && n.s < (z.start + z.bars) * 16));
+		const rests = (s) => silent.some((z) => s >= z.start * 16 && s < (z.start + z.bars) * 16);
 		const added = [];
 		for (const [start, pitch, length, velocity] of notes) {
 			const next = Math.min(...notes.filter((n) => n[1] === pitch && n[0] > start).map((n) => n[0]), start + length);
-			for (let s = first + start; s < end; s += loop) added.push({
+			for (let s = first + start; s < end; s += loop) if (!rests(s)) added.push({
 				s,
 				n: pitch,
 				d: Math.min(next - start, end - s),
@@ -5029,6 +5032,7 @@ SOFTWARE.
 		const clips = trackRegions(lane, project.sections).filter((r) => r.start <= to && r.start + r.bars >= from - 1);
 		const fresh = [];
 		for (const z of project.sections) {
+			if (silent.includes(z)) continue;
 			const stop = Math.min(to, z.start + z.bars);
 			for (let b = Math.max(from - 1, z.start), open = false; b < stop; b++) if (clips.some((r) => b >= r.start && b < r.start + r.bars)) open = false;
 			else if (open) fresh[fresh.length - 1].bars++;
@@ -5801,12 +5805,72 @@ SOFTWARE.
 		["atmosphere", says("атмосфер|пад(?:и|ів)?(?!\\p{L})|atmospher|pads?(?!\\p{L})")],
 		["percussion", says("перкус|шейкер|percuss|shaker")]
 	];
-	var writes = says("додай|допиши|напиши|склади|створи|зроби|згенер|придумай|перепиши|заміни|потріб|хочу|треба|дай|add|write|make|create|compose|generate|rewrite|replace|need|want|give");
+	var writes = says("додай|допиши|напиши|склади|створи|зроби|згенер|придумай|перепиши|заміни|потріб|хочу|треба|дай|сделай|создай|add|write|make|create|compose|generate|rewrite|replace|need|want|give");
 	var rewrites = says("перепиши|заміни|rewrite|replace");
-	var songs = says("біт(?!\\p{L})|трек(?!\\p{L})|пісн|композиці|beat(?!\\p{L})|song|track(?! \\d)|instrumental|інструментал");
-	var edits = says("(?:цю|цей|цього|цій|мою|мій)(?!\\p{L})|\\p{L}+ш(?:им|ими|ою|ий|а|е|у|і)(?!\\p{L})|більш|менш|(?:this|my|more|less|better)(?!\\p{L})|\\w+er(?!\\p{L})");
+	var adds = says("додай|допиши|add(?!\\p{L})");
+	var songs = says("б[іи]т(?!\\p{L})|бітик|бітос|трек(?!\\p{L})|пісн|композиці|beat(?!\\p{L})|song|track(?! \\d)|instrumental|інструментал");
+	var inSong = /(?<!\p{L})(?:у|в|на|до|для|під|із|зі|з|in|into|to|for|on|of|from|under)\s+(?:(?:the|this|my|цей|цю|цього|цій|цьому|мій|мою|моєму|моїй|весь|всю|усю)\s+)?(?:біт|трек|пісн|композиц|інструментал|beat|song|track(?! \d)|instrumental)\p{L}*/giu;
+	var edits = says("(?:цю|цей|цього|цій|мою|мій)(?!\\p{L})|\\p{L}+ш(?:им|ими|ою|ий|а|е|у|і)(?!\\p{L})|більш|менш|(?:біт|трек|пісню)\\s+\\p{L}+(?:им|ою)(?!\\p{L})|the (?:beat|song|track)(?!\\p{L})|(?:this|my|more|less|better)(?!\\p{L})|\\w+er(?!\\p{L})");
 	var fresh = says("створи|згенер|нов(?:ий|у) |create|generate|new ");
 	var asks = says("що таке|що означає|навіщо|поясни|розкажи про|what is|what does|what are|explain|why ");
+	var effects = [
+		[
+			"verb",
+			says("ревер|reverb"),
+			25
+		],
+		[
+			"delay",
+			says("диле[йюяї]|деле[йюяї]|ехо(?!\\p{L})|delay|echo"),
+			25
+		],
+		[
+			"comp",
+			says("компрес|compress"),
+			40
+		],
+		[
+			"drive",
+			says("дисторш|сатурац|овердрайв|distort|saturat|overdrive"),
+			25
+		],
+		[
+			"chorus",
+			says("хорус"),
+			30
+		],
+		[
+			"flanger",
+			says("фл[ае]нжер|фл[ае]нджер|flanger"),
+			30
+		],
+		[
+			"phaser",
+			says("ф[ае]й?зер|phaser"),
+			30
+		],
+		[
+			"crush",
+			says("біткраш|bit ?crush"),
+			25
+		]
+	];
+	function readEffect(text, roles) {
+		const found = effects.find(([, words]) => words.test(text));
+		if (!found) return [];
+		const at = text.search(found[1]), change = says("прибери|забери|вимкни|видали|remove|turn off|delete").test(text) ? "off" : says("менш|зменш|слабш|less|weaker").test(text) ? "less" : says("більш|збільш|сильніш|more|stronger").test(text) ? "more" : "add";
+		const between = text.slice(0, at).split(/(?<!\p{L})(?:додай|постав|накинь|увімкни|зроби|хочу|дай|add|put|make|give|want)(?!\p{L})/iu).at(-1);
+		if (change === "add" && wishRoles.some(([, words]) => words.test(between))) return [];
+		const amount = +(/(?<!\p{N})(\d{1,3})(?!\p{N})/u.exec(text.slice(at))?.[1] ?? 0);
+		return [{
+			op: "effect",
+			effect: found[0],
+			change,
+			amount: amount <= 100 && amount || found[2],
+			roles,
+			...only(namedPlace(text))
+		}];
+	}
 	var terms = [
 		[
 			"compressor",
@@ -5967,14 +6031,17 @@ SOFTWARE.
 		}];
 		const wanted = text.replace(/(?<!\p{L})(?:під|до|for|under|to match)\s+(?:the\s+)?\p{L}+/giu, "");
 		const roles = wishRoles.filter(([, words]) => words.test(wanted)).map(([role]) => role);
+		const effect = readEffect(text, roles);
+		if (effect.length) return effect;
 		if (has("тихіш|гучніш|голосніш|quieter|louder|softer")) return [{
 			op: "level",
 			up: has("гучніш|голосніш|louder"),
 			roles,
 			...namedPlace(text, sections)
 		}];
-		if (roles.length && writes.test(text) && !songs.test(text) && !has("темніш|darker|інш.*мелод|new melody")) {
-			const place = namedPlace(text, sections), mode = rewrites.test(text) ? "replace" : void 0;
+		const alone = wanted.replace(inSong, " "), song = songs.test(text.replace(inSong, " ")), added = adds.test(text);
+		if (roles.length && writes.test(text) && (!song || added) && !has("темніш|darker|інш.*мелод|new melody")) {
+			const place = namedPlace(text, sections), mode = rewrites.test(text) || edits.test(alone) ? "replace" : added ? "add" : void 0;
 			return roles.slice(0, 3).map((role) => ({
 				op: "part",
 				role,
@@ -5983,7 +6050,7 @@ SOFTWARE.
 				wish: text
 			}));
 		}
-		if ((parseRequest(text).fresh || songs.test(text) && writes.test(text)) && (fresh.test(text) || !edits.test(text))) return [{
+		if (!added && (parseRequest(text).fresh || song && writes.test(text)) && (fresh.test(text) || !edits.test(text))) return [{
 			op: "beat",
 			wish: text
 		}];
@@ -6014,6 +6081,27 @@ SOFTWARE.
 				value: next(t.vol, 135)
 			}];
 		}).slice(0, 16);
+	}
+	function effectActions(project, { effect, change, amount, roles, track }) {
+		const space = effect === "verb" || effect === "delay", named = !!track || roles.length > 0;
+		const fits = (t, i) => track ? i + 1 === track : named ? roles.includes(trackRole(t)) : space && change === "add" ? !["drums", "bass"].includes(trackRole(t)) && t.notes.length > 0 : t.rack.some((f) => f.id === effect && f.on);
+		return [...project.tracks.flatMap((t, i) => !t.lock && fits(t, i) ? [{
+			track: i + 1,
+			rack: t.rack
+		}] : []), ...!named && !(space && change === "add") ? [{
+			track: "master",
+			rack: project.master.rack
+		}] : []].flatMap(({ track, rack }) => {
+			const old = rack.find((f) => f.id === effect && f.on), now = Math.round((old?.v ?? 0) * 100);
+			if (!old && change !== "add" && !(change === "more" && (named || track === "master"))) return [];
+			return [{
+				op: "fx",
+				track,
+				effect,
+				value: change === "off" ? now : change === "less" ? Math.max(5, now - 15) : old && change === "more" ? Math.min(100, now + 15) : Math.max(amount, now),
+				on: change !== "off"
+			}];
+		}).slice(0, 12);
 	}
 	var usualLevels = {
 		drums: [88, 0],
@@ -10718,7 +10806,7 @@ SOFTWARE.
 		"Сервіс ШІ просить зачекати: забагато запитів за хвилину. Спробуйте через хвилину. Кредит повернено.": "The AI service asks to wait: too many requests this minute. Try again in a minute. Credit refunded.",
 		"Усі доріжки захищено": "All tracks locked",
 		"Некоректний запит на партію": "Invalid part request",
-		"Виберіть від 1 до 16 тактів у межах проєкту": "Choose 1 to 16 bars inside the project",
+		"Виберіть від 1 до 128 тактів у межах проєкту": "Choose 1 to 128 bars inside the project",
 		"Для заміни виберіть наявну доріжку": "Choose an existing track to replace notes",
 		"Виберіть розблоковану MIDI-доріжку, що підходить до партії": "Choose an unlocked MIDI track that suits the part",
 		"У вибраних тактах немає нот для заміни": "The chosen bars have no notes to replace",
@@ -12722,8 +12810,7 @@ SOFTWARE.
 		function consentFor(id, task) {
 			return aiTasks[task].consent[paid(id) ? "paid" : groupOf(id)?.external ? "external" : "local"];
 		}
-		const lastUsed = /* @__PURE__ */ new Map(), pauseOf = (id) => (freeEngines.find((e) => e.models.some((m) => m.id === id))?.pause ?? 0) * 1e3;
-		const readyAt = (id) => pauseOf(id) && (lastUsed.get(id) ?? 0) + pauseOf(id);
+		const pauseOf = (id) => (freeEngines.find((e) => e.models.some((m) => m.id === id))?.pause ?? 0) * 1e3;
 		const talkField = (context) => context ? { context } : {};
 		const talkFields = (id, task, context) => ({
 			consent: context ? talkConsent(consentFor(id, task)) : consentFor(id, task),
@@ -13110,10 +13197,6 @@ SOFTWARE.
 			engineMessage: freeStatusText,
 			selectModel,
 			pauseOf,
-			readyAt,
-			used(id) {
-				lastUsed.set(id, Date.now());
-			},
 			stamp,
 			sameProject,
 			modelAvailable,
@@ -14041,15 +14124,9 @@ SOFTWARE.
 				stopping: false
 			});
 			try {
-				for (const step of steps) {
+				for (let i = 0, tries = 1; i < steps.length && !y.stopping;) {
+					const step = steps[i];
 					y.step = step;
-					y.until = coProducer.readyAt(y.model);
-					if (y.until > Date.now()) {
-						y.state = "waiting";
-						refresh();
-						await sleep(y.until);
-					}
-					if (y.stopping) break;
 					if (localDesk.profile()?.id !== y.user) throw Error(t("Обліковий запис змінився.", "The account changed."));
 					if (!coProducer.modelAvailable(y.model, "beat")) throw Error(t("Модель зараз недоступна. Спробуйте пізніше.", "The model is not available now. Try again later."));
 					if (!credits()) throw Error(tr$53("Кредити вичерпано"));
@@ -14071,11 +14148,19 @@ SOFTWARE.
 						});
 						if (result.model !== y.model) throw Error(tr$53("Модель не збігається"));
 						y.parts = [...request.written, ...validateBeat({ parts: result.parts }, request).parts];
+						i++;
+						tries = 1;
+					} catch (e) {
+						if (!e?.retry || tries++ > 3) throw e;
+						if (!y.stopping) {
+							y.until = Date.now() + (e.retry + 1) * 1e3;
+							y.state = "waiting";
+							refresh();
+							await sleep(y.until);
+						}
 					} finally {
-						coProducer.used(y.model);
 						await localDesk.refresh().catch(() => {});
 					}
-					if (y.stopping) break;
 				}
 			} catch (e) {
 				y.error = tr$53(e.message);
@@ -15545,7 +15630,7 @@ SOFTWARE.
 	})();
 	// src/producer-parts.js
 	var producerParts = (() => {
-		const LONGEST = 16, PHRASE = 4;
+		const PIECE = 16, PHRASE = 4;
 		const t = (uk, en) => language === "en" ? en : uk;
 		let written = [], owner = null;
 		const roleLabel = (role) => coProducer.focusLabels()[role];
@@ -15560,23 +15645,28 @@ SOFTWARE.
 		const span = (r) => r.from === r.to ? tr$53("Такт ") + r.from : tr$53("Такти ") + r.from + "–" + r.to;
 		const stale = () => t("Проєкт змінився. Ці варіанти вже не діють, підготуйте нові.", "The project changed. These options no longer apply, prepare new ones.");
 		function places() {
-			return documentStore.project.sections.flatMap((z) => range(Math.ceil(z.bars / LONGEST)).map((i) => ({
-				from: z.start + i * LONGEST + 1,
-				to: z.start + Math.min(z.bars, (i + 1) * LONGEST),
+			return documentStore.project.sections.flatMap((z) => range(Math.ceil(z.bars / PIECE)).map((i) => ({
+				from: z.start + i * PIECE + 1,
+				to: z.start + Math.min(z.bars, (i + 1) * PIECE),
 				label: z.title || sectionLabel(z)
 			})));
 		}
-		function selectedClip() {
-			const lane = current();
-			const clip = lane.inst === "audio" ? null : midiRegions(lane).find((r) => containsBar(r, editorNavigation.bar));
-			if (!clip) return null;
-			const from = clip.start + LONGEST * Math.floor((editorNavigation.bar - clip.start) / LONGEST) + 1;
+		function whole(role, track, drums) {
+			const { tracks, sections } = documentStore.project, plays = (lane, i) => !lane.lock && lane.inst !== "audio" && lane.inst === "drum" === drums && (track ? i + 1 === track : lane.kind === partRoles.indexOf(role)) && lane.notes.some((n) => !n.src);
+			const lane = plays(current(), editorSelection.track) ? current() : tracks.find(plays);
+			if (lane) {
+				const starts = lane.notes.filter((n) => !n.src).map((n) => Math.floor(n.s / 16) + 1);
+				return {
+					from: starts.reduce((a, b) => Math.min(a, b)),
+					to: starts.reduce((a, b) => Math.max(a, b))
+				};
+			}
+			const inner = sections.filter((z) => z.plain || z.id !== "i" && z.id !== "f"), list = inner.length && role !== "atmosphere" ? inner : sections;
 			return {
-				from,
-				to: Math.min(clip.start + clip.bars, from + LONGEST - 1)
+				from: list[0].start + 1,
+				to: list.at(-1).start + list.at(-1).bars
 			};
 		}
-		const place = () => selectedClip() || places().find((z) => editorNavigation.bar >= z.from - 1 && editorNavigation.bar < z.to) || places()[0];
 		const notesIn = (lane, r) => lane.notes.filter((n) => !n.src && n.s >= (r.from - 1) * 16 && n.s < r.to * 16).length;
 		function hasPart(role, r) {
 			if (owner !== documentStore.project.id) {
@@ -15587,14 +15677,14 @@ SOFTWARE.
 			return tracks.some((lane) => lane.kind === partRoles.indexOf(role) && lane.inst !== "audio" && notesIn(lane, r)) || written.some((w) => w.role === role && tracks[w.track] && w.from <= r.to && w.to >= r.from && notesIn(tracks[w.track], r));
 		}
 		function fit({ role, track, from, to, mode }) {
-			const { project } = documentStore, last = bars(project), auto = from ? {
+			const { project } = documentStore, last = bars(project), drums = role === "drums" || role === "percussion", auto = from ? {
 				from,
 				to: to ?? from
-			} : place(), drums = role === "drums" || role === "percussion";
+			} : whole(role, track, drums);
 			const start = clamp(auto.from, 1, last), end = clamp(auto.to, start, last), r = {
 				role,
 				from: start,
-				to: Math.min(end, start + LONGEST - 1)
+				to: Math.min(end, start + 128 - 1)
 			};
 			const make = (track) => ({
 				track,
@@ -15615,7 +15705,7 @@ SOFTWARE.
 			if (chosen !== "new" && !list.includes(chosen)) {
 				const own = list.filter((n) => project.tracks[n - 1].kind === partRoles.indexOf(role)), selected = editorSelection.track + 1;
 				const free = (n) => !notesIn(project.tracks[n - 1], r);
-				chosen = mode === "replace" && !own.includes(selected) ? own.find((n) => !free(n)) ?? own[0] : own.includes(selected) ? selected : own.find(free);
+				chosen = mode === "add" ? own.find(free) : mode === "replace" && !own.includes(selected) ? own.find((n) => !free(n)) ?? own[0] : own.includes(selected) ? selected : own.find(free) ?? (role === "drums" || role === "bass" ? own[0] : void 0);
 				chosen ??= "new";
 			}
 			const request = make(chosen);
@@ -16554,6 +16644,7 @@ SOFTWARE.
 				export: t("Експорт", "Export"),
 				balance: t("Баланс доріжок", "Balance of the tracks"),
 				level: t("Гучність", "Volume"),
+				effect: t("Ефект", "An effect"),
 				analyse: t("Аналіз пісні", "Analysis of the song"),
 				measure: t("Гучність і спектр", "Loudness and spectrum"),
 				master: "Mix & Master",
@@ -16639,7 +16730,7 @@ SOFTWARE.
 				to: job.from ? job.to : target?.to,
 				mode: job.mode
 			});
-			if (fit.cut) y.note("info", t("За один раз пишеться до 16 тактів: ", "One request writes up to 16 bars: ") + producerParts.span(fit.request).toLowerCase() + ".");
+			if (fit.cut) y.note("info", t("За один раз пишеться до 128 тактів: ", "One request writes up to 128 bars: ") + producerParts.span(fit.request).toLowerCase() + ".");
 			let model = coProducer.modelAvailable(id, "parts") ? id : "";
 			for (;;) {
 				if (model) {
@@ -16649,7 +16740,6 @@ SOFTWARE.
 						return;
 					}
 					if (answer === "rules") model = "";
-					else await y.room(id);
 				}
 				y.phase(writing(job.role));
 				if (model) y.sent(model, {
@@ -16658,13 +16748,13 @@ SOFTWARE.
 				}, t("А також ноти цих тактів, темп, тональність і секції.", "And the notes of these bars, the tempo, the key and the sections."));
 				let options;
 				try {
-					options = await producerParts.options(fit, {
+					options = await y.patient(() => producerParts.options(fit, {
 						model,
 						wish,
 						signal: y.signal
-					});
+					}));
 				} finally {
-					if (model) await y.quota(id);
+					if (model) await y.quota();
 				}
 				const card = {
 					kind: "parts",
@@ -16696,7 +16786,6 @@ SOFTWARE.
 			let plan, remote = null;
 			if (model) {
 				if (!await y.permit(id, "chat")) return void y.note("skipped", label(job));
-				await y.room(id);
 				y.phase(t("Складаю план пісні", "Planning the song"));
 				const brief = coProducer.remoteBrief(wish);
 				y.sent(model, { prompt: brief.text }, t("Лише опис: без даних відкритого проєкту.", "Only the description: no data of the open project."));
@@ -16706,16 +16795,16 @@ SOFTWARE.
 				const { id: project, version } = row;
 				let result;
 				try {
-					result = await localDesk.api("blueprint", "POST", {
+					result = await y.patient(() => localDesk.api("blueprint", "POST", {
 						id: project,
 						version,
 						prompt: brief.text,
 						model,
 						...coProducer.talkFields(model, "blueprint", null),
 						request: crypto.randomUUID()
-					}, y.signal);
+					}, y.signal));
 				} finally {
-					await y.quota(id);
+					await y.quota();
 				}
 				if (result.model !== model) throw Error(tr$53("Модель не збігається"));
 				plan = coProducer.verifyConstraints(validateBlueprint(result.plan), brief.settings);
@@ -16884,6 +16973,14 @@ SOFTWARE.
 				}, actions = levelActions(documentStore.project, wish, from, to);
 				if (!actions.length) throw Error(t("Немає незаблокованої доріжки з такою роллю. Виберіть доріжку над полем вводу.", "There is no unlocked track with this role. Choose a track above the prompt."));
 				await commands(y, producerActions.preview(actions), label({ op: "level" }));
+			},
+			async effect(y, job) {
+				const actions = effectActions(documentStore.project, {
+					...job,
+					track: job.track ?? (job.roles.length ? void 0 : y.target?.track)
+				});
+				if (!actions.length) throw Error(t("Тут нема чого змінювати: немає такої доріжки або на ній немає цього ефекту.", "There is nothing to change here: no such track, or it does not have this effect."));
+				await commands(y, producerActions.preview(actions), label({ op: "effect" }));
 			},
 			async analyse(y) {
 				y.phase(t("Аналізую пісню", "Analysing the song"));
@@ -17119,20 +17216,24 @@ SOFTWARE.
 					if (answer === "yes") producerConsent.give(id, kind);
 					return answer === "no" ? null : answer;
 				},
-				async room(id) {
-					const until = coProducer.readyAt(id);
-					if (until <= Date.now()) return;
-					y.phase(t("Сервіс приймає один великий запит на хвилину. Надішлю о ", "The service takes one long request a minute. I send it at ") + new Date(until).toLocaleTimeString(language));
-					await new Promise((resolve, reject) => {
-						const timer = setTimeout(resolve, until - Date.now());
-						y.signal.addEventListener("abort", () => {
-							clearTimeout(timer);
-							reject(y.signal.reason);
-						}, { once: true });
-					});
+				async patient(request) {
+					for (let tries = 1;; tries++) try {
+						return await request();
+					} catch (e) {
+						if (!e?.retry || tries > 3 || y.signal.aborted) throw e;
+						const { phase } = msg, until = Date.now() + (e.retry + 1) * 1e3;
+						y.phase(t("Безкоштовний ліміт сервісу на цю хвилину вичерпано. Повторю сам о ", "The free limit of the service for this minute is used up. I try again at ") + new Date(until).toLocaleTimeString(language));
+						await new Promise((resolve, reject) => {
+							const timer = setTimeout(resolve, until - Date.now());
+							y.signal.addEventListener("abort", () => {
+								clearTimeout(timer);
+								reject(y.signal.reason);
+							}, { once: true });
+						});
+						y.phase(phase);
+					}
 				},
-				async quota(id) {
-					coProducer.used(id);
+				async quota() {
 					await localDesk.refresh().catch(() => y.note("info", t("Баланс кредитів не оновлено.", "The credit balance was not updated.")));
 				},
 				applied(before, title, change, model = "") {
@@ -17307,8 +17408,10 @@ SOFTWARE.
 		];
 		function direct(text) {
 			const jobs = wishes(text), op = jobs.length === 1 ? jobs[0].op : "";
-			if (text.length > 60 || /(?<![\p{L}])(?:і|й|та|and|then|потім)(?![\p{L}])/iu.test(text) || op !== "beat" && /[,;]/.test(text)) return null;
-			return op === "part" && /^\s*(?:додай|допиши|напиши|склади|придумай|згенеруй|перепиши|add|write|compose|generate|rewrite)(?!\p{L})/iu.test(text) || op === "beat" || plain.includes(op) ? jobs : null;
+			if (op === "beat") return /(?<!\p{L})(?:then|потім|після цього)(?!\p{L})/iu.test(text) ? null : jobs;
+			if (text.length > 60 || /(?<![\p{L}])(?:і|й|та|and|then|потім)(?![\p{L}])/iu.test(text) || /[,;]/.test(text)) return null;
+			if (op === "effect" || op === "level") return (jobs[0].roles.length || jobs[0].track) && !/(?<!\p{L})(?:біт|beat)(?!\p{L})/iu.test(text) ? jobs : null;
+			return op === "part" && /^\s*(?:додай|допиши|напиши|склади|придумай|згенеруй|перепиши|add|write|compose|generate|rewrite)(?!\p{L})/iu.test(text) || plain.includes(op) ? jobs : null;
 		}
 		async function understand(y) {
 			const { text } = y, id = coProducer.model;
@@ -17376,7 +17479,7 @@ SOFTWARE.
 				}, y.signal);
 			} finally {
 				if (!y.closed) y.sending = false;
-				await y.quota(id);
+				await y.quota();
 			}
 			y.signal.throwIfAborted();
 			const current = () => {
@@ -17414,14 +17517,13 @@ SOFTWARE.
 		async function byModel(y, id) {
 			const { msg } = y, { prompt, name } = coProducer.withoutName(y.text.trim().replace(/\s+/g, " "));
 			if (!await y.permit(id, "chat")) return declined(y);
-			await y.room(id);
 			const context = await talk(y, id, "assistant");
 			y.sent(id, {
 				prompt,
 				...context ? { context } : {},
 				metadata: assistantSnapshot(documentStore.project)
 			});
-			const answer = await ask(y, "assistant", id, { prompt }, "assistant", context), { plan } = answer, service = coProducer.serviceOf(id);
+			const answer = await y.patient(() => ask(y, "assistant", id, { prompt }, "assistant", context)), { plan } = answer, service = coProducer.serviceOf(id);
 			if (![
 				"actions",
 				"skipped",
@@ -17459,14 +17561,13 @@ SOFTWARE.
 		async function byMixer(y, id) {
 			const prompt = y.text.trim().replace(/\s+/g, " ");
 			if (!await y.permit(id, "chat")) return declined(y);
-			await y.room(id);
 			const context = await talk(y, id, "mix");
 			y.sent(id, {
 				prompt,
 				...context ? { context } : {},
 				metadata: mixSnapshot(documentStore.project)
 			});
-			const answer = await ask(y, "mix", id, { prompt }, "mix", context), plan = validateMix(answer.plan, documentStore.project);
+			const answer = await y.patient(() => ask(y, "mix", id, { prompt }, "mix", context)), plan = validateMix(answer.plan, documentStore.project);
 			const mix = producerJobs.mix(y, plan, answer.approve);
 			y.memo = producerTalk.remember(coProducer.serviceOf(id), prompt, mix.memo);
 			y.say(t("Ця модель уміє лише гучність, панораму й вимкнення доріжок. Ось її план.", "This model can only change levels, panning and mute. Here is its plan."));
@@ -20803,7 +20904,8 @@ SOFTWARE.
 			const value = await r.json().catch(lost);
 			if (!r.ok) throw Object.assign(Error(coProducer.engineMessage(value.error)), {
 				status: r.status,
-				missing: value.missing
+				missing: value.missing,
+				retry: value.retry
 			});
 			return value;
 		}

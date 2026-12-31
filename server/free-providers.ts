@@ -21,6 +21,8 @@ export type FreeEngineEntry = {
   readonly adapter: string; readonly pricing: string;
   readonly limit: number; readonly maxLimit: number;
   readonly url?: string; readonly body?: Readonly<Record<string,unknown>>; readonly tokenField?: string; readonly pause?: number;
+  // The limit of a minute counts the schema: send the outline of a task, when it has one.
+  readonly outline?: boolean;
   readonly models: readonly {
     readonly id: string; readonly label: string; readonly level: string; readonly tasks: readonly string[];
     readonly name: string; readonly about: Readonly<Record<'uk'|'en',string>>;
@@ -35,7 +37,8 @@ export type FreeRequest = {
 };
 // How long a reasoning model thinks, when the engine has this setting.
 type Effort = 'low' | 'medium';
-export type Protocol = {schemas: Partial<Record<Task,unknown>>; instructions: Partial<Record<Task,string>>};
+export type Protocol = {schemas: Partial<Record<Task,unknown>>; instructions: Partial<Record<Task,string>>;
+  outlines?: Partial<Record<Task,{schema: unknown; rules: string}>>; ending?: Partial<Record<Task,(prompt: string)=>string>>};
 type Options = {
   send?: typeof fetch;
   local?: null | (((input: FreeRequest) => Promise<string>) & {installed(): Promise<string[]>});
@@ -169,8 +172,9 @@ async function jsonResponse(send: typeof fetch,url: string,key: string,body: obj
   }
   if(!readable||response.status!==200){
     try{await response.body?.cancel();}catch{}
-    // The service is well, only the limit of the minute is reached. The user can wait.
-    throw response.status===429?Object.assign(Error(),{busy:true}):Error();
+    // The service is well, only the limit of the minute is reached. The user can wait. A longer wait is a limit of the day.
+    const wait=Number(response.headers.get('retry-after')||NaN);
+    throw response.status===429?Object.assign(Error(),{busy:true,...(wait>=0&&wait<=90?{retry:Math.max(1,Math.ceil(wait))}:{})}):Error();
   }
   return readJson(response,cap);
 }
@@ -184,7 +188,7 @@ const safeFreeResult=(id: unknown)=>id==='openrouter/free'||typeof id==='string'
 
 type Call = {
   engine: FreeEngineEntry; key: string; model: string; native: string; task: Task;
-  system: string; input: string; schema: unknown; signal: AbortSignal; effort?: Effort;
+  system: string; input: string; schema: unknown; strict: boolean; signal: AbortSignal; effort?: Effort;
 };
 
 export function freeProvider(env: NodeJS.ProcessEnv,{send=globalThis.fetch,local,protocol,catalogue=freeEngines}: Options={}) {
@@ -221,9 +225,9 @@ export function freeProvider(env: NodeJS.ProcessEnv,{send=globalThis.fetch,local
     });
   }
 
-  const chatBody=({native,task,system,input,schema}: Call)=>({
+  const chatBody=({native,task,system,input,schema,strict}: Call)=>({
     model:native,messages:[{role:'system',content:system},{role:'user',content:input}],stream:false,temperature:aiTasks[task].temperature,
-    response_format:{type:'json_schema',json_schema:{name:'studio_'+task,strict:true,schema}},
+    response_format:{type:'json_schema',json_schema:{name:'studio_'+task,strict,schema}},
   });
   const adapters: Record<string,(call: Call)=>Promise<string>>={
     async openrouter(call){
@@ -283,12 +287,13 @@ export function freeProvider(env: NodeJS.ProcessEnv,{send=globalThis.fetch,local
     if(!m||typeof prompt!=='string'||!prompt.trim()||prompt.length>400||
         original&&actions||!m.tasks.includes(task)||!(await available(model)))throw Error();
     if(!m.external)return local!({...request,signal});
-    const schema=protocol!.schemas[task],instructions=protocol!.instructions[task],engine=engineOf(m.provider);
+    const engine=engineOf(m.provider),outline=engine.outline?protocol!.outlines?.[task]:undefined;
+    const schema=outline?.schema??protocol!.schemas[task],instructions=protocol!.instructions[task];
     if(!schema||!instructions)throw Error();
-    const input=inputOf(request),system=systemOf(request,instructions);
+    const input=inputOf(request),system=systemOf(request,instructions+(outline?.rules??''))+(protocol!.ending?.[task]?.(prompt)??'');
     if(Buffer.byteLength(input)>aiTasks[task].inputBytes)throw Error();
     return adapters[engine.adapter]({engine,key:env[settingsOf(engine.id).key]!,model,
-      native:model.slice(engine.id.length+1),task,system,input,schema,signal,effort:request.effort});
+      native:model.slice(engine.id.length+1),task,system,input,schema,strict:!outline,signal,effort:request.effort});
   }
   return Object.assign(run,{free:true,policy,catalogue,known,available,engines});
 }

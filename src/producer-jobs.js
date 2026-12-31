@@ -5,7 +5,7 @@ import { coProducer } from './coproducer.js';
 import { language, tr } from './i18n.js';
 import { commit, creationStamp, rec, record, saveGeneratedProject } from './io.js';
 import { $, bank, copy, sectionLabel, ton } from './music.js';
-import { balanceActions, bars, explainTerm, levelActions, talkChanges, talkPart, validateBlueprint, validateMix } from './offline-core.ts';
+import { balanceActions, bars, effectActions, explainTerm, levelActions, talkChanges, talkPart, validateBlueprint, validateMix } from './offline-core.ts';
 import { setSoundMode } from './online.js';
 import { mixMaster } from './mix-master.js';
 import { exportsPanel } from './panels.js';
@@ -32,7 +32,7 @@ const producerJobs = (() => {
     if(op==="part")return part(job.role)+(job.from?" · "+producerParts.span({from:job.from,to:job.to??job.from}).toLowerCase():"");
     return {
       edit:t("Правки в пісні","Edits of the song"),beat:t("Новий біт","A new beat"),sound:t("Пошук звуку","Finding a sound"),stems:t("Розділити запис на шари","Splitting a recording into layers"),
-      notes:t("Наспів у ноти","Humming to notes"),export:t("Експорт","Export"),balance:t("Баланс доріжок","Balance of the tracks"),level:t("Гучність","Volume"),analyse:t("Аналіз пісні","Analysis of the song"),
+      notes:t("Наспів у ноти","Humming to notes"),export:t("Експорт","Export"),balance:t("Баланс доріжок","Balance of the tracks"),level:t("Гучність","Volume"),effect:t("Ефект","An effect"),analyse:t("Аналіз пісні","Analysis of the song"),
       measure:t("Гучність і спектр","Loudness and spectrum"),master:"Mix & Master",song:t("Пісня крок за кроком","The song step by step"),
       clip:t("Аудіокліп","An audio clip"),midside:"Mid / Side",variant:t("Інший варіант пісні","Another version of the song"),
     }[op]??op;
@@ -78,20 +78,19 @@ const producerJobs = (() => {
     const {target}=y, id=coProducer.model, wish=job.wish||y.text;
     inSong(job);
     const fit=producerParts.fit({role:job.role,track:job.track??target?.track,from:job.from??target?.from,to:job.from?job.to:target?.to,mode:job.mode});
-    if(fit.cut)y.note("info",t("За один раз пишеться до 16 тактів: ","One request writes up to 16 bars: ")+producerParts.span(fit.request).toLowerCase()+".");
+    if(fit.cut)y.note("info",t("За один раз пишеться до 128 тактів: ","One request writes up to 128 bars: ")+producerParts.span(fit.request).toLowerCase()+".");
     let model=coProducer.modelAvailable(id,"parts")?id:"";
     for(;;) {
       if(model) {
         const answer=await y.permit(id,"parts",{rules:true});
         if(!answer){y.note("skipped",label(job));return;}
         if(answer==="rules")model="";
-        else await y.room(id);
       }
       y.phase(writing(job.role));
       if(model)y.sent(model,{wish,part:fit.request},t("А також ноти цих тактів, темп, тональність і секції.","And the notes of these bars, the tempo, the key and the sections."));
       let options;
-      try {options=await producerParts.options(fit,{model,wish,signal:y.signal});}
-      finally {if(model)await y.quota(id);}
+      try {options=await y.patient(()=>producerParts.options(fit,{model,wish,signal:y.signal}));}
+      finally {if(model)await y.quota();}
       const card={kind:"parts",data:options,cost:model?1:0,current:()=>producerParts.valid(options),listen:index=>producerParts.listen(options,index)};
       const answer=await y.decide(card);
       if(answer==="more")continue;
@@ -109,7 +108,6 @@ const producerJobs = (() => {
     let plan, remote=null;
     if(model) {
       if(!await y.permit(id,"chat"))return void y.note("skipped",label(job));
-      await y.room(id);
       y.phase(t("Складаю план пісні","Planning the song"));
       const brief=coProducer.remoteBrief(wish);
       y.sent(model,{prompt:brief.text},t("Лише опис: без даних відкритого проєкту.","Only the description: no data of the open project."));
@@ -119,8 +117,8 @@ const producerJobs = (() => {
       const {id:project,version}=row;
       let result;
       try {
-        result=await localDesk.api("blueprint","POST",{id:project,version,prompt:brief.text,model,...coProducer.talkFields(model,"blueprint",null),request:crypto.randomUUID()},y.signal);
-      } finally {await y.quota(id);}
+        result=await y.patient(()=>localDesk.api("blueprint","POST",{id:project,version,prompt:brief.text,model,...coProducer.talkFields(model,"blueprint",null),request:crypto.randomUUID()},y.signal));
+      } finally {await y.quota();}
       if(result.model!==model)throw Error(tr("Модель не збігається"));
       plan=coProducer.verifyConstraints(validateBlueprint(result.plan),brief.settings);
       remote={id:project,version,token:result.token,stamp,brief:brief.text,article:typeof result.article==="string"?result.article:""};
@@ -230,6 +228,11 @@ const producerJobs = (() => {
       const {track,from,to}={...y.target,...job}, wish={...job,track:job.track??(job.roles.length?undefined:track)}, actions=levelActions(documentStore.project,wish,from,to);
       if(!actions.length)throw Error(t("Немає незаблокованої доріжки з такою роллю. Виберіть доріжку над полем вводу.","There is no unlocked track with this role. Choose a track above the prompt."));
       await commands(y,producerActions.preview(actions),label({op:"level"}));
+    },
+    async effect(y,job) {
+      const actions=effectActions(documentStore.project,{...job,track:job.track??(job.roles.length?undefined:y.target?.track)});
+      if(!actions.length)throw Error(t("Тут нема чого змінювати: немає такої доріжки або на ній немає цього ефекту.","There is nothing to change here: no such track, or it does not have this effect."));
+      await commands(y,producerActions.preview(actions),label({op:"effect"}));
     },
     async analyse(y) {
       y.phase(t("Аналізую пісню","Analysing the song"));

@@ -1,7 +1,7 @@
 // Models know the music but slip in the form: "110" instead of 110, a note one step too long, the same edit twice.
 // A small slip must not cost the whole answer. Every plan from here still goes through the strict check of its task,
 // and the user sees it before anything changes. Fields that nobody asked for stay, so that check refuses them.
-import { originalGenres, blueprintSchema } from '../src/mix-plan.mjs';
+import { originalFocus, originalGenres, blueprintSchema } from '../src/mix-plan.mjs';
 import { partContext, partFeels, partLoop } from '../src/core/part-options.ts';
 import type { PartNote, PartOption, PartRequest } from '../src/core/part-options.ts';
 import { beatBridgesOf, beatFill, beatKinds, beatLoop, beatPitches, beatSteps } from '../src/core/beat.ts';
@@ -33,12 +33,26 @@ export function repairMix(plan: unknown, project: Project): unknown {
   return {...plan, edits: [...edits.values()].slice(0, 16)};
 }
 
+// What leads a part of the song: models name the instrument instead of its role.
+const leading: readonly [string, RegExp][] = [['drums', /drum|beat|kick|snare/], ['bass', /bass|808/], ['percussion', /perc|shaker|hat/],
+  ['atmosphere', /atmos|pad|ambien|texture|fx/], ['lead', /lead|melod|vocal|voice|flute|bell|sax|solo|hook/], ['chords', /./]];
+const flats: Record<string, string> = {Db: 'C#', Eb: 'D#', Gb: 'F#', Ab: 'G#', Bb: 'A#'};
+
 export function repairBlueprint(plan: unknown): unknown {
   if (!record(plan)) return plan;
+  const part = (v: unknown) => {
+    if (!record(v)) return v;
+    const focus = String(v.focus).trim().toLowerCase(), energy = String(v.energy).trim().toLowerCase();
+    return {...v, focus: originalFocus.find(f => f === focus) ?? leading.find(([, words]) => words.test(focus))![0],
+      energy: /low|calm|soft|quiet/.test(energy) ? 'low' : /high|max|intens|peak/.test(energy) ? 'high' : 'medium'};
+  };
+  const key = String(plan.key).trim(), mode = String(plan.mode).trim().toLowerCase();
   const tempo = numeric(plan.tempo), length = numeric(plan.bars), genre = String(plan.genre).trim().toLowerCase();
   const {minimum, maximum} = blueprintSchema.properties.tempo, lengths: number[] = blueprintSchema.properties.bars.enum;
   return {...plan,
     ...(originalGenres.includes(genre) ? {genre} : {}),
+    ...(Object.hasOwn(flats, key) ? {key: flats[key]} : {}), ...(mode === 'minor' || mode === 'major' ? {mode} : {}),
+    ...Object.fromEntries(['intro', 'main', 'outro'].filter(k => k in plan).map(k => [k, part(plan[k])])),
     ...(tempo === undefined ? {} : {tempo: clamp(Math.round(tempo), minimum, maximum)}),
     ...(length === undefined ? {} : {bars: lengths.reduce((a, b) => Math.abs(b - length) < Math.abs(a - length) ? b : a)})};
 }

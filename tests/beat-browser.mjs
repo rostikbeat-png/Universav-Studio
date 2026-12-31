@@ -140,27 +140,28 @@ try {
 
     await check('the limit of a minute: a countdown, a stop, the studio works meanwhile', async () => {
       await open(model);
+      // The service refuses the request of this step once, for no credit, and says when to come again.
+      await E("window.hold=0;reply.beat=(body,json)=>{if(body.beat.step===hold){hold=null;return json({error:'Сервіс ШІ просить зачекати',retry:59},429)}quota.remaining--;return json({model:body.model,parts:parts(body.beat.step)})}");
       await begin();
       await wait("$('beatCountdown')");
-      await is("[calls.length,kinds()]", [1, ['waiting', 'todo', 'todo']], 'the plan was a request too');
-      assert.match(await E("$('beatCountdown').textContent"), /Наступний запит через (5\d|6[01]) с/);
+      await is("[calls.length,kinds()]", [2, ['waiting', 'todo', 'todo']], 'the plan was a request too');
+      assert.match(await E("$('beatCountdown').textContent"), /Наступний запит через (5\d|60) с/);
       await shot('beat-wait.png');
       await E("say('зроби ще один біт у стилі drill')");
       await wait("turn()==='failed'");
-      await is("[!!$('beatCard'),calls.length,/ще не збережено/.test(failed())]", [true, 1, true], 'the producer writes one beat at a time');
+      await is("[!!$('beatCard'),calls.length,/ще не збережено/.test(failed())]", [true, 2, true], 'the producer writes one beat at a time');
       await E("commit('x',()=>p.bpm=99)");
       await is("[p.bpm,!!$('beatCard')]", [99, true]);
-      // Later: the time has come.
       await E("$('beatPause').click()");
       await wait("$('beatContinue')");
-      await is("[calls.length,quota.remaining,!!$('beatFill'),!!$('beatListen')]", [1, 7, false, false]);
-      await E("window.realNow=Date.now;Date.now=()=>realNow.call(Date)+61000;$('beatContinue').click()");
-      await wait('calls.length===2');
+      await is("[calls.length,quota.remaining,!!$('beatFill'),!!$('beatListen')]", [2, 7, false, false]);
+      await E("window.hold=1;$('beatContinue').click()");
+      await wait('calls.length===4');
       await wait("$('beatCountdown')");
       await is("[kinds(),$('beatListen').textContent]", [['done', 'waiting', 'todo'], "Послухати, що вже є"]);
       await E("heard.length=0;$('beatListen').click()");
       await is("[heard[0][0][0]>0,heard[0][0].slice(1,5)]", [true, [0, 0, 0, 0]], 'only what is written');
-      await E("$('beatPause').click();Date.now=realNow");
+      await E("$('beatPause').click()");
       await wait("$('beatReject')");
       await E("$('beatReject').click()");
       await is("[!!$('beatCard'),saved.length===before[2],/Біт відкинуто/.test($('chatLog').textContent)]", [false, true, true]);

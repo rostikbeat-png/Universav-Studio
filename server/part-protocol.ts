@@ -28,7 +28,8 @@ Drum pitches: 36 kick, 38 snare, 39 clap, 42 closed hi-hat or shaker, 46 open hi
 
 Listen to metadata.tracks first. Their notes have the same format and play together with your part.
 - Stay in metadata.scale. Leave it only when the other tracks do.
-- bass: one note at a time, mostly together with the kick (36), on roots and fifths of the chords.
+- drums: every bar has a snare or clap (38, 39), at steps 4 and 12, in trap, drill and other half-time music at step 8. Kicks off the beat too, not on every beat. Hats with rolls, gaps and changing velocity.
+- bass: one note at a time, mostly together with the kick (36), on roots and fifths of the chords, with rests, mostly from 24 to 43.
 - chords: 3 or 4 notes with the same start and length, close to the previous chord, fitting the bass.
 - lead: notes of the sounding chord on strong beats, short motifs, rests, room for other melodies.
 - atmosphere: few, long, quiet notes. percussion: light accents between the main drums.
@@ -36,6 +37,7 @@ Listen to metadata.tracks first. Their notes have the same format and play toget
 - cut and omittedTracks tell how much was left out of the input. lockedCount tracks also play, but you cannot see them.
 - The phrase repeats when repeatedOver is more than bars, so its end must lead to its start.
 
+The bars of a phrase are not copies: vary at least the last one.
 The options are three different ideas: another rhythm, density or contour, not the same notes with other velocities. Give each its own feel. Use about 4 to 16 notes a bar for drums, fewer for other parts, never more than 96 in an option. Never put the same pitch twice at one start.
 
 The wish can be in any language, with slang, typos or few words. Understand what the user means. A mood is also a wish. It may name an artist, a producer, a song or a genre: recall the typical rhythm, density, register, intervals and rests of that music and use them in all three options. Take the style, write a new melody, never the notes of an existing song. An exact demand (notes, chords, rhythm) goes first, before the advice above.
