@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ProjectFile } from '../src/core/project.d.ts';
+import {effectIds, validEffectFields, validStripFields} from '../src/core/effects.ts';
 import {validMasterProcessing} from '../src/mix-plan.mjs';
 import {measureParts, partName, useParts} from './audio.ts';
 
@@ -17,9 +18,8 @@ const within = (n: unknown, min: number, max: number): n is number =>
 const list = (a: unknown, max: number): a is unknown[] => Array.isArray(a) && a.length <= max;
 const record = (v: unknown): v is Fields => !!v && typeof v === 'object' && !Array.isArray(v);
 const waves = ['sine','square','triangle','sawtooth'];
-const effects = ['eq8','highpass','lowpass','eq','comp','drive','crush','chorus','flanger','phaser','delay','verb','limit'];
 const volume = (t: unknown): t is Fields & {vol: number} => record(t) && within(t.vol, 0, 1.35) && list(t.rack, 128) &&
-  t.rack.every(f => record(f) && typeof f.id === 'string' && effects.includes(f.id) && within(f.v,-12,12) && typeof f.on === 'boolean' && (f.smooth===undefined||typeof f.smooth==='boolean') && (f.gains===undefined||list(f.gains,8)&&f.gains.length===8&&f.gains.every(g=>within(g,-12,12))));
+  t.rack.every(f => record(f) && typeof f.id === 'string' && effectIds.includes(f.id) && within(f.v,-12,12) && typeof f.on === 'boolean' && (f.smooth===undefined||typeof f.smooth==='boolean') && (f.gains===undefined||list(f.gains,8)&&f.gains.length===8&&f.gains.every(g=>within(g,-12,12))) && validEffectFields(f)) && validStripFields(t);
 
 function validate(x: Fields): Pick<ProjectFile, 'name' | 'bpm'> & { bars: number; tracks: number; parts: Set<string> } {
   check(x.v === 2 && (x.memo===undefined || typeof x.memo==='string' && x.memo.length<=16000) && typeof x.name === 'string' && text(x.name, 160) && within(x.bpm, 35, 300) &&
@@ -69,7 +69,7 @@ function validate(x: Fields): Pick<ProjectFile, 'name' | 'bpm'> & { bars: number
     check((t.sample == null || ref(t.sample)) && Object.values(t.map).every(ref));
     for (const group of [t.notes, t.takes]) for (const n of group)
       check(record(n) && Number.isInteger(n.n) && within(n.n, 0, 127) && within(n.s, 0, 8192) &&
-        within(n.d, 0, 8192) && n.d > 0 && ['fadeIn','fadeOut'].every(k=>n[k]===undefined||within(n[k],0,30)) && (n.muted===undefined||typeof n.muted==='boolean') && within(n.v, 0, 1) &&
+        within(n.d, 0, 8192) && n.d > 0 && ['fadeIn','fadeOut'].every(k=>n[k]===undefined||within(n[k],0,30)) && (n.cross===undefined||typeof n.cross==='boolean') && (n.muted===undefined||typeof n.muted==='boolean') && within(n.v, 0, 1) &&
         (n.src == null ? t.inst !== 'audio' : ref(n.src)));
   }
   return {bars, name:x.name, bpm:x.bpm, tracks:x.tracks.length, parts};

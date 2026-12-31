@@ -1,4 +1,6 @@
-﻿type JsonTrack = import('./project.d.ts').Track;
+﻿import { amountRange, readEffectFields, readStripFields, tidyLinks } from './effects.ts';
+
+type JsonTrack = import('./project.d.ts').Track;
 type JsonAsset = import('./project.d.ts').ProjectFile['assets'][number];
 type JsonSection = import('./project.d.ts').Section;
 
@@ -176,6 +178,7 @@ export function finishProjectImport(
     if (!isNote(n) || n.s >= start * 16) throw Error(tr("Некоректна нота"));
     if (n.src) {
       for(const f of ["fadeIn","fadeOut"] as const)if(n[f]!==undefined)n[f]=num(n[f],0,30);
+      if (n.cross !== true) delete n.cross;
       n.shift = num(n.shift, -24, 24, 0);
       n.src = ref(n.src);
       if (!Object.hasOwn(bank, n.src)) throw Error(tr("Немає семпла"));
@@ -186,10 +189,11 @@ export function finishProjectImport(
     r
       .filter((f) => Object.hasOwn(fxnames, f.id))
       .map(f=>({
-        ...fx(f.id,num(f.v,f.id==='eq'?-12:0,f.id==='eq'?12:1)),
+        ...fx(f.id,num(f.v,...(f.id==='limit'?[0,1] as const:amountRange(f.id)))),
         on:f.on!==false,
         ...(f.id==='limit'&&f.smooth===true?{smooth:true}:{}),
-        ...(f.id==='eq8'?{gains:Array.from({length:8},(_,i)=>num(f.gains?.[i],-12,12,0))}:{})
+        ...(f.id==='eq8'?{gains:Array.from({length:8},(_,i)=>num(f.gains?.[i],-12,12,0))}:{}),
+        ...readEffectFields(f)
       }));
   x.tracks = x.tracks.map((t: JsonTrack & { drive?: number; verb?: number; delay?: number }, i) => {
     let a: JsonTrack = old
@@ -230,6 +234,7 @@ export function finishProjectImport(
     a.notes = a.notes.map(checkNote);
     a.takes = (a.takes || []).map(checkNote);
     a.rack = rack(a.rack ?? []);
+    readStripFields(a);
     for (let n in a.map) {
       if (!/^\d+$/.test(n) || +n > 127) throw Error(tr("Мапа MIDI"));
       a.map[n] = ref(a.map[n]);
@@ -246,6 +251,8 @@ export function finishProjectImport(
     x.tracks.splice(5, 0, t);
   }
   x.master.rack = rack(x.master.rack);
+  readStripFields(x.master);
+  tidyLinks(x);
   if(x.master.processing&&!validMasterProcessing(x.master.processing))delete x.master.processing;
   return x;
 }
