@@ -124,7 +124,7 @@ Saving never replaces work it has not seen:
 
 ## Playing by hand and the automatic mix
 
-- A count-in starts playback before the bar of the take. The take begins at the bar line as without a count-in. `tests/timing-browser.mjs` checks both.
+- A count-in starts playback before the bar of the take. The take begins at the bar line as without a count-in. `tests/play-browser.mjs` checks both.
 - A note played by hand goes through the instrument and effects of its track, but not through the mastering stage while the transport is stopped.
 - Recorded notes use the output delay of `heardAt()` in `io.js`, so they land where the player heard the beat.
 - A rack card with `auto: true` was made by AutoMix or the master. The next run replaces only these cards. The effects of the user stay, except that an existing reverb takes the common amount.

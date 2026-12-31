@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { E, check, near, send, withStudio } from './sound-page.mjs';
+import { addTakes, onGrid } from './takes-page.mjs';
 
 // Playing by hand in a real Chrome: letter keys, a MIDI device made by the test, recording of notes, count-in.
 const LIMIT_MS = 5;
@@ -247,5 +248,12 @@ await withStudio(async () => {
     const r = await E(`(async()=>{const steps=editHistory.past.length;for(const t of [0,600,1200,1810])studio.actions.tapBeat(t);
       const shown=studio.actions.metronomeView().tapped;await until(()=>p.bpm!==120,3000);const bpm=p.bpm,count=editHistory.past.length-steps;recall();return [shown,bpm,count,p.bpm]})()`);
     assert.deepEqual(r, [100, 100, 1, 120]);
+  });
+
+  await check('a count-in of one bar does not move a take', async () => {
+    await addTakes();
+    await E('countIn=1');
+    try { return onGrid(await E(`takes([],[0,1],.025)`), 'offsets of 2 takes'); }
+    finally { await E('countIn=0'); }
   });
 });
