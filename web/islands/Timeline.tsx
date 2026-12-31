@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import { studio } from '../studio';
 import { TimelineRuler } from './TimelineRuler';
-import { TimelineTools } from './TimelineTools';
+import { ClipTools, ViewTools } from './TimelineTools';
 import { TimelineTracks } from './TimelineTracks';
 
 const { actions, tr } = studio;
@@ -16,12 +16,12 @@ export function Timeline() {
   } as CSSProperties;
   return <>
     <section className="upper">
-      <div className="racktop"><TimelineTools/></div>
       <div id="arr" className="arr"><div className="canvas" style={canvas}>
         <div className="trackRow ruler"><TimelineRuler/></div>
         <TimelineTracks view={view}/>
         <div id="playline"/>
       </div></div>
+      <ClipTools/><ViewTools/>
     </section>
     <div id="resizer" onPointerDown={actions.splitter} onDoubleClick={actions.resetSplit}
       title={tr("Змінити висоту панелей")}/>

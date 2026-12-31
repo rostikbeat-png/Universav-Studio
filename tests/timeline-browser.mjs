@@ -26,15 +26,15 @@ export async function checkTimeline(E, send, wait, size) {
   assert.deepEqual(await E('p.tracks[0].notes.map(n=>n.s)'),[32,48],'drag MIDI by two bars');
   // A button pressed in the same moment as the end of a drag works, also on a slow computer.
   await E('recall()');
-  await gesture(0,2,.25,{},"document.querySelectorAll('.racktop [aria-pressed]')[1].click()");
+  await gesture(0,2,.25,{},"document.querySelectorAll('.clipMode')[1].click()");
   assert.deepEqual(await E('[clipMode,p.tracks[0].notes[0].s]'),['mute',32],'a drag does not swallow the next button');
   await E('recall()');
   await gesture(0,0);
   assert.ok(await E("clipMode==='mute' && p.tracks[0].notes.every(n=>n.muted) && document.querySelector('[data-track=\"0\"] .region.off')!==null"));
-  await E("recall();document.querySelector('.racktop [aria-pressed]').click()");
+  await E("recall();document.querySelector('.clipMode').click()");
   await gesture(0,0,1.25);
   assert.deepEqual(await E('p.tracks[0].regions.map(r=>r.bars)'),[1,1],'cut using the clicked bar');
-  await E("recall();document.querySelector('.racktop [aria-pressed]').click()");
+  await E("recall();document.querySelector('.clipMode').click()");
   await wait("document.querySelector('[data-wave] svg path')");
   await gesture(6,.5);
   assert.equal(await E('p.tracks[6].notes[0].s'),8,'audio drag snaps to steps');
@@ -62,7 +62,7 @@ export async function checkTimeline(E, send, wait, size) {
   };
   // The button changes by itself, no redraw of the page follows.
   await E(`autoFollow=true;refreshProject();
-    window.followButton=[...document.querySelectorAll('.rail button')].find(b=>b.title===tr('Слідкувати за курсором')||b.ariaLabel===tr('Слідкувати за курсором'));
+    window.followButton=[...document.querySelectorAll('.viewTools button')].find(b=>b.title===tr('Слідкувати за курсором')||b.ariaLabel===tr('Слідкувати за курсором'));
     followButton.dataset.test='follow';0`);
   for (const on of [false,true,false,true]) {
     await click('[data-test=follow]');
@@ -76,7 +76,7 @@ export async function checkTimeline(E, send, wait, size) {
     for (const text of '97') await send('Input.dispatchKeyEvent',{type:'char',text,unmodifiedText:text,key:text});
     assert.deepEqual(await E("[document.activeElement.id,$('bpm').value,p.bpm]"),['bpm','97',120]);
     assert.deepEqual(await E(`(()=>{let error='';try{${redraw}}catch(e){error=e.message}
-      return [error,p.bpm,$('bpm').value,document.querySelectorAll('#app > studio-transport').length,editHistory.past.some(e=>e.label===tr('${label}'))]})()`),['',97,'97',1,true],redraw);
+      return [error,p.bpm,$('bpm').value,document.querySelectorAll('#app studio-transport').length,editHistory.past.some(e=>e.label===tr('${label}'))]})()`),['',97,'97',1,true],redraw);
   }
   await E("p.tracks[6].lock=true;refreshProject()");
   await gesture(6,1);

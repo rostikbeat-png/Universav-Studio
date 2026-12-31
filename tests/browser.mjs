@@ -417,7 +417,7 @@ try {
     assert.deepEqual(off,[],`overflow ${w}: ${JSON.stringify(off)}`);
   }
   assert.ok(await E(`readMidi(midi(p)).out.length>0 && $('roll')!==null`));
-  await E(`document.querySelector('.editorTop>.square:last-child').click()`);
+  await E(`document.querySelector('.dockExpand').click()`);
   assert.ok(await E(`panelState==='bottom'&&$('arr').clientHeight===0`));
   const [x,y,index,step] = await E(`(()=>{
     const note=document.querySelector('.mnote'), b=note.getBoundingClientRect();

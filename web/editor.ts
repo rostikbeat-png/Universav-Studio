@@ -6,9 +6,11 @@ export type TrackIcon = 'drum' | 'bass' | 'keys' | 'note' | 'waves' | 'audio-lin
 export interface EditorView {
   pane: Pane;
   name: string;
-  icon: TrackIcon;
   inst: Track['inst'];
+  place: string;
+  volume: number;
   expanded: boolean;
+  master: boolean;
 }
 
 export type InstrumentParam = 'cut' | 'duck' | 'attack' | 'release' | 'detune';
@@ -128,6 +130,17 @@ export interface EditorActions {
   showVst(): void;
   editorView(): EditorView;
   openPane(key: Pane): void;
+  openEditor(): void;
+  closeEditor(): void;
+  toggleDock(pane: Pane | 'masterFx'): void;
+  saveTrackMidi(): void;
+  trackLevel(field: 'vol' | 'pan', value: number): void;
+  previewLevel(field: 'vol' | 'pan', value: number): void;
+  instrumentView(): { icon: TrackIcon; group: string; sound: string; vol: number; pan: number; locked: boolean };
+  instrumentList(): { current: string; groups: { id: string; label: string; items: { id: string; label: string }[] }[] };
+  openInstruments(): void;
+  previewInstrument(id: string): void;
+  useSound(id: string): void;
   trackOptions(): void;
   expandEditor(): void;
   lyricsView(): { start: number; words: string; sections: {start: number; label: string}[] };

@@ -5,12 +5,13 @@ import { browserVisible, browserWidth, midiRegions, producerWidth } from './desk
 import { tr } from './i18n.js';
 import { commit, rec } from './io.js';
 import { showMaster } from './mixing.js';
+import { instrumentName } from './dock.js';
 import { $, bank, clamp, colors, copy, fxnames, icons, instruments, kitNames, soundName } from './music.js';
 import { bars, projectCycleRange, secAt, unit } from './offline-core.ts';
 import { editor, resetPick, rollA, rollB } from './roll.js';
 import { customCycle } from './session.js';
 import { browserState, documentStore, editHistory, editorNavigation, editorSelection, layoutState, playbackState, remember, sessionState, viewport } from './state.js';
-import { fail, icon, modal, notify, waveSvg } from './ui.js';
+import { fail, icon, modal, notify, producerToggle, waveSvg } from './ui.js';
 
 let modeButton = false,
   compact = () => innerWidth <= 1050,
@@ -40,9 +41,6 @@ function rename() {
 function helpPanel() {
   modal(tr("Робота у студії"), "<studio-help-dialog></studio-help-dialog>");
 }
-function masthead() {
-  return '<header><studio-header style="display:contents"></studio-header></header>';
-}
 function transport() {
   return '<studio-transport style="display:contents"></studio-transport>';
 }
@@ -53,8 +51,8 @@ function layoutPanels() {
   m.style.setProperty("--split", layoutState.split * 100 + "%");
   m.parentNode.style.setProperty("--leftWidth",browserWidth+"px");
   m.parentNode.style.setProperty("--rightWidth",producerWidth+"px");
-  m.style.setProperty("--label",smallScreen()?"136px":m.clientWidth<760?"190px":"215px");
-  m.style.setProperty("--lane",smallScreen()?"65px":innerHeight>900?"96px":"84px");
+  m.style.setProperty("--label",smallScreen()?"132px":m.clientWidth<760?"186px":"212px");
+  m.style.setProperty("--lane",smallScreen()?"64px":innerHeight>820?"96px":"84px");
 }
 function setPanel(v) {
   editorNavigation.panelState = editorNavigation.panelState === v ? "both" : v;
@@ -128,6 +126,7 @@ function transportUI(pk = 0, right = pk) {
       a = $("arr"),
       x = ratio * $("ribbon").offsetWidth;
     $("playline").style.left = $("label0").offsetWidth + x + "px";
+    $("playhead").style.left = x + "px";
     if (
       playing &&
       layoutState.autoFollow &&
@@ -172,6 +171,27 @@ function resumeRange() {
   play(documentStore.project, playbackState.cursor < a || playbackState.cursor >= b ? a : playbackState.cursor, b, a).catch(fail);
 }
 let dialogTrack = 0;
+// The first seven tracks have fixed roles, so they lose only what is in them. One undo brings everything back.
+function removeTrack(i) {
+  const t = documentStore.project.tracks[i], remove = i >= 7;
+  if (t.lock) return notify(tr("Спершу розблокуйте доріжку"));
+  if (!remove && !t.notes.length && !t.regions?.length) return;
+  commit((remove ? tr("Видалити ") : tr("Очистити ")) + t.name, () => {
+    if (remove) documentStore.project.tracks.splice(i, 1);
+    else { t.notes = []; delete t.regions; }
+    editorSelection.track = clamp(editorSelection.track, 0, documentStore.project.tracks.length - 1);
+    resetPick();
+    editorSelection.clip = 0;
+  });
+  notify((remove ? tr("Доріжку видалено. ") : tr("Доріжку очищено. ")) + tr("Повернути: Ctrl+Z"));
+}
+// A clip as the subject of the next request to the producer.
+function sendClip(track, from, to) {
+  if (!$("aside")?.offsetWidth) producerToggle();
+  const data = new DataTransfer();
+  data.setData("application/x-studio-clip", JSON.stringify({ track: track + 1, from, to }));
+  document.querySelector("studio-producer")?.firstElementChild?.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: data }));
+}
 function trackOptions(i = editorSelection.track) {
   dialogTrack = i;
   modal(documentStore.project.tracks[i].name, '<studio-track-options style="display:contents"></studio-track-options>');
@@ -220,7 +240,9 @@ function clearLane(i, remove) {
 function timelineLane(t, index) {
   let instrument = instruments[t.inst];
   if (t.inst === 'sample') instrument = tr(bank[t.sample]?.cat) || instrument;
-  if (t.inst === 'drum') {
+  const own = instrumentName(t);
+  if (own) instrument = own;
+  else if (t.inst === 'drum') {
     if (index !== 0) instrument = tr("Перкусія");
     else if (Object.keys(t.map).length) instrument = kitNames[documentStore.project.kit] || instrument;
   }
@@ -307,6 +329,8 @@ function moveTimelineClip(e, i, j) {
   clip.onpointercancel = clear;
   clip.onpointerup = (a) => {
     clear();
+    if (changed && $("aside")?.contains(document.elementFromPoint(a.clientX, a.clientY)))
+      return sendClip(i, Math.floor(start / 16) + 1, Math.min(bars(documentStore.project), Math.ceil(end / 16)));
     if (!changed || !shift) return;
     // The clip stays in the page, so the browser would also click it now and select it instead of the result.
     // A moved MIDI clip is a new element and gets no click, so a click elsewhere must pass.
@@ -390,7 +414,7 @@ function miniature(x) {
     .join("")}</svg>`;
 }
 
-export { arrange, masthead, refreshTimeline, transport, clearLane, cloneTrack, compact, cycleRange, dbText, dialogTrack, drawProducer, fitTimeline,
+export { arrange, removeTrack, sendClip, refreshTimeline, transport, clearLane, cloneTrack, compact, cycleRange, dbText, dialogTrack, drawProducer, fitTimeline,
   helpPanel, layoutPanels, markers, moveTimelineClip, rename, resumeRange, setCycle, setPanel,
   setTrackName, smallScreen, splitter, timelineLane, timerLabel, toggleLoop, trackOptions,
   transportUI, updateUndo, waveCards, zoomTime };

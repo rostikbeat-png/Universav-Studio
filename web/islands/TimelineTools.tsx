@@ -4,54 +4,32 @@ import { IconButton, StudioIcon } from '../StudioIcon';
 
 const { actions, tr } = studio;
 
-function RegionTools() {
-  const { audio, exists, split, bar } = actions.regionTools();
-  if (!exists) return audio
-    ? <IconButton name="upload" label={tr("Імпорт аудіо")} onClick={actions.importFiles}/>
-    : <button id="emptyMidi" className="on" title={tr("Новий MIDI-кліп")} onClick={actions.emptyRegion}>
-        <StudioIcon name="plus" size={16}/><span>MIDI</span></button>;
-  return <>
+// What can be done with the clip under the position. It floats over the foot of the timeline.
+export function ClipTools() {
+  const { exists, split, bar, name } = actions.regionTools();
+  if (!exists) return null;
+  return <div className="clipBar" role="toolbar" aria-label={tr("Кліп")}>
+    <span className="clipBarName">{name}</span>
     <IconButton name="copy" id="copyRegion" label={tr("Зробити копію")} onClick={() => actions.editRegion('copy')}/>
     <IconButton name="scissors" id="splitRegion" disabled={!split} label={tr("Розрізати") + ' · ' + (bar + 1)}
       onClick={() => actions.editRegion('split')}/>
-    <IconButton name="trash" id="deleteRegion" label={tr("Прибрати кліп")} onClick={() => actions.editRegion('delete')}/>
-  </>;
+    <IconButton name="ellipsis" label={tr("Фрагмент")} onClick={actions.clipTools}/>
+    <IconButton name="sparkles" label={tr("Сказати продюсеру про цей кліп")} onClick={actions.clipToProducer}/>
+    <IconButton name="trash" id="deleteRegion" extra="danger" label={tr("Прибрати кліп")} onClick={() => actions.editRegion('delete')}/>
+  </div>;
 }
 
-export function TimelineTools() {
+export function ViewTools() {
   const view = actions.timelineTools();
   const [, update] = useReducer((n: number) => n + 1, 0);
-  return <>
-    <IconButton id="browserToggle" name="lib" label={tr("Звуки")} active={view.browser} onClick={actions.toggleBrowser}/>
-    <div className="rail">
-      <b>{tr("Аранжування")}</b>
-      <small className="detailsCount">{view.total} {tr("такт. ·")} {view.time}</small><div className="sep"/>
-      {(['cut', 'mute'] as const).map(mode =>
-        <button key={mode} className={view.mode === mode ? 'tiny on' : 'tiny'} aria-pressed={view.mode === mode}
-          title={mode === 'cut' ? tr("Розрізати за тактом · C") : tr("Вимкнути кліп · Shift M")}
-          onClick={() => actions.clipMode(mode)}>{mode === 'cut' ? <StudioIcon name="scissors" size={15}/> : 'M'}</button>)}
-      <IconButton name="loop" label={tr("Цикл за діапазоном")} active={!!view.range && view.cycle === 'range'} onClick={actions.cycleDialog}/>
-      <IconButton name="text" label={tr("Нотатки проєкту")} onClick={actions.journal}/>
-      <IconButton name="copy" label={tr("Спільний доступ")} onClick={actions.shareProject}/>
-      <RegionTools/>
-      <button className="ghost" onClick={actions.editSections}><StudioIcon name="layers" size={16}/><span>{tr("Секції")}</span></button>
-      <button className="ghost" onClick={actions.clipTools}><StudioIcon name="scissors" size={16}/><span>{tr("Фрагмент")}</span></button>
-      <IconButton name="crosshair" extra={view.follow ? 'on' : ''} label={tr("Слідкувати за курсором")}
-        onClick={() => { actions.toggleFollow(); update(); }}/>
-      <div className="grow"/>
-      <div className="cycle flex"><StudioIcon name="loop" size={15}/>
-        <select aria-label={tr("Межі циклу")} value={view.cycle} onChange={event => actions.setCycle(event.currentTarget.value)}>
-          <option value="project">{tr("Проєкт")}</option><option value="section">{tr("Секція")}</option>
-          <option value="bar">{tr("Такт")}</option>
-          {view.range && <option value="range">{view.range}</option>}
-        </select>
-      </div>
-      <div className="flex zoom">
-        <IconButton name="zoom-out" label={tr("Зменшити масштаб")} onClick={() => actions.timelineZoom(.8)}/>
-        <button className="ghost mono" title={tr("Скинути масштаб")} onClick={() => actions.timelineZoom(1)}>{view.zoom}%</button>
-        <IconButton name="zoom-in" label={tr("Збільшити масштаб")} onClick={() => actions.timelineZoom(1.25)}/>
-      </div>
-    </div>
-    <IconButton name="maximize-2" label={tr("Розгорнути або згорнути доріжки")} onClick={actions.expandTimeline}/>
-  </>;
+  return <div className="viewTools" role="toolbar" aria-label={tr("Масштаб")}>
+    <span className="detailsCount">{view.total} {tr("такт. ·")} {view.time}</span>
+    <IconButton name="crosshair" extra={view.follow ? 'on' : ''} label={tr("Слідкувати за курсором")}
+      onClick={() => { actions.toggleFollow(); update(); }}/>
+    <IconButton name="zoom-out" label={tr("Зменшити масштаб")} onClick={() => actions.timelineZoom(.8)}/>
+    <button className="ghost mono" title={tr("Уся пісня")} onClick={() => actions.timelineZoom(1)}>{view.zoom}%</button>
+    <IconButton name="zoom-in" label={tr("Збільшити масштаб")} onClick={() => actions.timelineZoom(1.25)}/>
+    {!view.dock && <button className="ghost dockOpen" title={tr("Відкрити редактор")} onClick={actions.openEditor}>
+      <StudioIcon name="panel-bottom" size={16}/></button>}
+  </div>;
 }

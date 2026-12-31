@@ -113,16 +113,19 @@ export function validateBeatTone(tone: unknown, role: SoundRole) {
 // The names with a few words about each, for the model.
 export const beatSoundList = (role: SoundRole) => Object.fromEntries(Object.entries(beatSounds[role]).map(([name, { hint }]) => [name, hint]));
 
+// The recording nearest to the notes of the track.
+function nearestRoot(track: SoundTrack, roots: Record<number, string>) {
+  const pitches = track.notes.map(note => note.n).sort((a, b) => a - b), middle = pitches[pitches.length >> 1] ?? 60;
+  return roots[Object.keys(roots).map(Number).reduce((best, root) => Math.abs(root - middle) < Math.abs(best - middle) ? root : best)];
+}
+
 // Sets one track to the chosen sound. The notes stay, and choose the nearest recording.
 export function applyBeatTone(track: SoundTrack, role: SoundRole, tone: BeatTone, { kit, fx }: Pick<SoundTools, 'kit' | 'fx'>) {
   const preset = beatSounds[role][tone.sound], { set, roots, chorus } = preset, place = beatPlaces[role];
   delete track.soundProfile;
   Object.assign(track, structuredClone({ map: {}, ...set }), place);
   if (isPartDrum(role) && preset.kit !== undefined && !set.map) track.map = kit(preset.kit);
-  if (roots) {
-    const pitches = track.notes.map(note => note.n).sort((a, b) => a - b), middle = pitches[pitches.length >> 1] ?? 60;
-    track.sample = roots[Object.keys(roots).map(Number).reduce((best, root) => Math.abs(root - middle) < Math.abs(best - middle) ? root : best)];
-  }
+  if (roots) track.sample = nearestRoot(track, roots);
   const amount = (value: number, most: number) => +(value / 100 * most).toFixed(2), drive = amount(tone.drive, .6);
   // Quiet high notes must not vanish under the filter.
   track.cut = Math.round(Math.max(role === 'bass' ? 200 : 500, Math.min(18000, set.cut! * 2 ** ((tone.bright - 50) / 25))));
@@ -131,6 +134,27 @@ export function applyBeatTone(track: SoundTrack, role: SoundRole, tone: BeatTone
   track.vol = +Math.min(1.35, place.vol * preset.gain * (1 + 6 * drive) ** -loss).toFixed(3);
   track.rack = [['drive', drive], ['chorus', chorus ?? 0], ['delay', amount(tone.echo, .5)], ['verb', amount(tone.space, .6)]]
     .flatMap(([id, value]) => value ? [fx(id as string, value as number)] : []);
+}
+
+// The user picks a sound for a track by hand: notes, loudness, place and effects stay.
+export function applyInstrument(track: SoundTrack, role: SoundRole, name: string, kit: SoundTools['kit']) {
+  const { set, roots, kit: index } = beatSounds[role][name];
+  delete track.soundProfile;
+  Object.assign(track, structuredClone({ map: {}, ...set }));
+  if (index !== undefined && !set.map) track.map = kit(index);
+  if (roots) track.sample = nearestRoot(track, roots);
+}
+// The name of a sound that was picked from the lists of these roles, or an empty text for anything else.
+export function instrumentOf(track: SoundTrack, roles: readonly SoundRole[]) {
+  for (const role of roles) for (const [name, { set, roots, kit }] of Object.entries(beatSounds[role])) {
+    const same = (['inst', 'soundProfile', 'wave', 'second', 'detune', 'mix'] as const)
+      .every(key => set[key] === undefined || set[key] === track[key]) && set.soundProfile === track.soundProfile;
+    const files = roots ? Object.values(roots).includes(track.sample!) : set.sample === undefined || set.sample === track.sample;
+    // A kit without a map of its own, and synthesizers that differ only in brightness.
+    const rest = set.map ? JSON.stringify(set.map) === JSON.stringify(track.map) : kit === undefined || set.release === track.release;
+    if (same && files && rest) return role + '/' + name;
+  }
+  return '';
 }
 
 // All six tracks of a new beat get sounds of one loudness, also those that the studio rules wrote.

@@ -18,7 +18,7 @@ goBar flip focusTrack promptPanel current addTrack newTrack editSections auditio
 adjust channel fxMove fxPreset fxPanel hookIdea clipEdit pads clipboardNotes clipTools
 library results info homeMasthead snapshot openProject blank duplicate exportsPanel renderFile
 stems toggleBrowser stopSound midiRegions studioFrame two updateUndo rename helpPanel
-masthead transport refreshProject setPanel splitter fitTimeline zoomTime transportUI setCycle
+transport refreshProject setPanel splitter fitTimeline zoomTime transportUI setCycle
 toggleLoop cycleRange trackOptions arrange drawProducer rollA rollB resetPick selection
 editor pickOnly quantize editPick commitNotes showMixer measure audioTools mastering limiterCompare
 producerActions coProducer producerBeat producerParts onlineSource onlineImporting onlineStates

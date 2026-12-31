@@ -16,6 +16,9 @@ export function TimelineRuler() {
         <StudioIcon name="plus" size={16}/><span>{tr("Доріжка")}</span>
       </button>
       <IconButton name="ellipsis" label={tr("Параметри доріжки")} onClick={() => actions.trackOptions()}/>
+      <button className="addSection" title={tr("Секції")} onClick={actions.editSections}>
+        <StudioIcon name="plus" size={14}/><span>{tr("Секція")}</span>
+      </button>
     </div>
     <div className="strip" id="ribbon">
       {sections.map(({ start, bars, label, active, color }) =>
@@ -29,6 +32,7 @@ export function TimelineRuler() {
           className={'barNo' + (selected ? ' inRange' : '') + (i === bar ? ' here' : '')}
           style={position(i, 1, total)} onClick={() => actions.editorBar(i)}>{i + 1}</button>;
       })}
+      <i id="playhead"/>
     </div>
   </>;
 }

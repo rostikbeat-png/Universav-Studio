@@ -81,6 +81,11 @@ function drawPreview({ notes, start, end, drum }: Preview) {
   </svg>;
 }
 
+// The small icon is drawn by CSS, so that a picture of the notes stays the only one in a clip.
+function ClipHead({ name, detail }: { name: string; detail?: string }) {
+  return <span className="clipHead"><i/><b>{name}</b>{detail && <small>{detail}</small>}</span>;
+}
+
 function AudioPreview({ name, note, view }: { name: string; note: Lane['track']['notes'][number]; view: TimelineView }) {
   const [path, setPath] = useState<string | null>();
   useEffect(() => {
@@ -89,8 +94,8 @@ function AudioPreview({ name, note, view }: { name: string; note: Lane['track'][
     return () => { active = false; };
   }, [note, view]); // An edit changes the note in place, so read the wave again for every new view.
   if (path === null) return tr("Немає запису");
-  return <><span>{name}</span>{path && <svg viewBox="0 0 180 40" preserveAspectRatio="none">
-    <path stroke="currentColor" strokeWidth=".76" d={path}/>
+  return <><ClipHead name={name}/>{path && <svg viewBox="0 0 180 40" preserveAspectRatio="none">
+    <path stroke="currentColor" strokeWidth="1.04" d={path}/>
   </svg>}</>;
 }
 
@@ -107,7 +112,7 @@ function Clips({ lane, index, view }: { lane: Lane; index: number; view: Timelin
       className: 'region' + (selected && active ? ' sel' : '') + (audible && !muted ? '' : ' off'),
       onClick(e: MouseEvent<HTMLButtonElement>) {
         if (view.mode) actions.clipAction(index, j, stripBar(e, total));
-        else actions.focusLane(index, at(fraction(e)), track.inst === 'audio' ? j : 0);
+        else actions.openClip(index, at(fraction(e)), track.inst === 'audio' ? j : 0);
       },
       onContextMenu(e: MouseEvent<HTMLButtonElement>) {
         if (view.mode) return;
@@ -139,7 +144,7 @@ function Clips({ lane, index, view }: { lane: Lane; index: number; view: Timelin
       style={{ ...position(start, bars, total), cursor }} title={label + ' · ' + notes.length + tr(" нот")}
       {...events(j, bar >= start && bar < start + bars, notes.length > 0 && notes.every(n => !!n.muted),
         x => start + Math.floor(x * bars))}>
-      <span>{label}</span>
+      <ClipHead name={track.name} detail={lane.instrument}/>
       {!!notes.length && <MidiPreview notes={notes} start={a} end={b} drum={track.inst === 'drum'}/>}
     </button>;
   });
@@ -159,6 +164,9 @@ export function TimelineTracks({ view }: { view: TimelineView }) {
         }}
         onClick={e => {
           if (e.target === e.currentTarget) actions.focusLane(index, Math.floor(fraction(e) * view.total));
+        }}
+        onDoubleClick={e => {
+          if (e.target === e.currentTarget && lane.track.inst !== 'audio') actions.emptyRegion();
         }}>
         <Clips lane={lane} index={index} view={view}/>
       </div>

@@ -163,11 +163,6 @@ time {
 .flex,
 .row,
 header,
-nav,
-.transport,
-.tabs,
-.rail,
-.label,
 .brand,
 .head {
   display: flex;

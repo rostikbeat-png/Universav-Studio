@@ -43,7 +43,7 @@ await withStudio(async () => {
     x.tracks[3].inst='synth';x.tracks[3].notes=[[0,60],[8,64],[16,67],[70,62]].map(([s,n])=>({s,n,d:4,v:.7}));
     x.tracks[0].notes=[0,4,8,12].map(s=>({s,n:36,d:1,v:.8}));
     x.tracks[3].rack=[fx('eq',2),fx('verb',.3)];x.tracks.push(audio('Take',[clip(pulse,0),clip(loud,16)]));
-    switchTo(x,[],true);tab='studio';pane='notes';focusTrack(3,0);await new Promise(r=>setTimeout(r,300))})()`);
+    switchTo(x,[],true);panelState='both';tab='studio';pane='notes';focusTrack(3,0);await new Promise(r=>setTimeout(r,300))})()`);
 
   await check('the sound list stays through edits and is new when a sound comes or goes', async () => {
     await E("{const e=$('soundSearch');e.value='pizz';e.dispatchEvent(new Event('input',{bubbles:true}))}$('sounds').scrollTop=200;window.list=$('sounds');0");

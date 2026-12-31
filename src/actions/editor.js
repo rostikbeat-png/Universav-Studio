@@ -1,7 +1,10 @@
+import { audioControls } from './audio.js';
 import { vocalTool } from '../analysis.js';
 import { clipBuf, preview } from '../audio.js';
 import { setPanel, smallScreen, trackOptions } from '../desktop.js';
-import { arrangeSlices, audition, channel, clipEdit, current, fxChange, fxMove, fxPreset, guard,
+import { clipPlace, closeDock, previewInstrument, instrumentList, instrumentView, openInstruments, previewLevel,
+  showDock, toggleDock, useSound } from '../dock.js';
+import { adjust, arrangeSlices, audition, channel, clipEdit, current, fxChange, fxMove, fxPreset, guard,
   hitPad, hookIdea, pads, sliceAudio, syncClip } from '../editor.js';
 import { tr } from '../i18n.js';
 import { commit, latency, rec } from '../io.js';
@@ -152,10 +155,27 @@ const editorControls = {
   compareLimiter: index => limiterCompare.open(index),
   showVst: () => vstPanel(editorSelection.track),
   editorView() {
-    const { inst, kind, name } = current();
-    return { pane: editorNavigation.pane, name, icon:icons[kind], inst, expanded:editorNavigation.panelState === 'bottom' };
+    const { inst, name, vol } = current();
+    return { pane: editorNavigation.pane, name, inst, volume:vol, place:clipPlace(), expanded:editorNavigation.panelState === 'bottom',
+      master:editorNavigation.pane === 'fx' && editorSettings.masterEdit };
   },
-  openPane(key) { editorNavigation.pane = key; editor(); },
+  openPane(key) {
+    if (key !== 'fx') editorSettings.masterEdit = false;
+    editorNavigation.pane = key;
+    editor();
+    document.querySelector('studio-rail')?.refresh();
+  },
+  openEditor: () => showDock(),
+  closeEditor: () => closeDock(),
+  toggleDock: pane => toggleDock(pane),
+  saveTrackMidi: () => audioControls.midi(editorSelection.track),
+  trackLevel: (field, value) => adjust(editorSelection.track, field, value),
+  previewLevel: (field, value) => previewLevel(editorSelection.track, field, value),
+  instrumentView: () => instrumentView(),
+  instrumentList: () => instrumentList(),
+  openInstruments: () => openInstruments(),
+  previewInstrument: id => previewInstrument(id),
+  useSound: id => useSound(id),
   trackOptions: () => trackOptions(),
   expandEditor: () => setPanel('bottom'),
   lyricsView() {

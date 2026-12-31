@@ -1,6 +1,6 @@
 import { referencePanel } from './analysis.js';
 import { browserVisible, paintBrowser, resizeSide, soundPlace, soundStock, toggleBrowser } from './desk.js';
-import { arrange, compact, drawProducer, layoutPanels, masthead, refreshTimeline, transport, transportUI, updateUndo } from './desktop.js';
+import { arrange, compact, drawProducer, layoutPanels, refreshTimeline, transport, transportUI, updateUndo } from './desktop.js';
 import { language, tr } from './i18n.js';
 import { paintSaveNotice } from './io.js';
 import { $ } from './music.js';
@@ -38,12 +38,19 @@ function mountEditor(inStudio, left, modalSide) {
     ${modalSide || (compact() && left) ? `<button class="shade" aria-label="${tr('Закрити панель')}"></button>` : ''}
     ${inStudio && side ? '<div class="grip"></div>' : ''}
     <aside id="aside" class="${modalSide ? 'open' : ''}"></aside></div>`;
-  mountShell(masthead() + transport() + frame);
+  mountShell('<div class="frame"><studio-rail></studio-rail><button class="menuShade" tabindex="-1" aria-hidden="true"></button><div class="stage">' +
+    transport() + frame + '</div></div>');
+  $('app').querySelector('.menuShade').onclick = () => $('app').querySelector('.frame').classList.remove('menuOpen');
   for (const grip of $('app').querySelectorAll('.workspace > .grip')) {
     grip.onpointerdown = event => resizeSide(event, grip.classList.contains('leftGrip'));
   }
   const shade = $('app').querySelector('.workspace > .shade');
   if (shade) shade.onclick = modalSide ? producerToggle : toggleBrowser;
+}
+
+function refreshControls() {
+  document.querySelector('#app studio-transport').refresh();
+  document.querySelector('#app studio-rail').refresh();
 }
 
 function readScroll() {
@@ -113,7 +120,7 @@ export function refreshViewport() {
   const timeline = document.querySelector('#main > studio-timeline');
   if (!timeline || !$('arr')) return refreshProject();
   const old = readScroll();
-  document.querySelector('#app > studio-transport').refresh();
+  refreshControls();
   layoutPanels();
   updateTracks(timeline, old);
 }
@@ -124,7 +131,7 @@ export function refreshSelection() {
   const timeline = document.querySelector('#main > studio-timeline');
   if (!timeline || !$('arr')) return refreshProject();
   const old = readScroll();
-  document.querySelector('#app > studio-transport').refresh();
+  refreshControls();
   layoutPanels();
   drawProducer();
   updateSounds(old, false);
@@ -142,9 +149,9 @@ export function refreshProject() {
   const modalSide = viewport.mobileOpen && compact();
   const old = readScroll();
   const key = [editorNavigation.tab, documentStore.project.id, language, left, side, homeState.leftProducer, modalSide, compact()].join('|');
-  const controls = studioFrame === key && document.querySelector('#app > studio-transport');
+  const controls = studioFrame === key && document.querySelector('#app studio-transport');
   const timeline = controls && inStudio && $('arr') && document.querySelector('#main > studio-timeline');
-  if (controls && (inStudio ? timeline : $('main'))) controls.refresh();
+  if (controls && (inStudio ? timeline : $('main'))) refreshControls();
   else mountEditor(inStudio, left, modalSide);
   studioFrame = key;
   updateUndo();
@@ -160,5 +167,4 @@ export function refreshProject() {
     notifyViews();
   }
   if ($('talk')) $('talk').scrollTop = old.talk;
-  document.querySelector('nav .active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }

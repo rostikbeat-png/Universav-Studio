@@ -35,12 +35,13 @@ export async function checkDesk(E,send,wait,size) {
   assert.ok(await E(`${blank} && tab==='studio' && typeof templates==='undefined' && typeof openDemo==='undefined' &&
     !document.querySelector('[data-nav="templates"],.gallery,#demo') && !/Шаблони|Templates/.test($('app').innerText)`));
   await shot('blank-1366');
+  assert.ok(await E(`!$('editor').offsetHeight`),'the editor is closed until something is opened in it');
   for(const [w,h] of [[1366,768],[1920,1080]]) {
     await size(w,h);
-    const dims=await E(`refreshProject();[$('arr').clientWidth,$('arr').clientHeight,$('roll').clientHeight,$('label0').offsetWidth,
-      document.querySelectorAll('.label:not(#label0)').length,document.querySelector('.racktop .rail').scrollWidth-document.querySelector('.racktop .rail').clientWidth]`);
+    const dims=await E(`panelState='both';refreshProject();[$('arr').clientWidth,$('arr').clientHeight,$('roll').clientHeight,$('label0').offsetWidth,
+      document.querySelectorAll('.label:not(#label0)').length,document.querySelector('.transport').scrollWidth-document.querySelector('.transport').clientWidth]`);
     console.log(w,'arrangement w/h, roll h, header w, tracks, tools overflow',dims);
-    assert.ok(dims[0]>=w*.56 && dims[1]>=330 && dims[2]>=100);
+    assert.ok(dims[0]>=(w-56)*.54 && dims[1]>=330 && dims[2]>=100 && dims[5]<=0);
   }
   const beforeSplit=await E('JSON.stringify([p,editHistory.past,documentStore.revision,cursor])');
   const splitStart=await E('split');
@@ -106,18 +107,21 @@ export async function checkDesk(E,send,wait,size) {
   await shot('fixture-1366');
   await click('#browserToggle');
   await click('.producerToggle');
-  await click('.racktop>.square:last-child');
-  assert.ok(await E(`!$('browser')&&!$('aside').offsetWidth&&!$('editor').offsetWidth&&$('arr').clientWidth>1300`));
+  await click('.dockClose');
+  assert.ok(await E(`!$('browser')&&!$('aside').offsetWidth&&!$('editor').offsetWidth&&$('arr').clientWidth>1270`));
   await shot('collapsed-1366');
   await E(`setPanel('top');toggleBrowser();producerToggle();window.snapshot08=JSON.stringify(p)`);
   await size(390,844);
   await E(`refreshProject()`);
   await shot('mobile-390');
+  await click('.menuToggle');
+  await wait(`document.querySelector('#browserToggle').getBoundingClientRect().left>=0`);
+  await new Promise(done=>setTimeout(done,300));
   await click('#browserToggle');
   assert.ok(await E(`drawer && $('browser').offsetWidth>200`));
   await shot('drawer-390');
   await click('#browser .square:last-child');
-  await click('.miniProducer');
+  await click('.producerToggle');
   assert.ok(await E(`$('aside').offsetWidth>200 && document.body.scrollWidth<=390`));
   await E(`producerToggle()`);
   assert.ok(await E(`JSON.stringify(p)===snapshot08`));
@@ -216,7 +220,7 @@ export async function checkOffline(E,send,wait,size) {
     if (p.bpm!==initial || documentStore.revision!==version) return false;
     input.dispatchEvent(new Event('change',{bubbles:true}));
     if (p.bpm!==target || documentStore.revision!==version+1) return false;
-    const tone=document.querySelector('.tonal select');
+    const tone=document.querySelector('select.tonal');
     const key=(p.key+1)%12, mode=p.mode==='major'?'minor':'major';
     tone.value=key+'-'+mode;
     tone.dispatchEvent(new Event('change',{bubbles:true}));

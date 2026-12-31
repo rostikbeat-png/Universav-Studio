@@ -29,7 +29,7 @@ run(`const root={innerHTML:""};document.getElementById=k=>['main','body','aside'
 assert.ok(run("studio.actions.effectsView().rack[0].gains.join() === '1,0,3,-2,0,2,1,-1'"));
 assert.ok(run("studio.actions.timelineTools().total===16 && studio.actions.regionTools().exists"));
 assert.ok(run("studio.actions.timelineTracks().lanes[3].effects[0]==='8-Band EQ'"));
-for(const expr of ['(arrange(),root.innerHTML)','(fxPanel(),root.innerHTML)','masthead()','homeMasthead()','homeHero()','transport()','shelf()','(drawProducer(),root.innerHTML)']){
+for(const expr of ['(arrange(),root.innerHTML)','(fxPanel(),root.innerHTML)','homeMasthead()','homeHero()','transport()','shelf()','(drawProducer(),root.innerHTML)']){
   for(const lang of ['en','uk']){
     run(`language='${lang}'`);
     const markup=run(expr);

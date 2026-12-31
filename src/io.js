@@ -319,7 +319,7 @@ function resetEditorView() {
   sessionState.armedTrack=null;
   resetSessionView();
   viewport.zoom = 1;
-  editorNavigation.panelState = "both";
+  editorNavigation.panelState = "top";
   layoutState.loopMode = "project";
   resetPick();
   stop();
