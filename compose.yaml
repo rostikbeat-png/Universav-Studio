@@ -17,11 +17,14 @@ services:
       STUDIO_AI_PROVIDER: "${STUDIO_AI_PROVIDER:-}"
       STUDIO_HTTPS_ORIGIN: "${STUDIO_HTTPS_ORIGIN:-}"
       STUDIO_DB_PATH: /data/studio-local.sqlite
+      STUDIO_BACKUP_DIR: /backups
     extra_hosts:
       # Lets the container reach Ollama on the host.
       - "host.docker.internal:host-gateway"
     volumes:
       - studio-data:/data
+      # Copies of the database, on this computer and outside Docker. See docs/BACKUP.md.
+      - "${STUDIO_BACKUP_DIR:-./backups}/docker:/backups"
     restart: unless-stopped
     cap_drop:
       - ALL

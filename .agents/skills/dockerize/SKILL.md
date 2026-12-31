@@ -24,6 +24,8 @@ Open exactly `http://localhost:8767/`. After a change in `src/` or `web/` run `n
 
 NEVER run `docker compose down -v` or `docker volume rm`. They delete all accounts and projects. Do not rename the service, the volume, the project folder or the database file: Docker would then start with an empty database.
 
+The server copies its database to `backups/docker` once a day and before the first start of another version. How to restore a copy: `docs/BACKUP.md`. Only do it when the user asks.
+
 ## Step 1. Gaps of the first version: closed
 
 Done in the code: the port is published on loopback only, `.env` reaches the container, `STUDIO_AI_HOST` allows Ollama on the host (fixed list of names, keep it fixed), the server closes on SIGTERM, the process is not root. The `docker` job in CI checks loopback, the non-root user, persistent storage and the sign-in page. It does not check `.env`, Ollama or SIGTERM.

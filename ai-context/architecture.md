@@ -100,6 +100,8 @@ The server entry point is `server/main.ts`. Run `npm start` to compile and start
 
 SQLite runs in WAL mode. New data can sit in the `-wal` file next to the database. A copy of the `.sqlite` file alone can be empty: stop the server and copy all files that start with the database name.
 
+The server copies its database by itself (`server/backup.ts`, for the owner: `docs/BACKUP.md`). `main.ts` calls it before `studio()` opens the database and then every hour. A copy is due once a day and when the code of the program differs from the one in the name of the last copy. A worker thread runs `VACUUM INTO` beside the database, checks the result and carries the finished file to the folder for copies: SQLite is about ten times slower in a folder of Windows mounted in Docker. Equal data gives equal bytes, so a copy that would repeat the last one is dropped. Otherwise an idle studio would push out the good copies. `server/restore.ts` puts a copy back, ends all sessions and keeps the replaced database under another name.
+
 Audio on the server is not in the project JSON. The browser cuts a sound into parts of at most 3 MiB, sends them to `POST /api/audio` and then saves the project, whose asset lists the parts by SHA-256. `server/audio.ts` keeps them in two tables:
 
 - `audio`: the parts of an account. Equal parts are stored once. Each row keeps its full `bytes` for display. The owner sees `accountBytes` with duplicate parts counted once across active projects. The trash has a separate 128 MiB limit, with the same rule.

@@ -58,6 +58,8 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: docker compose config --quiet
+      # On Linux the folder for copies has to belong to the user of the container, docs/BACKUP.md says so.
+      - run: mkdir -p backups/docker && sudo chown 1000 backups/docker
       - run: docker compose up --build --wait --wait-timeout 90
       - run: curl --fail --retry 3 http://localhost:8767/api/health
       - name: The log names the address that opens
@@ -70,6 +72,16 @@ jobs:
           docker compose exec -T studio-server sh -ec 'test "$(id -u)" != 0 && echo ok > /data/ci-probe'
           docker compose up --force-recreate --wait --wait-timeout 90
           docker compose exec -T studio-server grep -qx ok /data/ci-probe
+      - name: The second start copied the database to this computer, and the copy can be restored
+        run: |
+          set -- backups/docker/studio-*.sqlite
+          test "$#" = 1 && test -s "$1"
+          restore() { docker compose run --rm --no-deps -T studio-server node server/restore.js "$@"; }
+          restore | grep -F "$(basename "$1")"
+          ! restore "$(basename "$1")" || exit 1
+          docker compose stop
+          restore "$(basename "$1")"
+          docker compose up --wait --wait-timeout 90
       - run: node .agents/skills/verify/scripts/smoke.mjs --url http://localhost:8767/
       - if: always()
         run: docker compose down

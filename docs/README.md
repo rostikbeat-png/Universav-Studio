@@ -12,7 +12,7 @@ Use Node.js 24 or newer. Run `npm test` for the build, selected Node checks and 
 | Docker, accounts | `docker compose up -d --build --wait` | **http://localhost:8767/** |
 | Without Docker, accounts | `npm ci` once, then `npm start` | **http://127.0.0.1:8767/** |
 
-Open exactly the address from the table, the server answers 403 to any other. The two servers use the same port, so run one at a time. Each mode has its own storage: move projects with JSON export and import. See [DOCKER.md](DOCKER.md) for settings and [AUTH-0.5.md](AUTH-0.5.md) for sign-in with Google. The scripts in `../legacy/` are old Windows shortcuts.
+Open exactly the address from the table, the server answers 403 to any other. The two servers use the same port, so run one at a time. Each mode has its own storage: move projects with JSON export and import. See [DOCKER.md](DOCKER.md) for settings and [AUTH-0.5.md](AUTH-0.5.md) for sign-in with Google. The server copies its database once a day, [BACKUP.md](BACKUP.md) says how to restore it. The scripts in `../legacy/` are old Windows shortcuts.
 
 Read README-UA.md before transferring projects. The following notes describe past releases.
 

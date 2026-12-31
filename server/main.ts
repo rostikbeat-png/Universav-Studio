@@ -1,5 +1,5 @@
 import {vstBridge} from './vst.ts';
-import {dataRoot} from './data-root.mjs';
+import {backups,dataPlaces,programCode} from './backup.ts';
 import {libraryAction,accessible,dashboard,archive,librarySchema,listenOnly} from './library.ts';
 import {accountSchema,accounts,deviceName,passwords,sessionTime,validPassword} from './accounts.ts';
 import { execFile } from 'node:child_process';
@@ -296,7 +296,11 @@ export function studio({file, standalone = readFileSync(new URL('../dist/Studio.
   return server;
 }
 if (import.meta.main) {
-  const server = studio({file:process.env.STUDIO_DB_PATH || new URL('studio-local.sqlite',dataRoot),daily:Number(process.argv[2] ?? 8),env:process.env});
+  const {file,folder} = dataPlaces(), backup = backups({file,folder,build:programCode()});
+  // Before studio(), which brings the tables of an older version up to date.
+  await backup();
+  setInterval(backup,3600000).unref();
+  const server = studio({file,daily:Number(process.argv[2] ?? 8),env:process.env});
   server.on('error',(e: NodeJS.ErrnoException)=>{console.error(e.code==='EADDRINUSE'?'Port 8767 is in use. Close the other local Studio server first.':e.message);process.exitCode=1;});
   for (const signal of ['SIGINT','SIGTERM']) process.once(signal,()=>{
     server.close();

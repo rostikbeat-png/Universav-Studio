@@ -1059,7 +1059,7 @@ const english = {
   "Готово. Проєктів в архіві:": "Done. Projects in the archive:",
   "Завантажити ZIP": "Download ZIP",
   "Видалити акаунт": "Delete account",
-  "Назавжди зникнуть усі ваші проєкти, записи, кошик, запити до продюсера і сеанси. Люди, яким ви дали доступ, теж утратять ці проєкти. Відновити нічого не можна: спершу завантажте ZIP.": "All your projects, recordings, trash, requests to the producer and sessions will be gone for good. People you gave access will lose these projects too. Nothing can be restored: download the ZIP first.",
+  "Назавжди зникнуть усі ваші проєкти, записи, кошик, запити до продюсера і сеанси. Люди, яким ви дали доступ, теж утратять ці проєкти. Відновити нічого не можна: спершу завантажте ZIP. Резервні копії сервера зберігають ці дані трохи довше, зазвичай близько тижня.": "All your projects, recordings, trash, requests to the producer and sessions will be gone for good. People you gave access will lose these projects too. Nothing can be restored: download the ZIP first. Backups of the server keep this data a little longer, usually about a week.",
   "Видалити акаунт…": "Delete account…",
   "Щоб підтвердити, що це ви, увійдіть через Google ще раз. Після входу це вікно відкриється знову.": "To confirm that it is you, sign in with Google again. This window will open again after that.",
   "Підтвердити через Google": "Confirm with Google",

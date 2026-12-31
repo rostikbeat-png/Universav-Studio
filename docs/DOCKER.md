@@ -22,6 +22,7 @@ Open `http://localhost:8767/`. The published port binds to IPv4 loopback. Keep t
 - `STUDIO_PORT`: published host port (default `8767`).
 - `STUDIO_LOCAL_ORIGIN`: local HTTP origin accepted by the server (defaults to localhost with the published port). Update an explicit origin when changing the port.
 - `STUDIO_DB_PATH`: database path inside the container (`/data/studio-local.sqlite` in Compose).
+- `STUDIO_BACKUP_DIR`: full path of a folder on this computer for copies of the database (default `./backups`). Compose mounts its subfolder `docker` as `/backups`.
 - `STUDIO_AI_PROVIDER`, `STUDIO_HTTPS_ORIGIN`, and provider-specific variables may be supplied by the operator.
 - Do not put secrets in `compose.yaml`, Dockerfile, git or images.
 - The optional local .env file is passed to the container. Use the template for setting names. Keep unrelated credentials out of this file.
@@ -29,7 +30,9 @@ Open `http://localhost:8767/`. The published port binds to IPv4 loopback. Keep t
 
 ## Volumes
 
-`studio-data:/data` persists the SQLite database. Back up this volume separately and never ship a canonical user database with an image.
+`studio-data:/data` persists the SQLite database. Never ship a canonical user database with an image.
+
+The server copies the database to the folder for copies once a day and before the first start of another version. See [BACKUP.md](BACKUP.md) for the log lines and the restore command. On Linux the folder must belong to the user of the container: `mkdir -p backups/docker && sudo chown 1000 backups/docker`.
 
 The image now runs as node. For an existing root-owned volume, stop the old service and make a backup before switching. If the volume is dedicated to Studio and needs a one-time ownership change, run the following while the service is stopped.
 
