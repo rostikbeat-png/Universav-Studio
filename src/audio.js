@@ -2,7 +2,7 @@ import { createScheduleIndex } from './core/schedule-index.ts';
 import { amountRange, bars, ceilingOf, clipFades, createDeEsser, createDoubler, createDuck, createExpander,
   createFilter, createLimiter, createMovingClip, createMovingCrush, createMovingDrive, createUtility,
   crossEnvelope, curveLine, effectFrames, finalLimit, inPath, isMoving, isSmoothLimit, keyFrames,
-  lineAt, lineWindow, mixDelays, rackFrames, rand, removeDelay, secAt, sourceTrack, stretch, unit,
+  lineAt, lineWindow, mixDelays, rackFrames, rand, removeDelay, secAt, songTail, sourceTrack, stretch, unit,
   validMasterProcessing } from './offline-core.ts';
 
 // The application wires the sample library and transport once, before the first session.
@@ -871,11 +871,12 @@ async function bounceRange(x, from, to) {
   removeDelay(buffer, delay);
   return buffer;
 }
-async function bounce(x, stem = -1, raw = false) {
+// `tail`: seconds after the last bar.
+async function bounce(x, stem = -1, raw = false, tail = songTail(x)) {
   await warm(x);
   let c = new OfflineAudioContext(
       2,
-      Math.ceil((bars(x) * 16 * unit(x) + 2) * RATE),
+      Math.ceil((bars(x) * 16 * unit(x) + tail) * RATE),
       RATE,
     ),
     g = graph(c, x, c.destination, stem, raw);

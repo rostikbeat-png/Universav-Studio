@@ -74,7 +74,7 @@ async function renderVst(plugin,kind){
     });
   }else{
     const x=copy(documentStore.project);x.master.rack=[];x.master.vol=1;delete x.master.curves;
-    body.audio=b64(new Uint8Array(audioWav(await bounce(x,index,true),16)));
+    body.audio=b64(new Uint8Array(audioWav(await bounce(x,index,true,2),16)));
   }
   if(!valid())return;
   const response=await localDesk.api('vst','POST',body);

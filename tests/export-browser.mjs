@@ -74,5 +74,17 @@ await withStudio(async () => {
     assert.ok(r.every(v => v < -60), text);
     return 'everything but the tone ' + text;
   });
+
+  await check('an echo at the end of the song fades out before the file ends', async () => {
+    const r = await E(`(async()=>{const out=[],db=v=>20*Math.log10(Math.max(v,1e-6));
+      for(const [bpm,rack,master] of [[60,[fx('delay',1)],[]],[90,[fx('delay',.5)],[fx('verb',.6)]],[35,[fx('verb',1),fx('comp',.5)],[]],[140,[],[fx('delay',1)]]]){
+        const x=song([audio('Echo',[clip(loud,62,{d:2})],rack)],master);x.bpm=bpm;const b=await bounce(x);out.push(db(peak(b,b.duration-.1)/peak(b)))}
+      const dry=await bounce(song([audio('Dry',[clip(loud,62,{d:2})])])),x=song([audio('Dry',[clip(loud,62,{d:2})]),audio('Echo',[clip(loud,62,{d:2})],[fx('delay',1)])]),n=x.tracks.length;
+      return {out,dry:dry.duration,stems:[(await bounce(x)).length,(await bounce(x,n-2)).length,(await bounce(x,n-1)).length]}})()`);
+    assert.ok(r.out.every(v => v < -60), r.out.map(v => v.toFixed(0)).join());
+    assert.equal(r.dry, 10, 'a song without echo keeps two seconds');
+    assert.equal(new Set(r.stems).size, 1, 'the mix and its tracks have one length');
+    return 'last 100 ms ' + r.out.map(v => v.toFixed(0)).join(', ') + ' dB below the peak';
+  });
 });
 console.log('PASS export of large songs');

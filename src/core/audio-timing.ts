@@ -1,5 +1,6 @@
 import { inPath } from './effects.ts';
 import { finalLimit, isSmoothLimit, limiterFrames } from './limiter.ts';
+import { bars, unit } from './project-time.ts';
 
 type Effect = { id: string; v: number; on?: boolean; smooth?: boolean; curve?: { s: number; v: number }[] };
 type MixTracks = { tracks: readonly { rack: readonly Effect[] }[]; master: { rack: readonly Effect[] } };
@@ -36,6 +37,37 @@ export function mixDelays(x: MixTracks, stem: number, rate: number, masteringCom
 // come earlier. A stem has to repeat that, `sourceOwn` is the delay of the rack of the source in the full mix.
 export const keyFrames = (own: number, later: number, sourceWait: number, sourceOwn: number) =>
   Math.max(0, own + Math.max(0, later - sourceOwn) - sourceWait);
+
+// Seconds until the effects of a rack are 72 dB down after their input stops. The numbers belong to the echo
+// and the reverb in graph(): every repeat of the echo has 0.32 of the level of the one before.
+const FADED = 72;
+const rackTail = (rack: readonly Effect[], u: number) => rack.reduce((sum, f) => {
+  if (!inPath(f)) return sum;
+  if (f.id === 'verb') return sum + 1.7;
+  if (f.id !== 'delay') return sum;
+  const first = 20 * Math.log10(.7 * (f.curve?.length ? 1 : f.v)), step = -20 * Math.log10(.32);
+  return sum + Math.max(0, Math.floor((FADED + first) / step) + 1) * 3 * u;
+}, 0);
+
+type Sounding = Parameters<typeof bars>[0] & Parameters<typeof unit>[0] & {
+  tracks: readonly { inst?: string; release?: number; rack: readonly Effect[];
+    notes: readonly { s: number; d: number; muted?: boolean }[] }[];
+  master: { rack: readonly Effect[] };
+};
+// Seconds a rendered song needs after its last bar. The same for the mix and for every track, so that exported
+// tracks have one length. Without echo and reverb it is TAIL, the longest release of a note.
+export const TAIL = 2;
+export function songTail(x: Sounding) {
+  const u = unit(x), end = bars(x) * 16, after = rackTail(x.master.rack, u);
+  return Math.max(TAIL, ...x.tracks.map(t => {
+    const ring = rackTail(t.rack, u) + after;
+    if (!ring) return 0;
+    let last = -Infinity;
+    // A drum sound plays up to two seconds, however short its note is.
+    for (const n of t.notes) if (!n.muted) last = Math.max(last, (n.s + 1 - end) * u + (t.inst === 'drum' ? TAIL : n.d * u + (t.release ?? 0)));
+    return Math.min(TAIL, last) + ring;
+  }));
+}
 
 // Moves a rendered buffer back by the delay of the mix. The end is filled with silence.
 export function removeDelay(buffer: Pick<AudioBuffer, 'numberOfChannels' | 'getChannelData'>, frames: number) {

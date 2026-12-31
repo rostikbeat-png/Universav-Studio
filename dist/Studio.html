@@ -6811,6 +6811,24 @@ SOFTWARE.
 		};
 	}
 	var keyFrames = (own, later, sourceWait, sourceOwn) => Math.max(0, own + Math.max(0, later - sourceOwn) - sourceWait);
+	var FADED = 72;
+	var rackTail = (rack, u) => rack.reduce((sum, f) => {
+		if (!inPath(f)) return sum;
+		if (f.id === "verb") return sum + 1.7;
+		if (f.id !== "delay") return sum;
+		const first = 20 * Math.log10(.7 * (f.curve?.length ? 1 : f.v)), step = -20 * Math.log10(.32);
+		return sum + Math.max(0, Math.floor((FADED + first) / step) + 1) * 3 * u;
+	}, 0);
+	function songTail(x) {
+		const u = unit(x), end = bars(x) * 16, after = rackTail(x.master.rack, u);
+		return Math.max(2, ...x.tracks.map((t) => {
+			const ring = rackTail(t.rack, u) + after;
+			if (!ring) return 0;
+			let last = -1e400;
+			for (const n of t.notes) if (!n.muted) last = Math.max(last, (n.s + 1 - end) * u + (t.inst === "drum" ? 2 : n.d * u + (t.release ?? 0)));
+			return Math.min(2, last) + ring;
+		}));
+	}
 	function removeDelay(buffer, frames) {
 		if (!frames) return;
 		for (let c = 0; c < buffer.numberOfChannels; c++) {
@@ -9900,9 +9918,9 @@ SOFTWARE.
 		removeDelay(buffer, delay);
 		return buffer;
 	}
-	async function bounce(x, stem = -1, raw = false) {
+	async function bounce(x, stem = -1, raw = false, tail = songTail(x)) {
 		await warm(x);
-		let c = new OfflineAudioContext(2, Math.ceil((bars(x) * 16 * unit(x) + 2) * RATE), RATE);
+		let c = new OfflineAudioContext(2, Math.ceil((bars(x) * 16 * unit(x) + tail) * RATE), RATE);
 		const buffer = await renderNotes(c, x, graph(c, x, c.destination, stem, raw), 0, bars(x) * 16);
 		removeDelay(buffer, delaysOf(x, stem, c.sampleRate, raw).total);
 		return buffer;
@@ -11928,7 +11946,7 @@ SOFTWARE.
 			x.master.rack = [];
 			x.master.vol = 1;
 			delete x.master.curves;
-			body.audio = b64(new Uint8Array(audioWav(await bounce(x, index, true), 16)));
+			body.audio = b64(new Uint8Array(audioWav(await bounce(x, index, true, 2), 16)));
 		}
 		if (!valid()) return;
 		const response = await localDesk.api("vst", "POST", body);

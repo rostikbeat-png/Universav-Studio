@@ -1,6 +1,6 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { blockStart, codecDelay, compressorFrames, mixDelays, removeDelay, sameStart, takeLead } from '../src/core/audio-timing.ts';
+import { blockStart, codecDelay, compressorFrames, mixDelays, removeDelay, sameStart, songTail, takeLead } from '../src/core/audio-timing.ts';
 
 after(() => console.log('PASS mix delays, removal of the delay, Opus warm-up, first block and lead of a take'));
 
@@ -31,6 +31,23 @@ test('removing the delay keeps the length and silences the end', () => {
   const a = Float32Array.from([0, 0, 1, 2, 3]), b = { numberOfChannels: 1, getChannelData: () => a };
   removeDelay(b, 0); assert.deepEqual([...a], [0, 0, 1, 2, 3]);
   removeDelay(b, 2); assert.deepEqual([...a], [1, 2, 3, 0, 0]);
+});
+
+test('the tail of a song lasts as long as its echo', () => {
+  const note = (s, d = 1, more = {}) => ({ s, d, ...more }), echo = { id: 'delay', v: 1, on: true };
+  const make = (tracks, bpm = 60, master = []) => ({ bpm, sections: [{ start: 0, bars: 4 }], master: { rack: master },
+    tracks: tracks.map(([rack, ...notes]) => ({ inst: 'synth', release: .1, rack, notes })) });
+  assert.equal(songTail(make([[[], note(63, 40)]])), 2);
+  assert.equal(songTail(make([[[{ ...echo, on: false }], note(63)], [[{ ...echo, v: 0 }], note(63)]])), 2);
+  assert.equal(songTail(make([[[echo]], [[echo], note(63, 1, { muted: true })]])), 2);
+  // Seven repeats of 0.75 s are above -72 dB. An echo that ends inside the song adds nothing.
+  assert.ok(Math.abs(songTail(make([[[echo], note(63)]])) - 5.6) < .01);
+  assert.equal(songTail(make([[[echo], note(20)]])), 2);
+  // The effects of the master follow those of the track, and a faster song has a shorter echo.
+  assert.ok(songTail(make([[[echo], note(63)]], 60, [{ id: 'verb', v: .3, on: true }])) > 7);
+  assert.ok(songTail(make([[[echo], note(63)]], 120)) < 3);
+  // A curve can open an echo that is closed at first.
+  assert.ok(songTail(make([[[{ ...echo, v: 0, curve: [{ s: 0, v: 0 }, { s: 60, v: 1 }] }], note(63)]])) > 5);
 });
 
 test('Opus warm-up: hidden, declared, already removed, other formats', () => {
