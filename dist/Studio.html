@@ -9823,12 +9823,29 @@ SOFTWARE.
 			voice(c, x.tracks[take.track], n, at, strip.synth, u, x, b.nodes, 0, [at + strip.wait, strip.input]);
 		}
 	}
-	function stop(reset = true) {
+	var ringing = null;
+	function silenceRing() {
+		if (!ringing) return;
+		clearTimeout(ringing.timer);
+		ringing.close();
+		ringing = null;
+	}
+	function stop(reset = true, ring = 0) {
 		token++;
 		clearInterval(clock);
-		live?.bus.dispose();
-		live?.meter.disconnect();
-		live?.split.disconnect();
+		silenceRing();
+		if (live) {
+			const { bus, meter, split } = live, close = () => {
+				bus.dispose();
+				meter.disconnect();
+				split.disconnect();
+			};
+			if (ring) ringing = {
+				close,
+				timer: setTimeout(silenceRing, ring * 1e3)
+			};
+			else close();
+		}
 		live = null;
 		playing = false;
 		host.stopPreview();
@@ -9867,7 +9884,7 @@ SOFTWARE.
 			if (ticket !== token) return;
 			let raw = origin + (c.currentTime - when) / U;
 			if (!wrap && raw >= to) {
-				stop();
+				stop(true, to >= bars(x) * 16 ? songTail(x) + bus.delay : 0);
 				return;
 			}
 			host.playback.cursor = Math.max(origin, raw);

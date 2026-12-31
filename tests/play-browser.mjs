@@ -224,6 +224,20 @@ await withStudio(async () => {
   });
 
   // --------------------------------------------------------- microphone
+  await check('the echo of the last note sounds after the end of the song, until something stops it', async () => {
+    const r = await E(`(async()=>{const old=p,note=[{n:69,s:14,d:1.5,v:1}],make=rack=>{const x=song([lane('End',{notes:note,rack})]);x.master.rack=[];x.sections[0].bars=1;x.bpm=120;return x};
+      const pause=ms=>new Promise(r=>setTimeout(r,ms)),run=async(rack,to)=>{switchTo(make(rack),[],false);await play(p,to?0:8,to);await until(()=>!playing);await pause(150)};
+      try{await run([fx('delay',1)]);const echo=await loudest(500),at=cursor;stop();await pause(120);const stopped=await loudest(150);
+        await run([]);const dry=await loudest(300);
+        await run([fx('delay',1)]);commit('Edit',()=>{p.bpm=121});await pause(120);const edited=await loudest(150);
+        await run([fx('delay',1)],15);const part=await loudest(300);
+        return {echo,at,stopped,dry,edited,part}}finally{stop();switchTo(old,[],false);tab='studio';refreshProject();mount()}})()`);
+    assert.ok(r.echo > .01, 'echo ' + r.echo);
+    assert.equal(r.at, 0, 'the cursor goes back at once');
+    assert.ok([r.stopped, r.dry, r.edited, r.part].every(v => v < 1e-3), JSON.stringify(r));
+    return 'peak ' + r.echo.toFixed(3);
+  });
+
   await check('audio is recorded after the count-in, an early stop records nothing', async () => {
     const r = await E(`(async()=>{studio.actions.chooseMidi('off');bar=1;countIn=1;
       const lanes=()=>p.tracks.flatMap(t=>t.takes).length,none=lanes();

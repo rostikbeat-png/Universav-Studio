@@ -759,12 +759,24 @@ function scheduleTake(c, x, b, take, start, end, when, lap) {
     voice(c, x.tracks[take.track], n, at, strip.synth, u, x, b.nodes, 0, [at + strip.wait, strip.input]);
   }
 }
-function stop(reset = true) {
+// The graph of a song that has ended while its echo still sounds.
+let ringing = null;
+function silenceRing() {
+  if (!ringing) return;
+  clearTimeout(ringing.timer);
+  ringing.close();
+  ringing = null;
+}
+// `ring`: seconds that the last sounds and the effects may go on. Whatever starts or stops playback ends them.
+function stop(reset = true, ring = 0) {
   token++;
   clearInterval(clock);
-  live?.bus.dispose();
-  live?.meter.disconnect();
-  live?.split.disconnect();
+  silenceRing();
+  if (live) {
+    const { bus, meter, split } = live, close = () => { bus.dispose(); meter.disconnect(); split.disconnect(); };
+    if (ring) ringing = { close, timer: setTimeout(silenceRing, ring * 1000) };
+    else close();
+  }
   live = null;
   playing = false;
   host.stopPreview();
@@ -808,7 +820,8 @@ async function play(x = host.project(), from = host.playback.cursor, to = bars(x
     if (ticket !== token) return;
     let raw = origin + (c.currentTime - when) / U;
     if (!wrap && raw >= to) {
-      stop();
+      // A part of the song ends at its border, the song itself fades out as in the exported file.
+      stop(true, to >= bars(x) * 16 ? songTail(x) + bus.delay : 0);
       return;
     }
     host.playback.cursor = Math.max(origin, raw);
