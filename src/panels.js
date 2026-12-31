@@ -2,7 +2,7 @@ import { refreshProject } from './workspace.js';
 import { waveCards } from './desktop.js';
 import { current } from './editor.js';
 import { english } from './english.js';
-import { homeMasthead, openProject as openById, projectPanel } from './home.js';
+import { homeMasthead, openListed, projectPanel } from './home.js';
 import { locale, tr } from './i18n.js';
 import { commit, put, save, switchTo } from './io.js';
 import { $, PACK, bank, clamp, colors, copy, distinct, num, soundName, track, uid } from './music.js';
@@ -132,7 +132,7 @@ function assign(id, target=current(), pad) {
   });
 }
 // The producer opens a project by its place in the list.
-function openProject(index) { openById(sessionState.projects[index]?.id); }
+function openProject(index) { openListed(sessionState.projects[index]?.id); }
 function snapshot() {
   let name = prompt(tr("Назва знімка"), new Date().toLocaleString(locale()));
   if (name) commit(tr("Знімок · ") + name, () => {});

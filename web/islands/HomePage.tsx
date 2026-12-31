@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { HomeSection, ProjectCard, TrashRow } from '../home';
 import { ArrangementMap } from '../ArrangementMap';
 import { Menu, type MenuItem } from '../Menu';
@@ -57,6 +58,17 @@ function NewCard() {
   </div>;
 }
 
+function TrashButton({ id, purge }: { id: string; purge: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    await actions.trashAction(id, purge);
+    setBusy(false);
+  };
+  return <button data-do={purge ? 'purge' : 'restore'} className={purge ? 'ghost danger' : ''} disabled={busy} onClick={() => void run()}>
+    {purge ? tr("Видалити назавжди") : tr("Відновити")}</button>;
+}
+
 function Trash({ rows, state, hosted }: { rows: TrashRow[]; state: 'loading' | 'ready' | 'error'; hosted: boolean }) {
   return <section className="hm-trash">
     <small>{hosted ? tr("Проєкти зберігаються у кошику 30 днів. Після відновлення спільний доступ потрібно надати заново.")
@@ -64,8 +76,7 @@ function Trash({ rows, state, hosted }: { rows: TrashRow[]; state: 'loading' | '
     {rows.map(row => <div className="hm-trashRow" key={row.id} data-id={row.id}>
       <div className="grow"><b>{row.name}</b>
         <small>{tr("Видалено")} {row.removed}{row.expires && ' · ' + tr("зникне") + ' ' + row.expires}</small></div>
-      <button data-restore onClick={() => void actions.trashAction(row.id, false)}>{tr("Відновити")}</button>
-      <button data-purge className="ghost danger" onClick={() => void actions.trashAction(row.id, true)}>{tr("Видалити назавжди")}</button>
+      <TrashButton id={row.id} purge={false} /><TrashButton id={row.id} purge />
     </div>)}
     {!rows.length && <p className="hm-empty" role="status">{state === 'loading' ? tr("Завантажую кошик…")
       : state === 'error' ? tr("Не вдалося відкрити кошик. Повторіть спробу.") : tr("Кошик порожній")}</p>}
@@ -90,7 +101,7 @@ export function HomePage() {
         <button key={id} data-section={id} className={section === id ? 'on' : ''} aria-current={section === id ? 'page' : undefined}
           onClick={() => void actions.showSection(id)}>{text}{count !== null && <small>{count}</small>}</button>)}</nav>
       <input id="projectSearch" type="search" aria-label={tr("Знайти проєкт")} placeholder={tr("Знайти проєкт…")}
-        value={search} onChange={e => actions.searchProjects(e.currentTarget.value)} />
+        defaultValue={search} onInputCapture={e => actions.searchProjects(e.currentTarget.value)} />
       {section !== 'trash' && <>
         <select id="projectSort" aria-label={tr("Сортувати")} value={view.sort} onChange={e => actions.sortProjects(e.currentTarget.value)}>
           <option value="updated">{tr("Останні")}</option>

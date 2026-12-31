@@ -136,14 +136,14 @@ export async function checkAuth(E,send,wait,size) {
   assert.ok(await E(`$('access').elements.name.value==='Студія' && $('mode').textContent.includes('Sign in') &&
     $('google').textContent==='Continue with Google'`),'registration form switch');
   await size(320,640);
-  const languageGeometry=await E(`(()=>{const r=$('language').getBoundingClientRect(),s=document.querySelector('.gate section').getBoundingClientRect(),row=$('language').parentElement.getBoundingClientRect();return {right:r.right,width:r.width,innerWidth,left:r.left,top:r.top,bottom:r.bottom,text:$('language').textContent,section:{left:s.left,right:s.right,width:s.width},row:{left:row.left,right:row.right,width:row.width}}})()`);
+  const languageGeometry=await E(`(()=>{const r=$('language').getBoundingClientRect(),s=document.querySelector('.hm-access').getBoundingClientRect(),row=$('language').parentElement.getBoundingClientRect();return {right:r.right,width:r.width,innerWidth,left:r.left,top:r.top,bottom:r.bottom,text:$('language').textContent,section:{left:s.left,right:s.right,width:s.width},row:{left:row.left,right:row.right,width:row.width}}})()`);
   assert.ok(languageGeometry.right<=languageGeometry.innerWidth,JSON.stringify(languageGeometry));
   await size(1440,950);
   await E('window.previousDocument=true');
   await reload(send,wait);
   await wait(`$('googleHint')?.textContent.includes('redirect URL')`);
   assert.equal(await E('document.title'),'Universal Studio 0.18 · Local');
-  assert.equal(await E(`document.querySelector('.gate h1').textContent`),'Sign in to Studio');
+  assert.equal(await E(`document.querySelector('.hm-access h2').textContent`),'Sign in to Studio');
 }
 
 export async function checkEditor(E,send,wait) {
@@ -151,13 +151,13 @@ export async function checkEditor(E,send,wait) {
     $('mixModel').options[0].text.includes('Producer') && document.querySelector('.tabs').innerText.includes('Piano roll')`),'English editor');
   await E(`window.previousDocument=true`);
   await reload(send,wait);
-  await wait(`document.querySelector('.sessionOpen')`);
-  assert.ok(await E(`$('newLocal').textContent.includes('New project') && $('logout').textContent==='Sign out'`));
+  await wait(`document.querySelector('.hm-open')`);
+  assert.ok(await E(`$('newLocal').textContent.includes('New project') && $('account').textContent.includes('Tester')`));
   assert.ok(await E(`$('projectSearch').value='missing <&>'; $('projectSearch').dispatchEvent(new Event('input'));
     $('language').click();$('language').click();
-    $('projectSearch').value==='missing <&>' && document.querySelector('.sessionRow').style.display==='none'`));
+    $('projectSearch').value==='missing <&>' && !document.querySelector('.hm-open') && $('main').innerText.includes('No results')`));
   await E(`$('projectSearch').value='';$('projectSearch').dispatchEvent(new Event('input'))`);
-  await E(`document.querySelector('.sessionOpen').click()`);
+  await E(`document.querySelector('.hm-open').click()`);
   await wait(`$('arr')`);
   await checkProjectHome(E,send,wait);
   await E(`window.originalProject=JSON.stringify(p);$('language').focus();window.beforeSpace=token`);
@@ -176,8 +176,8 @@ export async function checkOffline(E,send,wait,size) {
   const mix = '[p.id,p.tracks.map(t=>[t.vol,t.pan])]';
   const savedMix = await E(mix);
   await reload(send,wait);
-  await wait(`$('newLocal') && !$('play') && document.querySelector('.sessionOpen')`);
-  await E(`document.querySelector('.sessionOpen').click()`);
+  await wait(`$('newLocal') && !$('play') && document.querySelector('.hm-open')`);
+  await E(`document.querySelector('.hm-open').click()`);
   await wait(`$('play') && $('save').textContent==='Saved'`);
   assert.deepEqual(await E(mix),savedMix,'reopening restores the project and the undone mix');
   assert.equal(await E('document.title'),'Universal Studio 0.18 · Offline');
@@ -230,23 +230,22 @@ export async function checkOffline(E,send,wait,size) {
       parseFloat($('level').style.width)>parseFloat($('levelR').style.width);
   })()`),'tempo commits once, key and tempo undo, stereo meters preserve transport nodes');
   assert.ok(await E(`(()=>{
-    const saved=shelfRows;
-    const host=document.createElement('div');
+    const actions=studio.actions, original=actions.homeView, host=document.createElement('studio-home');
     try {
-      host.innerHTML=shelf([{id:'fixture',name:'<test>',tracks:1,bars:1,bpm:120,updated:0,
-        shared:true,preview:{key:0,mode:'minor',lanes:[[0,'110011']]}}]);
+      const view=original(), row={...view.rows[0],id:'fixture',name:'<test>',lanes:['110011'],shared:true,role:'listener',ownerName:'A <img>'};
+      actions.homeView=()=>({...view,rows:[row]});
       document.body.append(host);
-      return host.querySelector('.sessionOpen b').innerHTML==='↗ &lt;test&gt;' &&
-        host.querySelectorAll('.arrPreview svg rect').length===2 &&
-        host.querySelectorAll('.cardControls button').length===3;
-    } finally { host.remove(); shelfRows=saved; }
-  })()`));
+      return host.querySelector('.hm-open b').innerHTML==='&lt;test&gt;' && !host.querySelector('img') &&
+        host.querySelectorAll('.hm-map rect').length===2 && host.querySelector('.hm-state').textContent.includes('A <img> · Listener') &&
+        Array.from(host.querySelectorAll('[role=menuitem]'),b=>b.dataset.do).join()==='open,preview,copy,json,share,leave';
+    } finally { host.remove(); actions.homeView=original; }
+  })()`),'a card shows names as text, a shared project cannot be renamed or deleted');
   assert.ok(await E(`(()=>{
     const before=JSON.stringify(p);
     commit('Earlier <test>',()=>p.name='Earlier fixture');
     commit('Later',()=>p.name='Later fixture');
     navTo('projects');
-    const panel=document.querySelector('studio-project-history details');
+    const panel=document.querySelector('.hm-history');
     panel.open=true;
     const rows=panel.querySelectorAll('.row .grow');
     if(rows[0].textContent!=='Later' || rows[1].textContent!=='Earlier <test>' ||
@@ -272,29 +271,34 @@ export async function checkProjectHome(E,send,wait){
   // Real home is a different screen, not an old editor under a project list.
   await E(`document.querySelector('[data-nav="projects"]').click()`);
   assert.ok(await E(`tab==='projects' && documentStore.active && $('newLocal') && !$('play') && !$('mixModel') && !$('arr') && !!document.querySelector('.homeReturn')`));
+  await E("$('account').click()");
+  await wait("document.querySelector('[data-tab=usage]')");
+  await E("document.querySelector('[data-tab=usage]').click()");
+  await wait("$('modal').querySelector('.ac-meter progress')");
   assert.ok(await E(`(()=>{
-    const panel=document.querySelector('studio-account-panel');
-    const storage=panel.querySelector('.overview section progress');
-    const quota=panel.querySelector('.allowance progress');
+    const storage=$('modal').querySelector('.ac-meter progress'), quota=$('modal').querySelector('.ac-credits progress');
     const own=localDesk.rows().filter(row=>!row.shared);
     return storage.value===own.reduce((sum,row)=>sum+row.bytes,0) &&
-      storage.max===localDesk.profile().capacity && quota.value===localDesk.profile().quota.remaining &&
-      panel.querySelector('#logout') && panel.querySelector('.homeAccount small').textContent===localDesk.profile().email;
-  })()`),'account identity, owned storage and credits');
+      storage.max===localDesk.profile().capacity && quota.value===localDesk.profile().quota.remaining;
+  })()`),'owned storage and credits');
+  await E("document.querySelector('[data-tab=profile]').click()");
+  await wait("$('logout')");
+  assert.ok(await E("$('modal').innerText.includes(localDesk.profile().email)"),'account identity');
+  await E("$('modal').close()");
   assert.ok(await E(`(()=>{
-    const actions=studio.actions, original=actions.accountView, rescue=actions.rescueProject;
-    const calls=[], panel=document.createElement('studio-account-panel');
+    const actions=studio.actions, original=actions.homeView, rescue=actions.rescueProject;
+    const calls=[], page=document.createElement('studio-home');
     try {
-      actions.accountView=()=>({...original(), listState:'error',
+      actions.homeView=()=>({...original(), listState:'error',
         pending:[{id:'one',name:'A'}, {id:'two',name:'B <img>'}]});
       actions.rescueProject=(id, discard)=>calls.push([id,discard]);
-      document.body.append(panel);
-      const buttons=panel.querySelectorAll('.row.warn button');
+      document.body.append(page);
+      const buttons=page.querySelectorAll('.hm-notice button');
       buttons[2].click();
       buttons[1].click();
-      return !!panel.querySelector('[role=alert]') && !panel.querySelector('img') &&
+      return !!page.querySelector('.hm-notice[role=alert]') && !page.querySelector('img') &&
         JSON.stringify(calls)===JSON.stringify([['two',false],['one',true]]);
-    } finally { panel.remove(); actions.accountView=original; actions.rescueProject=rescue; }
+    } finally { page.remove(); actions.homeView=original; actions.rescueProject=rescue; }
   })()`),'unsaved actions target stable project IDs');
   const {data}=await send('Page.captureScreenshot',{format:'png'});
   mkdirSync('evidence',{recursive:true});
@@ -311,37 +315,30 @@ export async function checkProjectHome(E,send,wait){
   assert.equal(current.old.project.bpm,127);
   // Both projects are present on dashboard, and selecting old restores actual data.
   await E("navTo('projects')");
-  await wait("document.querySelectorAll('.sessionRow').length===2");
-  assert.ok(await E(`(()=>{
-    const sort=document.querySelector('.shelfFilter select');
-    sort.value='bpm';
-    sort.dispatchEvent(new Event('change',{bubbles:true}));
-    const toggle=document.querySelector('.shelfFilter button');
-    toggle.click();
-    if(!$('shelf').classList.contains('list'))return false;
-    toggle.click();
-    const first=Array.from(document.querySelectorAll('.sessionRow')).find(el=>el.style.order==='1');
-    if(!first || shelfRows[+first.dataset.index].id!=='${before.id}')return false;
-    first.querySelector('.sessionOpen').click();
-    return true;
-  })()`));
+  await wait("document.querySelectorAll('.hm-card[data-id]').length===2");
+  await E(`$('projectSort').value='bpm';$('projectSort').dispatchEvent(new Event('change',{bubbles:true}));studio.actions.switchProjectView()`);
+  assert.ok(await E("$('shelf').classList.contains('hm-rows')"));
+  await E('studio.actions.switchProjectView()');
+  assert.deepEqual(await E("[$('shelf').classList.contains('hm-rows'),$('shelf').firstElementChild.contains($('newLocal')),document.querySelector('.hm-card[data-id]').dataset.id]"),
+    [false,true,before.id],'the new project is the first card, then the list in the chosen order');
+  await E("document.querySelector('.hm-open').click()");
   await wait("tab==='studio' && p.bpm===127");
   assert.equal(await E('p.bpm'),127);
   await E(`commit('restore fixture',()=>p.bpm=JSON.parse(${JSON.stringify(before.x)}).bpm);localDesk.flush()`);
   // Delete only the newly created disposable fixture to preserve original test sequence.
-  await E(`navTo('projects');window.confirm=()=>true;localDesk.edit('${current.id}',true)`);
-  await wait(`document.querySelectorAll('.sessionRow').length===1`);
+  await E(`navTo('projects');window.confirm=()=>true;localDesk.trash('${current.id}')`);
+  await wait(`document.querySelectorAll('.hm-card[data-id]').length===1`);
   // Page reload lands on the home screen and does not create/open another draft.
   await E('window.previousDocument=true');
   await reload(send,wait);
-  await wait(`$('newLocal') && !$('play') && !documentStore.active && document.querySelector('.sessionOpen')`);
+  await wait(`$('newLocal') && !$('play') && !documentStore.active && document.querySelector('.hm-open')`);
   assert.ok(await E(`!document.querySelector('.homeReturn') && p.tracks.every(t=>!t.notes.length) && !document.querySelector('.transport')`));
   assert.equal(await E(`localDesk.api('projects').then(rows=>rows.length)`),1);
   for(const [w,h] of [[320,640],[390,844],[1440,950]]){
     await send('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:false});
     assert.ok(await E(`$('main').scrollWidth<=$('main').clientWidth+1&&$('newLocal').getBoundingClientRect().right<=innerWidth`),'home viewport '+w);
   }
-  await E(`document.querySelector('.sessionOpen').click()`);
+  await E(`document.querySelector('.hm-open').click()`);
   await wait(`$('arr') && documentStore.active`);
   assert.equal(await E('localDesk.active().id'),before.id);
   // The home screen has no hidden transport keyboard trigger.

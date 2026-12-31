@@ -130,7 +130,7 @@ async function projectAction(id, op, value) {
     catch (e) { stopListening(); throw e; }
   }
   stopListening();
-  if (op === 'open') return hosted ? localDesk.open(id) : openProject(id);
+  if (op === 'open') return hosted ? localDesk.open(id) : openListed(id);
   if (op === 'rename' && value === undefined) {
     homeState.renaming = { id, name: r.name };
     modal(tr('Назва проєкту'), '<studio-rename-project style="display:contents"></studio-rename-project>');
@@ -169,7 +169,7 @@ async function saveProjectName(name) {
   await projectAction(id, 'rename', title);
   $('modal').close();
 }
-function openProject(id) {
+function openListed(id) {
   const row = sessionState.projects.find(o => o.id === id);
   if (!row) return;
   sessionState.message = '';
@@ -257,6 +257,6 @@ async function exportEverything(progress) {
   return rows.length;
 }
 
-export { exportEverything, homeMasthead, homeView, openProject, playTemplate, projectAction, projectCard, projectPanel,
+export { exportEverything, homeMasthead, homeView, openListed, playTemplate, projectAction, projectCard, projectPanel,
   saveProjectName, searchProjects, showSection, showTemplates, sortProjects, startProject, stopListening,
   switchProjectView, templatesView, trashAction, unusedName, useTemplate };

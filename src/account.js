@@ -264,7 +264,8 @@ const localDesk = (() => {
         resent.delete(key);
         links.set(key,row);
         rowsEpoch++;
-        rows = [row,...rows.filter(r => r.id !== row.id)];
+        // The answer has no owner, role or drawing. The next list brings the new drawing.
+        rows = [{...rows.find(r => r.id === row.id),...row},...rows.filter(r => r.id !== row.id)];
         sessionState.projects = [{id:key,print:fingerprint(x)},...sessionState.projects.filter(i => i.id !== key)].slice(0,12);
         if (documentStore.project.id === key && !pending.has(key)) status("Збережено · локально");
         if (copies.has(key)) {
@@ -580,7 +581,7 @@ const localDesk = (() => {
     try{
       const meta=await api('library/revision','POST',{id:a.id});
       if(!idle())return;
-      if(meta.role!==(a.role??'owner')){
+      if((meta.role??'owner')!==(a.role??'owner')){
         a.role=meta.role;
         sessionState.saveState=readyState(meta.role);
         refreshProject();
