@@ -53,40 +53,43 @@ async function decode(id) {
     );
   return decoded.get(id);
 }
+// A trimmed, stretched or tuned clip has a buffer of its own. The name of that buffer, null when the file plays as it is.
+function clipId(n, x, b) {
+  const start = n.from || 0, semi = n.shift || 0;
+  if (!n.sync && !n.rev && !semi && !start && !n.to) return null;
+  const end = n.to || b.duration;
+  return [n.src, start, end, n.sync ? n.d * unit(x) : end - start, semi, n.rev].join(":");
+}
+// All clips that a prepared project needs, for as long as the project itself is in use. `processed` holds only the
+// latest ones of all projects, so a long song or a render that takes a while cannot rely on it.
+const projectClips = new WeakMap();
+const madeClip = (id, x) => projectClips.get(x)?.get(id) ?? processed.get(id);
 async function clipBuf(n, x) {
-  let b = await decode(n.src),
-    start = n.from || 0,
-    end = n.to || b.duration,
-    d = n.sync ? n.d * unit(x) : end - start,
-    semi = n.shift || 0;
-  if (!n.sync && !n.rev && !semi && !start && !n.to) return b;
-  let k = [n.src, start, end, d, semi, n.rev].join(":");
-  if (!processed.has(k)) {
-    if (processed.size > 256) processed.delete(processed.keys().next().value);
-    processed.set(k, stretch(b, start, end, d, semi, n.rev,
+  const b = await decode(n.src), id = clipId(n, x, b);
+  if (!id) return b;
+  let made = madeClip(id, x);
+  if (!made) {
+    const start = n.from || 0, end = n.to || b.duration;
+    made = stretch(b, start, end, n.sync ? n.d * unit(x) : end - start, n.shift || 0, n.rev,
       (options) => new AudioBuffer(options),
-      () => Error(host.utils.tr("Некоректна тривалість кліпу"))));
+      () => Error(host.utils.tr("Некоректна тривалість кліпу")));
+    if (processed.size > 256) processed.delete(processed.keys().next().value);
+    processed.set(id, made);
   }
-  return processed.get(k);
+  return made;
 }
 async function prepare(x) {
   await Promise.all(host.utils.uniq(x.tracks.flatMap(host.samples.idsOf)).map(decode));
-  for (let t of x.tracks) for (let n of t.notes) if (n.src) await clipBuf(n, x);
+  const clips = new Map();
+  for (let t of x.tracks) for (let n of t.notes) if (n.src) {
+    const made = await clipBuf(n, x), id = clipId(n, x, await decode(n.src));
+    if (id) clips.set(id, made);
+  }
+  projectClips.set(x, clips);
 }
 function clipKey(n, x) {
-  let b = cache[n.src];
-  return (
-    processed.get(
-      [
-        n.src,
-        n.from || 0,
-        n.to || b.duration,
-        n.sync ? n.d * unit(x) : (n.to || b.duration) - (n.from || 0),
-        n.shift || 0,
-        n.rev,
-      ].join(":"),
-    ) || b
-  );
+  const b = cache[n.src], id = clipId(n, x, b);
+  return id && madeClip(id, x) || b;
 }
 let cache = {};
 async function warm(x) {
@@ -651,6 +654,9 @@ function schedule(
   click = false,
   boundary = Infinity,
   index = null,
+  // The position that sounds at `when`. A render counts from its first note, not from the window: a sum of two
+  // rounded times can land one frame away.
+  origin = start,
 ) {
   const u = unit(x), late = when + b.aligned;
   const section = first ? secAt(x, start / 16) : null;
@@ -659,9 +665,9 @@ function schedule(
   for (const z of x.sections) {
     const s = z.start * 16;
     if ((s >= start && s < end) || z === section)
-      automation.push({ bar: z.start, at: late + Math.max(0, s - start) * u });
+      automation.push({ bar: z.start, at: late + (Math.max(start, s) - origin) * u });
   }
-  for (const m of b.moves ?? []) movePart(m, start, end, when + m.late, u, first);
+  for (const m of b.moves ?? []) movePart(m, start, end, when + m.late + (start - origin) * u, u, first);
   let kicks;
   x.tracks.forEach((t, i) => {
     const strip = b.strips[i];
@@ -676,7 +682,7 @@ function schedule(
         for (const k of index ? index.candidates(drums, start, end) : drums.keys()) {
           const kick = drums[k];
           if (!kick.muted && kick.n === 36 && kick.s >= start && kick.s < end)
-            kicks.push(late + (kick.s - start) * u);
+            kicks.push(late + (kick.s - origin) * u);
         }
       }
       for (const at of kicks) {
@@ -696,7 +702,7 @@ function schedule(
         (s < start && !(first && s + n.d > start && t.inst !== "drum"))
       )
         continue;
-      const at = when + Math.max(0, s - start) * u;
+      const at = when + (Math.max(start, s) - origin) * u;
       voice(
         c,
         t,
@@ -714,7 +720,7 @@ function schedule(
   });
   if (click)
     for (let s = Math.ceil(start / 4) * 4; s < end; s += 4)
-      clickAt(c, x, b, s, late + (s - start) * u, click);
+      clickAt(c, x, b, s, late + (s - origin) * u, click);
 }
 const clickTrack = { inst: "synth", kind: 3, wave: "sine", second: "sine", detune: 0, attack: 0.001, release: 0.01, map: {} };
 // One beat of the metronome. `true` instead of settings gives the defaults.
@@ -830,13 +836,35 @@ function previewPart(x, start, end) {
     host.onError(e);
   });
 }
+// Renders the notes between two positions into a graph of an OfflineAudioContext. The browser looks at every scheduled
+// sound in every block of 128 frames, also long before it begins. So the notes come two bars at a time, a moment before
+// they are needed. A browser that cannot pause a render gets all of them at once: slower, the same sound.
+const RENDER_STEP = 32, RENDER_AHEAD = 0.1;
+async function renderNotes(c, x, g, from, to, boundary = Infinity) {
+  const u = unit(x), step = typeof c.suspend === "function" ? RENDER_STEP : to - from;
+  const part = (start) =>
+    schedule(c, x, g, start, Math.min(to, start + step), 0, start === from, false, boundary, null, from);
+  let failure;
+  part(from);
+  for (let start = from + step; start < to; start += step) {
+    const block = Math.floor((((start - from) * u - RENDER_AHEAD) * c.sampleRate) / 128);
+    c.suspend((block * 128) / c.sampleRate).then(() => {
+      try { if (!failure) part(start); }
+      catch (error) { failure = error; }
+      // Always goes on, a render that stays paused would never end.
+      return c.resume();
+    }).catch((error) => { failure ??= error; });
+  }
+  const buffer = await c.startRendering();
+  if (failure) throw failure;
+  return buffer;
+}
 // The full mix between two positions, from silence at the first one.
 async function bounceRange(x, from, to) {
   await warm(x);
   const rate = 48000, delay = delaysOf(x, -1, rate).total;
   const c = new OfflineAudioContext(2, Math.ceil((to - from) * unit(x) * rate) + delay, rate), g = graph(c, x, c.destination);
-  schedule(c, x, g, from, to, 0, true, false, to);
-  const buffer = await c.startRendering();
+  const buffer = await renderNotes(c, x, g, from, to, to);
   removeDelay(buffer, delay);
   return buffer;
 }
@@ -848,8 +876,7 @@ async function bounce(x, stem = -1, raw = false) {
       48000,
     ),
     g = graph(c, x, c.destination, stem, raw);
-  schedule(c, x, g, 0, bars(x) * 16, 0, true);
-  const buffer = await c.startRendering();
+  const buffer = await renderNotes(c, x, g, 0, bars(x) * 16);
   removeDelay(buffer, delaysOf(x, stem, c.sampleRate, raw).total);
   return buffer;
 }
@@ -910,5 +937,5 @@ function endNote(held) {
 }
 
 export { ac, audible, b64, beginNote, bounce, bounceRange, bytes, cache, clipBuf, context, decode, decoded,
-  delaysOf, endNote, graph, live, play, playing, preview, previewNode, previewPart, schedule, silencePreview,
+  delaysOf, endNote, graph, live, play, playing, preview, previewNode, previewPart, renderNotes, schedule, silencePreview,
   stop, togglePlay, voice, warm };

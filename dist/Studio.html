@@ -9059,37 +9059,45 @@ SOFTWARE.
 		}));
 		return decoded.get(id);
 	}
-	async function clipBuf(n, x) {
-		let b = await decode(n.src), start = n.from || 0, end = n.to || b.duration, d = n.sync ? n.d * unit(x) : end - start, semi = n.shift || 0;
-		if (!n.sync && !n.rev && !semi && !start && !n.to) return b;
-		let k = [
+	function clipId(n, x, b) {
+		const start = n.from || 0, semi = n.shift || 0;
+		if (!n.sync && !n.rev && !semi && !start && !n.to) return null;
+		const end = n.to || b.duration;
+		return [
 			n.src,
 			start,
 			end,
-			d,
+			n.sync ? n.d * unit(x) : end - start,
 			semi,
 			n.rev
 		].join(":");
-		if (!processed.has(k)) {
+	}
+	var projectClips = /* @__PURE__ */ new WeakMap();
+	var madeClip = (id, x) => projectClips.get(x)?.get(id) ?? processed.get(id);
+	async function clipBuf(n, x) {
+		const b = await decode(n.src), id = clipId(n, x, b);
+		if (!id) return b;
+		let made = madeClip(id, x);
+		if (!made) {
+			const start = n.from || 0, end = n.to || b.duration;
+			made = stretch(b, start, end, n.sync ? n.d * unit(x) : end - start, n.shift || 0, n.rev, (options) => new AudioBuffer(options), () => Error(host.utils.tr("Некоректна тривалість кліпу")));
 			if (processed.size > 256) processed.delete(processed.keys().next().value);
-			processed.set(k, stretch(b, start, end, d, semi, n.rev, (options) => new AudioBuffer(options), () => Error(host.utils.tr("Некоректна тривалість кліпу"))));
+			processed.set(id, made);
 		}
-		return processed.get(k);
+		return made;
 	}
 	async function prepare(x) {
 		await Promise.all(host.utils.uniq(x.tracks.flatMap(host.samples.idsOf)).map(decode));
-		for (let t of x.tracks) for (let n of t.notes) if (n.src) await clipBuf(n, x);
+		const clips = /* @__PURE__ */ new Map();
+		for (let t of x.tracks) for (let n of t.notes) if (n.src) {
+			const made = await clipBuf(n, x), id = clipId(n, x, await decode(n.src));
+			if (id) clips.set(id, made);
+		}
+		projectClips.set(x, clips);
 	}
 	function clipKey(n, x) {
-		let b = cache[n.src];
-		return processed.get([
-			n.src,
-			n.from || 0,
-			n.to || b.duration,
-			n.sync ? n.d * unit(x) : (n.to || b.duration) - (n.from || 0),
-			n.shift || 0,
-			n.rev
-		].join(":")) || b;
+		const b = cache[n.src], id = clipId(n, x, b);
+		return id && madeClip(id, x) || b;
 	}
 	var cache = {};
 	async function warm(x) {
@@ -9703,7 +9711,7 @@ SOFTWARE.
 		}
 		for (const p of lineWindow(m.line, start, end)) m.param.linearRampToValueAtTime(p.y, time + (p.s - start) * u);
 	}
-	function schedule(c, x, b, start, end, when, first = false, click = false, boundary = 1e400, index = null) {
+	function schedule(c, x, b, start, end, when, first = false, click = false, boundary = 1e400, index = null, origin = start) {
 		const u = unit(x), late = when + b.aligned;
 		const section = first ? secAt(x, start / 16) : null;
 		const automation = [];
@@ -9711,10 +9719,10 @@ SOFTWARE.
 			const s = z.start * 16;
 			if (s >= start && s < end || z === section) automation.push({
 				bar: z.start,
-				at: late + Math.max(0, s - start) * u
+				at: late + (Math.max(start, s) - origin) * u
 			});
 		}
-		for (const m of b.moves ?? []) movePart(m, start, end, when + m.late, u, first);
+		for (const m of b.moves ?? []) movePart(m, start, end, when + m.late + (start - origin) * u, u, first);
 		let kicks;
 		x.tracks.forEach((t, i) => {
 			const strip = b.strips[i];
@@ -9726,7 +9734,7 @@ SOFTWARE.
 					const drums = x.tracks[0].notes;
 					for (const k of index ? index.candidates(drums, start, end) : drums.keys()) {
 						const kick = drums[k];
-						if (!kick.muted && kick.n === 36 && kick.s >= start && kick.s < end) kicks.push(late + (kick.s - start) * u);
+						if (!kick.muted && kick.n === 36 && kick.s >= start && kick.s < end) kicks.push(late + (kick.s - origin) * u);
 					}
 				}
 				for (const at of kicks) {
@@ -9741,7 +9749,7 @@ SOFTWARE.
 				if (n.muted) continue;
 				let s = n.s + (Number.isInteger(n.s) && n.s % 2 ? x.swing : 0);
 				if (s >= end || s < start && !(first && s + n.d > start && t.inst !== "drum")) continue;
-				const at = when + Math.max(0, s - start) * u;
+				const at = when + (Math.max(start, s) - origin) * u;
 				voice(c, t, n.d + s > boundary ? {
 					...n,
 					d: boundary - s
@@ -9751,7 +9759,7 @@ SOFTWARE.
 				} : null);
 			}
 		});
-		if (click) for (let s = Math.ceil(start / 4) * 4; s < end; s += 4) clickAt(c, x, b, s, late + (s - start) * u, click);
+		if (click) for (let s = Math.ceil(start / 4) * 4; s < end; s += 4) clickAt(c, x, b, s, late + (s - origin) * u, click);
 	}
 	var clickTrack = {
 		inst: "synth",
@@ -9860,20 +9868,41 @@ SOFTWARE.
 			host.onError(e);
 		});
 	}
+	var RENDER_STEP = 32, RENDER_AHEAD = .1;
+	async function renderNotes(c, x, g, from, to, boundary = 1e400) {
+		const u = unit(x), step = typeof c.suspend === "function" ? RENDER_STEP : to - from;
+		const part = (start) => schedule(c, x, g, start, Math.min(to, start + step), 0, start === from, false, boundary, null, from);
+		let failure;
+		part(from);
+		for (let start = from + step; start < to; start += step) {
+			const block = Math.floor(((start - from) * u - RENDER_AHEAD) * c.sampleRate / 128);
+			c.suspend(block * 128 / c.sampleRate).then(() => {
+				try {
+					if (!failure) part(start);
+				} catch (error) {
+					failure = error;
+				}
+				return c.resume();
+			}).catch((error) => {
+				failure ??= error;
+			});
+		}
+		const buffer = await c.startRendering();
+		if (failure) throw failure;
+		return buffer;
+	}
 	async function bounceRange(x, from, to) {
 		await warm(x);
 		const rate = 48e3, delay = delaysOf(x, -1, rate).total;
 		const c = new OfflineAudioContext(2, Math.ceil((to - from) * unit(x) * rate) + delay, rate);
-		schedule(c, x, graph(c, x, c.destination), from, to, 0, true, false, to);
-		const buffer = await c.startRendering();
+		const buffer = await renderNotes(c, x, graph(c, x, c.destination), from, to, to);
 		removeDelay(buffer, delay);
 		return buffer;
 	}
 	async function bounce(x, stem = -1, raw = false) {
 		await warm(x);
 		let c = new OfflineAudioContext(2, Math.ceil((bars(x) * 16 * unit(x) + 2) * 48e3), 48e3);
-		schedule(c, x, graph(c, x, c.destination, stem, raw), 0, bars(x) * 16, 0, true);
-		const buffer = await c.startRendering();
+		const buffer = await renderNotes(c, x, graph(c, x, c.destination, stem, raw), 0, bars(x) * 16);
 		removeDelay(buffer, delaysOf(x, stem, c.sampleRate, raw).total);
 		return buffer;
 	}
@@ -14626,8 +14655,7 @@ SOFTWARE.
 			still(s, false);
 			const rate = 48e3, length = Math.max(1, Math.ceil((end - start) * unit(x) * rate));
 			const delay = delaysOf(x, stem, rate, raw).total, c = new OfflineAudioContext(2, length + delay, rate);
-			schedule(c, x, graph(c, x, c.destination, stem, raw), start, end, 0, true, false, end);
-			const buffer = await c.startRendering();
+			const buffer = await renderNotes(c, x, graph(c, x, c.destination, stem, raw), start, end, end);
 			removeDelay(buffer, delay);
 			still(s, false);
 			if (start > 0) warnings.push("The section render starts at its boundary; effects tails from earlier bars are not included.");
@@ -15357,9 +15385,9 @@ SOFTWARE.
 		}
 		const currentGenre = () => genre ?? styleGenre(project().style);
 		async function renderPart(x, index, [from, to]) {
+			await warm(x);
 			const delay = delaysOf(x, index, RATE, true).total, c = new OfflineAudioContext(2, Math.ceil((to - from) * unit(x) * RATE) + delay, RATE);
-			schedule(c, x, graph(c, x, c.destination, index, true), from, to, 0, true, false, to);
-			const b = await c.startRendering();
+			const b = await renderNotes(c, x, graph(c, x, c.destination, index, true), from, to, to);
 			removeDelay(b, delay);
 			return b;
 		}

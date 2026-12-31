@@ -1,4 +1,4 @@
-import { bounceRange, delaysOf, graph, previewPart, schedule, stop, warm } from './audio.js';
+import { bounceRange, delaysOf, graph, previewPart, renderNotes, stop, warm } from './audio.js';
 import { tr } from './i18n.js';
 import { commit, rec } from './io.js';
 import { mastering } from './mastering.js';
@@ -63,10 +63,10 @@ const mixMaster = (() => {
   const currentGenre = () => genre ?? styleGenre(project().style);
 
   async function renderPart(x, index, [from, to]) {
+    await warm(x);
     const delay = delaysOf(x, index, RATE, true).total,
       c = new OfflineAudioContext(2, Math.ceil((to - from) * unit(x) * RATE) + delay, RATE), g = graph(c, x, c.destination, index, true);
-    schedule(c, x, g, from, to, 0, true, false, to);
-    const b = await c.startRendering();
+    const b = await renderNotes(c, x, g, from, to, to);
     removeDelay(b, delay);
     return b;
   }

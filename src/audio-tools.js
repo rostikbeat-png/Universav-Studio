@@ -1,5 +1,5 @@
 import { localDesk } from './account.js';
-import { cache, clipBuf, decode, decoded, delaysOf, graph, schedule, warm } from './audio.js';
+import { cache, clipBuf, decode, decoded, delaysOf, graph, renderNotes, warm } from './audio.js';
 import { language } from './i18n.js';
 import { addAsset, commit, db, rec, request, store } from './io.js';
 import { bank, copy, soundName, track } from './music.js';
@@ -138,8 +138,7 @@ const audioTools = (() => {
     await warm(x);still(s,false);
     const rate=48000,length=Math.max(1,Math.ceil((end-start)*unit(x)*rate));
     const delay=delaysOf(x,stem,rate,raw).total,c=new OfflineAudioContext(2,length+delay,rate),g=graph(c,x,c.destination,stem,raw);
-    schedule(c,x,g,start,end,0,true,false,end);
-    const buffer=await c.startRendering();
+    const buffer=await renderNotes(c,x,g,start,end,end);
     removeDelay(buffer,delay);
     still(s,false);
     if(start>0)warnings.push('The section render starts at its boundary; effects tails from earlier bars are not included.');

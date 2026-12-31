@@ -18,7 +18,7 @@
     "test:browser": "node tests/browser.mjs && node tests/chat-browser.mjs && node tests/beat-browser.mjs && node tests/editor-browser.mjs && npm run test:saving && npm run test:speed",
     "test:saving": "node tests/saving-browser.mjs",
     "test:speed": "node tests/speed-browser.mjs",
-    "test:audio": "node --test --test-concurrency=1 tests/audio-tools.mjs tests/audio-layers-browser.mjs tests/sound-browser.mjs tests/sound-finder-browser.mjs tests/timing-browser.mjs tests/limiter-browser.mjs tests/automation-browser.mjs tests/play-browser.mjs tests/mix-browser.mjs",
+    "test:audio": "node --test --test-concurrency=1 tests/audio-tools.mjs tests/audio-layers-browser.mjs tests/sound-browser.mjs tests/sound-finder-browser.mjs tests/timing-browser.mjs tests/limiter-browser.mjs tests/automation-browser.mjs tests/play-browser.mjs tests/mix-browser.mjs tests/export-browser.mjs",
     "test:full": "npm test && npm run test:browser && npm run test:audio",
     "prestart": "npm run build:server",
     "start": "node .server-build/server/main.js 8",
