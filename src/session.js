@@ -1,135 +1,22 @@
-import { refreshProject, refreshViewport } from './workspace.js';
+import { refreshViewport } from './workspace.js';
 import { archiveCodec } from './archive.js';
 import { localDesk } from './account.js';
-import { b64, bounce, bytes, context, previewPart } from './audio.js';
+import { b64, bounce, bytes, context } from './audio.js';
 import { editRegion, midiRegions } from './desk.js';
-import { timerLabel } from './desktop.js';
-import { language, locale, tr } from './i18n.js';
-import { addAsset, changeRow, commit, download, importFiles, offlineFailures, projectFile,
-  projectRows, rec, switchTo } from './io.js';
-import { $, blankProject, copy, track, uid } from './music.js';
-import { audioWav, bars, keys, projectSecs, unit } from './offline-core.ts';
-import { openProject } from './panels.js';
+import { language, tr } from './i18n.js';
+import { addAsset, commit, importFiles, rec, switchTo } from './io.js';
+import { $, blankProject, copy, track } from './music.js';
+import { audioWav, bars, projectSecs, unit } from './offline-core.ts';
 import { resetPick } from './roll.js';
 import { documentStore, editorNavigation, editorSelection, homeState, hosted, layoutState,
-  playbackState, sessionState } from './state.js';
+  playbackState } from './state.js';
 import { fail, goBar, modal, notify } from './ui.js';
 
 const txt=(uk,en)=>language==='en'?en:uk;
-let shelfSearch='',
-  shelfRows=[];
-function homeHero() {
-  return '<studio-home-tools style="display:contents"></studio-home-tools>';
-}
-function shelfMap(r){
-  const lanes=r.preview?.lanes||r.x?.tracks.slice(0,20).map(t=>{
-    const bits=new Uint8Array(128);
-    for(const n of t.notes)bits.fill(1,Math.floor(n.s*8/r.bars),Math.ceil((n.s+n.d)*8/r.bars));
-    return [t.kind,bits.join('')];
-  })||[];
-  const x=r.x||r.preview;
-  return {
-    id: r.id, name: r.name, tracks: r.tracks, lanes,
-    current: documentStore.active && (hosted ? localDesk.active()?.id : documentStore.project.id) === r.id,
-    shared: !!r.shared, unsaved: offlineFailures.has(r.id),
-    key: x ? keys[x.key] + (x.mode === 'minor' ? ' min' : ' maj') : '',
-    bpm: +r.bpm.toFixed(2), duration: timerLabel(r.bars * 240 / r.bpm),
-    updated: new Date(r.updated || 0).toLocaleString(locale(), {dateStyle:'short', timeStyle:'short'}),
-  };
-}
-function shelf(rows){
-  shelfRows=rows||sessionState.projects.map(({x,updated})=>({x,id:x.id,name:x.name,bpm:x.bpm,bars:bars(x),tracks:x.tracks.length,updated}));
-  return `<studio-home-filters style="display:contents"></studio-home-filters>
-    <studio-project-cards style="display:contents"></studio-project-cards>`;
-}
-function filterHome(query){
-  shelfSearch=query;
-  const term=query.trim().toLowerCase();
-  const order=shelfRows.map((r,i)=>i).sort((a,b)=>homeState.shelfSort==='name'?shelfRows[a].name.localeCompare(shelfRows[b].name,locale()):shelfRows[b][homeState.shelfSort]-shelfRows[a][homeState.shelfSort]);
-  const positions = new Map(order.map((index, rank) => [index, rank + 1]));
-  let count=0;
-  for(const el of document.querySelectorAll('.sessionRow')){
-    const i=+el.dataset.index;
-    const match=shelfRows[i].name.toLowerCase().includes(term);
-    el.style.display=match?'':'none';
-    el.style.order=positions.get(i);
-    count+=Number(match);
-  }
-  if($('found'))$('found').textContent=count+' / '+order.length;
-}
-async function shelfDo(i,op){
-  const r=shelfRows[i],id=r.id;
-  if(hosted){
-    if(op==='open')return localDesk.open(id);
-    if(op==='preview')return localDesk.preview(id);
-    if(op==='trash'||op==='rename')return localDesk.edit(id,op==='trash');
-    await localDesk.flush();
-    if(op==='json')return download(r.name+'.json',await localDesk.exportFile(id),'application/json');
-    const copyRow=await localDesk.api('library/copy','POST',{id,version:r.version,english:language==='en'});
-    await localDesk.reloadRows();
-    return localDesk.open(copyRow.id);
-  }
-  const pos=sessionState.projects.findIndex(o=>o.id===id);
-  if(pos<0)return;
-  if(op==='open')return openProject(pos);
-  if(op==='json')return download(r.name+'.json',projectFile(r.x),'application/json');
-  if(op==='preview')return previewPart(r.x,0,Math.min(64,bars(r.x)*16));
-  if(op==='copy'){
-    const x=copy(r.x);x.id=uid();x.name=x.name.slice(0,130)+tr(" · копія");
-    return switchTo(x);
-  }
-  if(op==='rename'){
-    const name=prompt(tr("Назва проєкту"),r.name)?.trim().slice(0,140);
-    if(!name)return;
-    await changeRow(id,row=>({...row,x:{...row.x,name},updated:Date.now()}));
-    if(documentStore.project.id===id) documentStore.project.name=name;
-  }else if(op==='trash'){
-    if(!confirm(txt('Перемістити в кошик? ','Move to trash? ')+r.name))return;
-    await changeRow(id,row=>({...row,removed:Date.now()}));
-    if(documentStore.project.id===id) documentStore.close(blankProject());
-  }
-  refreshProject();
-}
-let binRows=[];
-async function showBin(){
-  binRows=hosted?await localDesk.api('library/bin','POST',{}):homeState.archived;
-  modal(txt('Кошик','Trash'),'<studio-trash style="display:contents"></studio-trash>');
-}
-async function binAction(r,purge){
-  if(purge&&!confirm(txt('Видалити назавжди? ','Delete permanently? ')+(r.x?.name||r.name)))return;
-  if(hosted){
-    await localDesk.api('library/'+(purge?'purge':'restore'),'POST',{id:r.id});
-    await localDesk.reloadRows();
-  }else{
-    if(purge){
-      if(!await projectRows.purge(r.id))
-        throw Error(txt('Проєкт уже відновлено в іншій вкладці.','The project was already restored in another tab.'));
-      homeState.archived=homeState.archived.filter(o=>o.id!==r.id);
-    }else await changeRow(r.id,({removed,...row})=>({...row,updated:Date.now()}));
-    refreshProject();
-  }
-  $('modal').close();
-}
-
 let customCycle=null;
 function resetSessionView(){homeState.clipMode='';customCycle=null;}
 function journal(){
   modal(txt('Нотатки проєкту','Project notes'),'<studio-notes style="display:contents"></studio-notes>');
-}
-// Who may edit the open project, or null when only a copy can be shared.
-let shareMembers=null;
-async function sharing(op='members',email=''){
-  let members=null;
-  if(hosted){
-    await localDesk.flush();
-    const id=localDesk.active()?.id;
-    if(id&&!localDesk.rows().find(r=>r.id===id)?.shared){
-      members=await localDesk.api('library/'+op,'POST',{id,email});
-      if(id!==localDesk.active()?.id)return;
-    }
-  }
-  shareMembers=members;
-  modal(tr('Поділитися проєктом'),'<studio-share style="display:contents"></studio-share>');
 }
 function cycleDialog(){
   modal(txt('Межі циклу · такти','Loop range · bars'),'<studio-loop-range style="display:contents"></studio-loop-range>');
@@ -275,7 +162,5 @@ document.addEventListener('drop',e=>{
   else importStems(files).catch(fail);
 });
 
-export { activateRange, binAction, binRows, clipAction, customCycle, cycleDialog, filterHome,
-  homeHero, journal, openStems, renderVst, resetSessionView, sessionKeys, shareMembers, sharing,
-  shelf, shelfDo, shelfMap, shelfRows, shelfSearch, showBin, timelineHistory, txt, vstDialog,
-  vstPanel };
+export { activateRange, clipAction, customCycle, cycleDialog, journal, openStems, renderVst, resetSessionView,
+  sessionKeys, timelineHistory, txt, vstDialog, vstPanel };

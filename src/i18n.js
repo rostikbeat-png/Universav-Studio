@@ -1,7 +1,6 @@
 import { refreshProject } from './workspace.js';
 import { english } from './english.js';
 import { $ } from './music.js';
-import { filterHome } from './session.js';
 
 // Translate only interface strings. Never run the dictionary over project data,
 // form values, instrument IDs, user names, logs or rendered HTML.
@@ -32,15 +31,8 @@ function toggleLanguage() {
   if ($("access")) {
     // Refresh labels without replacing fields or restarting a pending request.
     document.querySelector("studio-sign-in").refresh();
-  } else {
-    const search = $("projectSearch")?.value;
-    refreshProject();
-    if (search && $("projectSearch")) {
-      $("projectSearch").value = search;
-      filterHome(search);
-    }
-  }
-  $("language").focus({preventScroll:true});
+  } else refreshProject();
+  $("language")?.focus({preventScroll:true});
 }
 
 export { labels, language, languageControl, locale, toggleLanguage, tr };

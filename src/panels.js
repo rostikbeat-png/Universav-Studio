@@ -1,22 +1,17 @@
 import { refreshProject } from './workspace.js';
-import { archiveCodec } from './archive.js';
-import { localDesk } from './account.js';
-import { bounce, stop } from './audio.js';
 import { waveCards } from './desktop.js';
 import { current } from './editor.js';
 import { english } from './english.js';
+import { homeMasthead, openProject as openById, projectPanel } from './home.js';
 import { locale, tr } from './i18n.js';
-import { commit, download, offlineFailures, projectRows, put, save, storageText, switchTo,
-  syncOffline } from './io.js';
-import { $, PACK, bank, blankProject, clamp, colors, copy, credits, distinct, num, soundName, track,
-  uid } from './music.js';
-import { analyzeMix, audioWav, bars, keys, pitch } from './offline-core.ts';
+import { commit, put, save, switchTo } from './io.js';
+import { $, PACK, bank, clamp, colors, copy, distinct, num, soundName, track, uid } from './music.js';
+import { bars, keys, pitch } from './offline-core.ts';
 import { onlinePanel } from './online.js';
 import { describe, savedPrints } from './producer.js';
-import { filterHome, homeHero, shelf, shelfSearch } from './session.js';
 import { documentStore, editorNavigation, editorSelection, editorSettings, hosted, libraryFilters,
   pref, remember, sessionState, soundSource } from './state.js';
-import { fail, modal, notify } from './ui.js';
+import { modal, notify } from './ui.js';
 import { notifyViews } from './view-store.js';
 
 let favs = pref("favs", []);
@@ -136,42 +131,11 @@ function assign(id, target=current(), pad) {
     editorSettings.masterEdit=false;editorSelection.clip=0;editorSelection.note=null;
   });
 }
-function homeMasthead() {
-  return '<header class="homeHeader"><studio-header style="display:contents"></studio-header></header>';
-}
-function projectPanel() {
-  if (hosted) return localDesk.hub();
-  const search=$("projectSearch")?.value??shelfSearch;
-  $("main").innerHTML=`<div class="hub projectHome padded v">${homeHero()}
-    ${shelf()}
-    ${documentStore.active ? '<studio-project-history style="display:contents"></studio-project-history>' : ""}
-    <small>${tr("Дані зберігаються у браузері на цьому пристрої. Для переносу проєкту чи резервної копії використовуйте JSON.")}</small>
-    <small id="storageNote">${storageText()}</small></div>`;
-  {$("projectSearch").value=search;filterHome(search);}
-}
+// The producer opens a project by its place in the list.
+function openProject(index) { openById(sessionState.projects[index]?.id); }
 function snapshot() {
   let name = prompt(tr("Назва знімка"), new Date().toLocaleString(locale()));
   if (name) commit(tr("Знімок · ") + name, () => {});
-}
-function openProject(i) {
-  sessionState.message = "";
-  if(!sessionState.projects[i])return;
-  sessionState.saveState=offlineFailures.has(sessionState.projects[i].id)?"Не збережено · експортуйте JSON":"Збережено";
-  projectRows.opened(sessionState.projects[i]);
-  switchTo(copy(sessionState.projects[i].x), copy(sessionState.projects[i].history),false);
-  // The list can be older than the database.
-  syncOffline().catch(fail);
-}
-function freshProject(names=[]){
-  const x=blankProject(), base=x.name, taken=new Set(names.map(s=>String(s).toLowerCase()));
-  for(let n=2;taken.has(x.name.toLowerCase());n++)x.name=base+" "+n;
-  return x;
-}
-function blank() {
-  if(hosted)return localDesk.newProject().catch(fail);
-  let x = freshProject(sessionState.projects.map(row=>row.x.name));
-  sessionState.message = "";
-  switchTo(x);
 }
 function duplicate() {
   if (
@@ -192,56 +156,6 @@ function exportsPanel() {
   notifyViews();
   modal(tr("Експорт"), "<studio-export-dialog style='display:contents'></studio-export-dialog>");
 }
-function qcText(b) {
-  let a = analyzeMix(b);
-  return (
-    tr("Пік ") +
-    a.peak.toFixed(2) +
-    " dBFS · " +
-    a.lufs.toFixed(1) +
-    " LUFS-I · " +
-    (a.clip ? tr("Кліпінг, відліків ") + a.clip : tr("Без кліпінгу")) +
-    " · " +
-    b.duration.toFixed(2) +
-    tr(" с")
-  );
-}
-function exportBits(){return [16,24,32].includes(Number($("wavBits")?.value))?Number($("wavBits").value):16;}
-async function renderFile(i, test = false) {
-  stop();
-  let x = copy(documentStore.project),
-    bits = exportBits(), el = $("qc");
-  el.textContent = tr("Рендер…");
-  let b = await bounce(x, i);
-  el.textContent = qcText(b);
-  if (!test)
-    download(
-      (i < 0 ? x.name : x.tracks[i].name) + ".wav",
-      audioWav(b,bits),
-      "audio/wav",
-    );
-}
-async function stems() {
-  let x = copy(documentStore.project),
-    bits = exportBits(), data = {},
-    el = $("qc");
-  stop();
-  for (let [i, t] of x.tracks.entries()) {
-    if (!t.notes.length) continue;
-    el.textContent = tr("Рендер · ") + t.name;
-    let b = await bounce(x, i);
-    data[i + 1 + "-" + t.name.replace(/[^\p{L}\p{N} _-]/gu, "") + ".wav"] =
-      new Uint8Array(audioWav(b,bits));
-  }
-  data["Credits.txt"] = new TextEncoder().encode(credits(x));
-  download(
-    x.name + "-Stems.zip",
-    archiveCodec.zipSync(data, { level: 0 }),
-    "application/zip",
-  );
-  el.textContent = tr("Архів зібрано");
-}
 
-export { assign, blank, dialogSound, duplicate, exportsPanel, favorite, freshProject, homeMasthead,
-  info, library, openProject, projectPanel, renderFile, results, selectMood, snapshot, soundResults,
-  stems, tagAsset };
+export { assign, dialogSound, duplicate, exportsPanel, favorite, homeMasthead, info, library, openProject, projectPanel, results,
+  selectMood, snapshot, soundResults, tagAsset };

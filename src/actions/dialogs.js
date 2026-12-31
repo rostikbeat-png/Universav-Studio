@@ -3,15 +3,14 @@ import { previewPart } from '../audio.js';
 import { clearLane, cloneTrack, dialogTrack, setTrackName } from '../desktop.js';
 import { addSection, addTrack, clipboardNotes, copyFragment, moveSection, newTrack, pasteFragment,
   repeatSection } from '../editor.js';
-import { locale, tr } from '../i18n.js';
+import { tr } from '../i18n.js';
 import { commit, recall, saveNotice, showSaveNotice } from '../io.js';
 import { $, bank, credit, instruments, sectionLabel, sectionNames } from '../music.js';
 import { bars, secAt } from '../offline-core.ts';
 import { dialogSound, tagAsset } from '../panels.js';
 import { limits, veena } from '../producer.js';
-import { activateRange, binAction, binRows, customCycle, renderVst, shareMembers, sharing, vstDialog,
-  vstPanel } from '../session.js';
-import { documentStore, editorNavigation, hosted } from '../state.js';
+import { activateRange, customCycle, renderVst, vstDialog, vstPanel } from '../session.js';
+import { documentStore, editorNavigation } from '../state.js';
 import { copyPrompt, fail, flip } from '../ui.js';
 
 const dialogsControls = {
@@ -24,8 +23,6 @@ const dialogsControls = {
   cloneTrack: index => cloneTrack(index),
   lockTrack(index) { $("modal").close(); flip(index, 'lock'); },
   trackVst: index => vstPanel(index),
-  shareDialog: () => ({ hosted, members:shareMembers }),
-  shareWith: (action, email) => sharing(action, email).catch(fail),
   vstDialog: () => vstDialog(),
   renderVst: (plugin, kind) => renderVst(plugin, kind).catch(fail),
   arrangementReport: () => localDesk.report(),
@@ -66,11 +63,6 @@ const dialogsControls = {
     if (text !== documentStore.project.memo) commit('Notes', () => documentStore.project.memo = text);
   },
   rewindTo(index) { $("modal").close(); recall(index); },
-  binDialog: () => ({
-    hosted,
-    rows:binRows.map(r => ({ name:r.x?.name || r.name, date:new Date(r.removed).toLocaleDateString(locale()) })),
-  }),
-  binAction: (index, purge) => binAction(binRows[index], purge).catch(fail),
   soundDialog() {
     const e = bank[dialogSound];
     return { id:e.id, credit:credit(e), own:e.id.startsWith("u") ? { tags:e.tags, note:e.n, bpm:e.bpm } : null };

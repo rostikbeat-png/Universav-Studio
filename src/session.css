@@ -1,45 +1,8 @@
 
-body,body #app,.homePage{background:var(--bg)}
-header,.homeHeader{background:#070708;border-color:#1c1e22}
-.homeHeader{height:62px;padding:0 2.5%}
-.homeHeader .brand strong{font-size:18px;font-weight:650;letter-spacing:-.7px}
-.homeHeader .brand small{font-size:10px;font-weight:600;letter-spacing:.08em}
-.homeLogo{background:#0d1322;border-color:#1f2f53}
-main.homePage .projectHome{width:95%;max-width:2100px;margin:0 auto;padding:24px 0;gap:17px}
-.shelfTop,.shelfTools,.shelfFilter,.cardControls,.tags,.fxRail,.cpTools{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-.shelfTop{justify-content:space-between}
-.shelfTop h1{font-size:25px;letter-spacing:-.7px;margin:0}
-.shelfTools button,.shelfFilter button,.shelfFilter select,.shelfFilter input{border:1px solid var(--line);background:#0d0e10;min-height:36px;border-radius:8px;font-size:13px}
-.shelfTools button:hover,.shelfFilter button:hover{background:#1e2024}
-.shelfFilter #projectSearch{width:clamp(185px,24vw,390px);max-width:100%}
-.shelfFilter select{width:auto}
-.shelfFilter small{font-variant-numeric:tabular-nums;margin-left:auto}
-#shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,395px),1fr));gap:20px;align-items:stretch}
-#shelf.list{grid-template-columns:1fr;gap:8px}
-#shelf .sessionRow,#shelf #newLocal{min-width:0;background:#090a0b;border:1px solid #1c1e21;padding:0;border-radius:12px;overflow:hidden;position:relative;display:block;transition:border-color .15s}
-#shelf .sessionRow:hover,#shelf #newLocal:hover,#shelf .sessionRow:focus-within{border-color:#798291}
-#shelf .sessionRow.current{border-color:#116acf}
-#shelf .sessionOpen,#shelf #newLocal{width:100%;height:100%;display:grid;grid-template-columns:100%;grid-template-rows:1fr auto auto;text-align:left;gap:0;justify-items:stretch;padding:0;align-items:stretch;margin:0}
-#shelf .sessionOpen{border:0;border-radius:0;background:transparent}
-#shelf .arrPreview,#shelf #newLocal>span{display:grid;position:relative;place-items:center;min-height:164px;height:clamp(164px,11vw,235px);background:#101114;border-bottom:1px solid #1e2024;color:#8c939e}
-#shelf #newLocal:hover span{color:var(--green);background:#121416}
-#shelf .arrPreview svg{display:block;width:100%;height:100%;position:absolute;inset:0;padding:7px}
-#shelf .tags{position:absolute;top:10px;left:10px;right:10px;gap:4px}
-.tags i{background:#060607e8;border:1px solid #ffffff24;font:600 11px/1.1 'Segoe UI',sans-serif;color:#e6e7ea;border-radius:20px;padding:6px 9px}
-.tags i:last-child{margin-left:auto}
-#shelf b,#shelf small{padding:0 14px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;line-height:1.55}
-#shelf b{font-size:14px;color:#82b5f7;padding-top:12px}
-#shelf small{padding-bottom:13px;color:var(--sub);font-size:11px;font-weight:500}
-.cardControls{position:absolute;top:118px;right:10px;gap:1px;background:#050506e8;border:1px solid #ffffff27;padding:2px;border-radius:9px;opacity:0;pointer-events:none}
-#shelf article:hover .cardControls,#shelf article:focus-within .cardControls{opacity:1;pointer-events:auto}
-.cardControls button.square{display:flex;min-width:30px;min-height:30px;padding:5px}
-.cardControls svg{width:15px;height:15px}
-#shelf.list .arrPreview,#shelf.list #newLocal>span{display:none}
-#shelf.list .cardControls{top:14px;opacity:1;pointer-events:auto}
-#shelf.list .sessionOpen{padding-right:180px}
-.homeAccount,.projectHome .homeDetails{order:6}
-.projectHome .homeDetails{background:#0b0c0e}
-@media (hover:none),(max-width:650px){.cardControls{opacity:1;pointer-events:auto}#shelf.list .cardControls{top:auto;bottom:2px;right:6px}#shelf.list .sessionOpen{padding:0 0 34px}.shelfFilter #projectSearch{width:100%}.homeHeader .brand strong{font-size:15px}.shelfTop h1{font-size:21px}main.homePage .projectHome{width:92%;padding:16px 0}#shelf{gap:12px}}
+body,body #app{background:var(--bg)}
+header{background:#070708;border-color:#1c1e22}
+.fxRail,.cpTools{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+
 .transport,.workspace .racktop,.workspace .editorTop,.workspace .trackRow .label,.workspace #browser,.workspace aside,.workspace aside .head,.workspace aside .compose,.workspace .trackRow.ruler{background:#0a0a0c;border-color:var(--line)}
 .workspace .desk,.workspace .arr,.workspace .canvas,.workspace .upper{background:#050506}
 .workspace .trackRow .label.sel{background:#141518}
@@ -75,20 +38,7 @@ main.homePage .projectHome{width:95%;max-width:2100px;margin:0 auto;padding:24px
 body{font-family:"Manrope Variable","Segoe UI",sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
 button,input,select,textarea{font-family:inherit}
 button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid var(--green);outline-offset:-2px}
-.gate{width:100%;min-width:0;background:#050606;padding:clamp(10px,4vw,36px);place-items:center}
-.gate section{width:min(440px,100%);max-width:100%;min-width:0;background:#0c0d0f;border:1px solid #212327;box-shadow:0 12px 64px #0005;border-radius:20px;padding:clamp(18px,3vw,34px)}
-.gate .signature,.gate h1{color:#f5f6fa;font-weight:720}
-.gate .signature{letter-spacing:.11em}
-.gate .signature span{font-size:10px;font-weight:650}
-.gate .gateArt{height:56px;margin:12px 0}
-.gate h1{font-size:24px;line-height:1.3;margin:10px 0 20px}
-.gate label{font-size:12px}
-.gate input{background:#050606;border:1px solid #282b30;border-radius:9px}
-.gate .language{border-radius:8px}
-.gate .offlineEntry{display:block;color:var(--green);text-align:center;margin:0 0 18px;font-size:13px;font-weight:650;text-decoration:none}
-.gate .offlineEntry:hover{text-decoration:underline}
-.gate .providers{border-color:var(--line)}
-.gate .providers small{font-size:11px}
+
 #app>header:not(.homeHeader){background:#070708}
 #app>header .brand strong{letter-spacing:-.4px;font-size:16px}
 #app>header .brand strong small{letter-spacing:.1em;background:transparent;color:var(--sub)}
@@ -132,7 +82,7 @@ dialog select{max-width:100%}
 #nativePlugin{display:block;width:100%;margin-top:5px}
 @media(min-width:1051px){#app .workspace{padding:6px;gap:3px}#app .workspace>.desk,#app .workspace>#browser,#app .workspace>#aside{border-radius:10px;border:1px solid var(--line);overflow:hidden}#app .workspace .grip{width:3px;border-radius:3px;background:transparent}#app .workspace .grip:hover{background:#65a7f388}}
 @media(max-width:1250px){#app .headActions .importBtn span{display:none}}
-@media(max-width:739px){#app .headActions button.importBtn.square{display:none}#app .shelfTools{gap:4px}#app .shelfTools button{padding:6px 9px}#app .shelfTools .homeReturn{max-width:100%;white-space:normal}#app .cpTools button{min-height:34px}.homeHeader .brand strong small{display:none}}
+@media(max-width:739px){#app .headActions button.importBtn.square{display:none}#app .cpTools button{min-height:34px}}
 @container(max-width:850px){.racktop .rail>button>span{display:none}.racktop .rail button:not(.mono){padding-inline:5px}.desk .racktop .rail{overflow:auto}}
 @container(max-width:665px){.rail .cycle svg,.rail>.sep,.rail>.detailsCount{display:none}.desk .racktop .rail{gap:1px}}
 
