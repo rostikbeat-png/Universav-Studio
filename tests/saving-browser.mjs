@@ -146,6 +146,10 @@ async function staleList() {
   const row = async () => (await rows(a)).find(r => r.id === id);
   await edit(a, note);
   await a.E(settled);
+  // The chat stays with the project in the trash and goes away only with the project itself.
+  const messages = () => a.E(`JSON.parse(localStorage['us2.chat.${id}']??'null')?.map(m=>m.text)??null`);
+  const say = "((chat,m)=>{chat.messages.push(m);producerHistory.save(chat,m)})";
+  await a.E(`localStorage['us2.chat.other']='[]';${say}(producerHistory.open(),{id:'m1',role:'user',text:'Wish',at:1})`);
   await act(c, 'rename', 'Renamed');
   assert.deepEqual([(await row()).name, (await row()).notes], ['Renamed', 1], 'rename keeps the newer notes');
   await act(c, 'trash');
@@ -166,6 +170,18 @@ async function staleList() {
   await bin(b, 'purge');
   await b.wait("$('toast').textContent.includes('Проєкт уже відновлено')");
   assert.equal((await row())?.removed, false, 'a restored project is not purged by a stale list');
+  assert.deepEqual(await messages(), ['Wish'], 'a project that was not deleted keeps its chat');
+  await act(c, 'trash');
+  assert.deepEqual(await messages(), ['Wish']);
+  // Tab C has read the chat before. An answer that comes late must not bring it back.
+  await c.E(`window.kept=(()=>{const now=p.id;p.id='${id}';try{return producerHistory.open()}finally{p.id=now}})()`);
+  assert.equal(await c.E('kept.messages.length'), 1);
+  await bin(c, 'purge');
+  await c.wait(`!document.querySelector('.hm-trashRow[data-id="${id}"]')`);
+  assert.equal(await row(), undefined);
+  assert.equal(await messages(), null, 'the chat is deleted together with the project');
+  await c.E(`${say}(kept,{id:'m2',role:'producer',text:'Late',at:2})`);
+  assert.deepEqual([await messages(), await a.E("localStorage['us2.chat.other']")], [null, '[]']);
   await Promise.all([a.close(), b.close(), c.close()]);
   console.log('PASS rename, trash, restore and purge from a stale project list');
 }

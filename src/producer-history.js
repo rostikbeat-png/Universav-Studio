@@ -52,7 +52,7 @@ const producerHistory = (() => {
   }
   // The same message again is the message with a later state. A failure is told once and never stops the work.
   function save(chat,m) {
-    if(m.mine===false)return;
+    if(m.mine===false||chat.gone)return;
     const message=compact(m);
     if(!message.text.trim()&&!message.lines)return;
     if(!hosted) {
@@ -76,7 +76,12 @@ const producerHistory = (() => {
     else if(rowOf(chat))await localDesk.api("projects/"+rowOf(chat)+"/chat","DELETE",{});
     chat.messages=[];chat.trouble="";chat.loaded=true;
   }
-  return {open,load,save,clear,onChange(fn) {changed=fn;}};
+  // The project was deleted for good. An answer that is still on its way must not write the chat again.
+  function forget(project) {
+    for(const [key,chat] of chats)if(chat.project===project){chat.gone=true;chats.delete(key);}
+    if(!hosted)try{localStorage.removeItem(place(project));}catch{}
+  }
+  return {open,load,save,clear,forget,onChange(fn) {changed=fn;}};
 })();
 
 export { producerHistory };

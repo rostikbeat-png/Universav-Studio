@@ -8,6 +8,7 @@ import { locale, tr } from './i18n.js';
 import { changeRow, download, offlineFailures, projectFile, projectRows, storageText, switchTo, syncOffline } from './io.js';
 import { $, blankProject, copy, uid } from './music.js';
 import { bars, keys } from './offline-core.ts';
+import { producerHistory } from './producer-history.js';
 import { documentStore, homeState, hosted, sessionState } from './state.js';
 import { fail, modal, notify } from './ui.js';
 import { drafts, newDrafts } from './templates.js';
@@ -192,7 +193,8 @@ async function trashAction(id, purge) {
     } else await changeRow(id, ({ removed, ...row }) => ({ ...row, updated: Date.now() }));
     refreshProject();
   }
-  if (!purge) notify(tr('Відновлено · ') + (r.x?.name || r.name));
+  if (purge) producerHistory.forget(id);
+  else notify(tr('Відновлено · ') + (r.x?.name || r.name));
 }
 
 // New projects
