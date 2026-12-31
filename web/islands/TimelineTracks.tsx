@@ -1,7 +1,9 @@
 import type { CSSProperties, MouseEvent, ReactElement } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { studio } from '../studio';
-import { StudioIcon } from '../StudioIcon';
+import { IconButton, StudioIcon } from '../StudioIcon';
+import type { AutomationParam } from '../automation';
+import { AutomationLane } from './AutomationLane';
 import type { Lane, TimelineView } from '../timeline';
 import { TrackLabel } from './TrackLabel';
 import { position } from './TimelineRuler';
@@ -130,11 +132,14 @@ function Clips({ lane, index, view }: { lane: Lane; index: number; view: Timelin
       actions.focusLane(index);
       actions.recordTake();
     }}><StudioIcon name="mic" size={16}/><span>{tr("Записати дубль")}</span></button>;
+    // How much of a clip fades in over the end of the one before it.
+    const cross = (s: number, d: number) => Math.max(0, ...track.notes.map(n => n.s < s && n.s + n.d < s + d ? (n.s + n.d - s) / d : 0));
     return track.notes.map(({ s, d, src }, j) =>
       <button key={j} style={{ ...position(s / 16, d / 16, total), cursor }}
         data-wave={src} data-index={j}
         {...events(j, clipIndex === j, !!track.notes[j].muted, x => Math.floor((s + d * x) / 16))}>
-        <AudioPreview name={sounds[j]} note={track.notes[j]} view={view}/></button>);
+        <AudioPreview name={sounds[j]} note={track.notes[j]} view={view}/>
+        {track.notes[j].cross && <span className="crossfade" style={{ width: cross(s, d) * 100 + '%' }}/>}</button>);
   }
   return regions.map(({ start, bars }, j) => {
     const a = start * 16, b = a + bars * 16;
@@ -150,10 +155,27 @@ function Clips({ lane, index, view }: { lane: Lane; index: number; view: Timelin
   });
 }
 
+function CurveRow({ index, param, name }: { index: number; param: AutomationParam; name: string }) {
+  const params = actions.automationParams(index);
+  // The effect of another track can be missing here.
+  const shown = params.some(p => p.param === param) ? param : 'vol';
+  return <div className="trackRow curveRow">
+    <div className="label">
+      <select aria-label={tr("Автоматизація") + ' · ' + name} value={shown} onChange={e => actions.showCurve(e.target.value as AutomationParam)}>
+        {params.map(p => <option key={p.param} value={p.param}>{(p.used ? '● ' : '') + p.name}</option>)}
+      </select>
+      <IconButton name="trash" label={tr("Прибрати криву")} disabled={!params.some(p => p.param === shown && p.used)}
+        onClick={() => actions.setAutomation(index, shown, [])}/>
+      <IconButton name="close" label={tr("Закрити")} onClick={actions.toggleCurve}/>
+    </div>
+    <div className="strip"><AutomationLane track={index} param={shown}/></div>
+  </div>;
+}
+
 export function TimelineTracks({ view }: { view: TimelineView }) {
   return view.lanes.map((lane, index) =>
-    <div key={index} data-track={index} className="trackRow" style={{ '--c': lane.color } as CSSProperties}>
-      <TrackLabel lane={lane} index={index} recording={view.recording}/>
+    <Fragment key={index}><div data-track={index} className="trackRow" style={{ '--c': lane.color } as CSSProperties}>
+      <TrackLabel lane={lane} index={index} recording={view.recording} curve={lane.selected && !!view.curve}/>
       <div className={lane.selected ? 'strip selected' : 'strip'}
         onDragOver={e => { if (e.dataTransfer.types.includes('application/x-studio-sound')) e.preventDefault(); }}
         onDrop={e => {
@@ -170,5 +192,6 @@ export function TimelineTracks({ view }: { view: TimelineView }) {
         }}>
         <Clips lane={lane} index={index} view={view}/>
       </div>
-    </div>);
+    </div>
+    {lane.selected && view.curve && <CurveRow index={index} param={view.curve} name={lane.track.name}/>}</Fragment>);
 }

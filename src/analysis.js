@@ -1,10 +1,11 @@
-import { clipBuf, context } from './audio.js';
+import { bounce, clipBuf, context } from './audio.js';
 import { current } from './editor.js';
 import { tr } from './i18n.js';
 import { addAsset, commit } from './io.js';
 import { $, bank, copy, ton, track } from './music.js';
-import { analyzeRef, audioWav, bars, tuneVoice, voicePitch } from './offline-core.ts';
+import { analyzeRef, audioWav, bandLevels, bars, matchGains, newEffect, tuneVoice, voicePitch } from './offline-core.ts';
 import { documentStore, editorNavigation, editorSelection } from './state.js';
+import { notify } from './ui.js';
 import { notifyViews } from './view-store.js';
 
 let analysisResult = null;
@@ -16,12 +17,32 @@ async function analyzeFile(el) {
   let file = el.files[0];
   if (!file) return;
   $("reading").textContent = tr("Аналізую…");
-  let res = analyzeRef(
-    await context().decodeAudioData(await file.arrayBuffer()),
-    () => Error(tr("Замало ритмічного матеріалу")),
-  );
-  analysisResult = { name: file.name, ...res };
+  const buf = await context().decodeAudioData(await file.arrayBuffer());
+  let res = analyzeRef(buf, () => Error(tr("Замало ритмічного матеріалу")));
+  analysisResult = { name: file.name, ...res, bands: bandLevels(buf) };
   if (editorNavigation.tab === "reference") referencePanel();
+}
+
+// Measures the mix and sets the 8-band equalizer of the master to the tone of the reference.
+async function matchTone({ bands }) {
+  const project = documentStore.project, version = documentStore.revision;
+  $("reading").textContent = tr("Аналізую…");
+  try {
+    const mix = bandLevels(await bounce(project, -1, true));
+    if (documentStore.project !== project || documentStore.revision !== version) throw Error(tr("Проєкт змінився. Повтори аналіз."));
+    if (!mix || !bands) throw Error(tr("Немає чутного сигналу для порівняння."));
+    const gains = matchGains(mix, bands);
+    if (!gains.some(Boolean)) return notify(tr("Тембр міксу вже близький до референсу."));
+    commit(tr("Тембр за референсом"), x => {
+      // The equalizer that is there was part of the measured sound, so the gains add up.
+      const old = x.master.rack.find(f => f.id === "eq8" && f.on && !f.curve);
+      if (old) old.gains = gains.map((g, i) => Math.max(-12, Math.min(12, g + (old.gains?.[i] ?? 0))));
+      else x.master.rack.unshift({ ...newEffect("eq8"), gains });
+    });
+    notify(tr("Еквалайзер майстра налаштовано за референсом"));
+  } finally {
+    if ($("reading")) $("reading").textContent = "";
+  }
 }
 
 function tuneMono(buf, frames) {
@@ -68,4 +89,4 @@ async function vocalTool(tune) {
   }
 }
 
-export { analysisResult, analyzeFile, referencePanel, vocalTool };
+export { analysisResult, analyzeFile, matchTone, referencePanel, vocalTool };

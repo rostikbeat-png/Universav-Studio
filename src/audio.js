@@ -1,6 +1,9 @@
 import { createScheduleIndex } from './core/schedule-index.ts';
-import { bars, createLimiter, finalLimit, isSmoothLimit, mixDelays, rand, removeDelay, secAt, stretch,
-  unit, validMasterProcessing } from './offline-core.ts';
+import { amountRange, bars, ceilingOf, clipFades, createDeEsser, createDoubler, createDuck, createExpander,
+  createFilter, createLimiter, createMovingClip, createMovingCrush, createMovingDrive, createUtility,
+  crossEnvelope, curveLine, effectFrames, finalLimit, inPath, isMoving, isSmoothLimit, keyFrames,
+  lineAt, lineWindow, mixDelays, rackFrames, rand, removeDelay, secAt, sourceTrack, stretch, unit,
+  validMasterProcessing } from './offline-core.ts';
 
 // The application wires the sample library and transport once, before the first session.
 // The engine can also be loaded without a document, React or a running AudioContext.
@@ -125,6 +128,30 @@ const delaysOf = (x, stem, rate, raw = false) =>
   mixDelays(x, stem, rate, masteringOn(x, stem) && x.master.processing.ratio > 1.01, raw);
 function graph(c, x, dest, stem = -1, raw = false) {
   const delays = delaysOf(x, stem, c.sampleRate, raw), final = finalLimit(x.master.rack), limiters = [];
+  // Parameters that follow an automation curve, see schedule(). Empty in a project without curves.
+  const moves = [], keys = [], rate = c.sampleRate;
+  // While a rack is built: its owner, frames from the scheduled time to the next effect, and what the amount drives.
+  let owner, at = 0, amount = [];
+  const follow = (points, params, range, late) => {
+    for (const { param, map, bend, later = 0 } of params)
+      moves.push({ points, param, map, range: bend ? range : 0, late: (late + later) / rate });
+  };
+  const newNodes = (src, fx) => {
+    src.connect(fx.input);
+    amount = fx.amount;
+    if (fx.dispose) limiters.push(fx);
+    return fx.output;
+  };
+  // With a curve the limiter works at full scale between two gains that move the ceiling.
+  const movingLimit = (node, v) => {
+    const before = c.createGain(), after = c.createGain();
+    before.gain.value = 1 / ceilingOf(v);
+    after.gain.value = ceilingOf(v);
+    before.connect(node.input);
+    node.output.connect(after);
+    return { input: before, output: after, amount: [{ param: before.gain, map: v => 1 / ceilingOf(v), bend: true },
+      { param: after.gain, map: ceilingOf, later: node.frames }] };
+  };
   const smoothLimit = (v, channels = 2) => {
     const node = createLimiter(c, v, channels);
     limiters.push(node);
@@ -133,7 +160,7 @@ function graph(c, x, dest, stem = -1, raw = false) {
   // The panner plays a mono track 3 dB lower than a stereo one, so a limiter must keep a mono track mono.
   const monoBefore = (f) => {
     const t = x.tracks.find((t) => t.rack.includes(f));
-    if (!t || t.rack.slice(0, t.rack.indexOf(f)).some((e) => e.id === 'comp' && e.on && e.v)) return false;
+    if (!t || t.rack.slice(0, t.rack.indexOf(f)).some((e) => (e.id === 'comp' || e.id === 'double') && inPath(e))) return false;
     return t.notes.every((n) => {
       const id = host.samples.noteSample(t, n), b = cache[id] && (n.src ? clipKey(n, x) : cache[id]);
       return n.muted || !b || b.numberOfChannels === 1;
@@ -144,12 +171,34 @@ function graph(c, x, dest, stem = -1, raw = false) {
     limiter = false,
     insert = (src, f) => {
       let v = f.v;
-      if (!f.on || (!v && !['limit','eq8','highpass','lowpass'].includes(f.id))) return src;
+      if (!inPath(f)) return src;
       if (f === final) return src;
       if (isSmoothLimit(f)) {
-        const node = smoothLimit(v, monoBefore(f) ? 1 : 2);
+        const node = smoothLimit(isMoving(f) ? 1 : v, monoBefore(f) ? 1 : 2);
+        if (isMoving(f)) return newNodes(src, movingLimit(node, v));
         src.connect(node.input);
         return node.output;
+      }
+      switch (f.id) {
+        case 'duck': {
+          const source = sourceTrack(x, f);
+          if (source < 0) return src;
+          const rest = owner === x.master ? [] : owner.rack.slice(owner.rack.indexOf(f) + 1);
+          const duck = createDuck(c, f, keyFrames(at, rackFrames(rest, rate), stem < 0 ? delays.tracks[source] : 0,
+            rackFrames(x.tracks[source].rack, rate)));
+          keys.push({ source, node: duck.key });
+          return newNodes(src, duck);
+        }
+        case 'deess': return newNodes(src, createDeEsser(c, f));
+        case 'denoise': return newNodes(src, createExpander(c, f));
+        case 'filter': return newNodes(src, createFilter(c, f));
+        case 'util': return newNodes(src, createUtility(c, f, monoBefore(f)));
+        case 'double': return newNodes(src, createDoubler(c, f, monoBefore(f)));
+      }
+      if (isMoving(f)) switch (f.id) {
+        case 'drive': return newNodes(src, createMovingDrive(c));
+        case 'crush': return newNodes(src, createMovingCrush(c));
+        case 'limit': return newNodes(src, createMovingClip(c));
       }
       if(f.id==='eq8'){
         let prev=src;
@@ -158,6 +207,7 @@ function graph(c, x, dest, stem = -1, raw = false) {
           if(!gain)return;
           const eq=c.createBiquadFilter();eq.type=i===0?'lowshelf':i===7?'highshelf':'peaking';
           eq.frequency.value=freq;eq.gain.value=host.utils.clamp(gain,-12,12);eq.Q.value=1.35;
+          amount.push({param:eq.gain,map:v=>host.utils.clamp(gain,-12,12)*v});
           prev.connect(eq);prev=eq;
         });
         return prev;
@@ -165,6 +215,10 @@ function graph(c, x, dest, stem = -1, raw = false) {
       if(['lowpass','highpass'].includes(f.id)){
         const filter=c.createBiquadFilter();filter.type=f.id;
         filter.frequency.value=20*1000**host.utils.clamp(v,0,1);filter.Q.value=.707;
+        if(isMoving(f)){
+          filter.frequency.value=20;
+          amount=[{param:filter.detune,map:v=>1200*Math.log2(1000)*v}];
+        }
         src.connect(filter);return filter;
       }
       let n;
@@ -174,6 +228,7 @@ function graph(c, x, dest, stem = -1, raw = false) {
           n.type = "highshelf";
           n.frequency.value = 1700;
           n.gain.value = v;
+          amount = [{ param: n.gain, map: (v) => v }];
           break;
         case "comp":
           n = c.createDynamicsCompressor();
@@ -181,6 +236,7 @@ function graph(c, x, dest, stem = -1, raw = false) {
           n.ratio.value = 1 + 9 * v;
           n.attack.value = 0.008;
           n.release.value = 0.14;
+          amount = [{ param: n.threshold, map: (v) => -10 - 24 * v }, { param: n.ratio, map: (v) => 1 + 9 * v }];
           break;
         case "drive":
         case "crush":
@@ -201,6 +257,7 @@ function graph(c, x, dest, stem = -1, raw = false) {
           let back = c.createGain(),
             wet = c.createGain();
           wet.gain.value = v * 0.7;
+          amount = [{ param: wet.gain, map: (v) => v * 0.7 }];
           src.connect(back);
           if (f.id === "verb") {
             // Four staggered echo paths through damped feedback networks
@@ -255,7 +312,15 @@ function graph(c, x, dest, stem = -1, raw = false) {
       src.connect(n);
       return n;
     };
-  function strip(t, d, wait = 0) {
+  const place = (src, f) => {
+    if (f === final) return src;
+    amount = [];
+    const out = insert(src, f), [min, max] = amountRange(f.id);
+    if (isMoving(f)) follow(() => f.curve, amount, max - min, at);
+    at += effectFrames(f, rate);
+    return out;
+  };
+  function strip(t, d, wait = 0, start = wait) {
     let input = c.createGain(),
       synth = input,
       auto = c.createGain(),
@@ -279,9 +344,16 @@ function graph(c, x, dest, stem = -1, raw = false) {
       synth.delayTime.value = wait / c.sampleRate;
       synth.connect(input);
     }
-    t.rack.reduce(insert, cut)
-      .connect(auto)
-      .connect(duck)
+    owner = t;
+    at = start;
+    let body = t.rack.reduce(place, cut).connect(auto).connect(duck);
+    if (t.curves?.vol) {
+      const curve = c.createGain();
+      body = body.connect(curve);
+      follow(() => t.curves?.vol, [{ param: curve.gain, map: (v) => v }], 0, at);
+    }
+    if (t.curves?.pan) follow(() => t.curves?.pan, [{ param: pan.pan, map: (v) => v }], 0, at);
+    body
       .connect(vol)
       .connect(pan)
       .connect(d);
@@ -291,10 +363,23 @@ function graph(c, x, dest, stem = -1, raw = false) {
       meter.fftSize = 2048;
       pan.connect(meter);
     }
-    return { input, synth, wait: wait / c.sampleRate, auto, duck, vol, pan, meter };
+    return { input, synth, wait: wait / c.sampleRate, auto, duck, vol, pan, meter, cut };
+  }
+  // The source of a sidechain that is not part of a stem: only its raw sound is needed.
+  function keyStrip(t) {
+    const input = c.createGain(), cut = c.createBiquadFilter();
+    cut.frequency.value = t.cut;
+    cut.Q.value = 0.15;
+    input.connect(cut);
+    return { input, synth: input, wait: 0, auto: c.createGain(), duck: c.createGain(), cut };
   }
   // The smooth limiter of the master is the output stage. Other projects keep the soft saturation.
-  const last = final && !raw && smoothLimit(final.v);
+  let last = final && !raw && smoothLimit(isMoving(final) ? 1 : final.v);
+  if (last && isMoving(final)) {
+    const [min, max] = amountRange('limit'), frames = last.frames;
+    last = movingLimit(last, final.v);
+    follow(() => final.curve, last.amount, max - min, delays.total - frames);
+  }
   let output = last ? last.input : c.createWaveShaper();
   if (last) last.output.connect(dest);
   else {
@@ -321,15 +406,17 @@ function graph(c, x, dest, stem = -1, raw = false) {
     }
     const gain=c.createGain();gain.gain.value=10**(proc.gain/20);last.connect(gain);gain.connect(target);target=chain;
   }
-  let master = strip(x.master, target),
+  let master = strip(x.master, target, 0, delays.aligned),
     strips = x.tracks.map((t, i) => {
       if (stem >= 0 && i !== stem) return null;
       let b = strip(t, master.input, delays.tracks[i]);
       if (stem < 0 && !audible(x, t)) b.vol.gain.value = 0;
       return b;
     });
+  for (const { source, node } of keys) (strips[source] ??= keyStrip(x.tracks[source])).cut.connect(node);
   return {
     stem,
+    moves,
     strips,
     master,
     nodes,
@@ -359,7 +446,8 @@ function startLevel(gain, value, at) {
   gain.setValueAtTime(value, at);
 }
 // `samples` is another start and input for sample files and clips, see strip().
-function voice(c, t, n, time, bus, u, x, nodes, offset = 0, samples = null) {
+// `cross` holds the crossfades of a clip in steps and its full length, see core/crossfade.ts.
+function voice(c, t, n, time, bus, u, x, nodes, offset = 0, samples = null, cross = null) {
   let d = Math.max(0.012, n.d * u - offset),
     at = time,
     rel = t.release,
@@ -444,12 +532,21 @@ function voice(c, t, n, time, bus, u, x, nodes, offset = 0, samples = null) {
       if(n.src){
         // Keep a constant level across long recordings, including the final bars.
         g=c.createGain();g.connect(bus);
+        if (cross) {
+          const seconds = (steps) => steps === undefined ? undefined : steps * u;
+          const [head, ...rest] = crossEnvelope({ length: Math.min(cross.d * u, b.duration),
+            fadeIn: host.utils.num(n.fadeIn, .001, 30, .003), fadeOut: host.utils.num(n.fadeOut, .001, 30, .006),
+            crossIn: seconds(cross.crossIn), crossOut: seconds(cross.crossOut) }, offset, dur);
+          startLevel(g.gain, head.g * vel, at);
+          for (const p of rest) g.gain.linearRampToValueAtTime(p.g * vel, at + p.t);
+        } else {
         const gain=g.gain, fi=host.utils.clamp(host.utils.num(n.fadeIn,0,30,.003)-offset,.001,dur*.5),
           fo=host.utils.clamp(host.utils.num(n.fadeOut,0,30,.006),.001,dur*.5);
         startLevel(gain,0,at);
         gain.linearRampToValueAtTime(vel,at+fi);
         gain.setValueAtTime(vel,at+dur-fo);
         gain.linearRampToValueAtTime(0,at+dur);
+        }
       }else g=env(dr?t.mix*.98:.87,dur*.975,.002,dr?.02:rel);
       o.connect(g);
       nodes.push(o);
@@ -523,6 +620,24 @@ function voice(c, t, n, time, bus, u, x, nodes, offset = 0, samples = null) {
     sourceNode(o, amp, d + rel);
   }
 }
+// One automated parameter between two positions. The curve is read again after every edit.
+function movePart(m, start, end, time, u, first) {
+  const points = m.points();
+  if (!points?.length) return;
+  if (m.from !== points || m.u !== u) {
+    m.from = points;
+    m.u = u;
+    m.line = curveLine(points, u, m.map, m.range);
+  }
+  if (first) {
+    const value = lineAt(m.line, start);
+    // Before the first event a parameter has its own value, also for a frame when the time is rounded.
+    if (!m.started) m.param.value = value;
+    m.started = true;
+    m.param.setValueAtTime(value, time);
+  }
+  for (const p of lineWindow(m.line, start, end)) m.param.linearRampToValueAtTime(p.y, time + (p.s - start) * u);
+}
 function schedule(
   c,
   x,
@@ -544,6 +659,7 @@ function schedule(
     if ((s >= start && s < end) || z === section)
       automation.push({ bar: z.start, at: late + Math.max(0, s - start) * u });
   }
+  for (const m of b.moves ?? []) movePart(m, start, end, when + m.late, u, first);
   let kicks;
   x.tracks.forEach((t, i) => {
     const strip = b.strips[i];
@@ -566,6 +682,7 @@ function schedule(
         strip.duck.gain.setTargetAtTime(1, at + 0.018, 0.062);
       }
     }
+    const fades = t.inst === "audio" ? clipFades(t.notes) : undefined;
     // A seek or loop restart can resume a long note from any earlier bar.
     const positions = index && !first ? index.candidates(t.notes, start, end, x.swing) : t.notes.keys();
     for (const k of positions) {
@@ -589,6 +706,7 @@ function schedule(
         b.nodes,
         Math.max(0, start - s) * u,
         [at + strip.wait, strip.input],
+        fades?.has(n) ? { ...fades.get(n), d: n.d } : null,
       );
     }
   });

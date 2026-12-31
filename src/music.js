@@ -182,6 +182,12 @@ const fxnames = labels({
   delay: "Дилей",
   verb: "Реверберація",
   limit: "Лімітер",
+  duck: "Сайдчейн",
+  deess: "Де-есер",
+  denoise: "Шумовий експандер",
+  filter: "Фільтр",
+  util: "Утиліта",
+  double: "Дублер",
 });
 const fx = (id, v) => ({ id, v, on: true });
 // New limiters look ahead. Saved ones without the flag stay the hard clip they were made with.

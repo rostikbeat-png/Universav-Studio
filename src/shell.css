@@ -132,7 +132,7 @@ select.loopScope:hover { background: var(--hover); }
 .frame .laneActions button.solo { background: #f1cf6a; border-color: #f1cf6a; color: #1b1602; }
 .frame .laneActions button.armTrack { color: var(--danger); }
 .frame .laneActions button.armTrack.on { background: var(--danger); color: #fff; }
-.frame .laneActions .laneRemove, .frame .laneActions .laneLock:not(.on) { opacity: 0; }
+.frame .laneActions .laneRemove, .frame .laneActions .laneCurve:not(.on), .frame .laneActions .laneLock:not(.on) { opacity: 0; }
 .label:hover .laneActions button, .label:focus-within .laneActions button, .label.sel .laneActions button { opacity: 1 !important; }
 @media (hover: none) { .frame .laneActions button { opacity: 1 !important; } }
 .laneMix { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -195,6 +195,11 @@ input[type="range"].laneVolume { flex: 1; width: 40px; min-width: 40px; }
   radial-gradient(circle at 9px 1.75px, #cfdcff 1.7px, transparent 2px), radial-gradient(circle at 4px 7.25px, #cfdcff 1.7px, transparent 2px),
   linear-gradient(#cfdcff, #cfdcff) 0 1.2px / 7px 1px no-repeat, linear-gradient(#cfdcff, #cfdcff) 6px 6.7px / 7px 1px no-repeat; }
 .frame button.arm { position: absolute; left: 10px; top: calc(50% - 17px); height: 34px; border: 1px dashed var(--edge); }
+/* The curve of a control under the selected track. */
+.curveRow { height: 84px; }
+.trackRow.curveRow:not(.ruler) > .label { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-rows: auto; background-color: var(--surface); }
+.curveRow select { min-width: 0; }
+.crossfade { position: absolute; inset: 0 auto 0 0; background: linear-gradient(to top right, #9cbcf566 49%, #9cbcf5 49.5% 50.5%, transparent 51%); pointer-events: none; }
 /* The playhead slides under the names of the tracks. */
 #playline { position: absolute; top: 0; bottom: 0; z-index: 3; width: 1px; background: var(--green); pointer-events: none; }
 #playhead { position: absolute; left: 0; top: 0; z-index: 3; width: 13px; height: 11px; margin-left: -6px; background: var(--green); clip-path: polygon(0 0, 100% 0, 50% 100%); pointer-events: none; }
@@ -247,7 +252,7 @@ input[type="range"].laneVolume { flex: 1; width: 40px; min-width: 40px; }
   .readout select.tonal { width: 66px; appearance: none; padding: 0 6px; }
   .undo .square, .buttons .square:not(.play), .toolGroup .square { width: 32px !important; min-width: 32px !important; }
   .trackRow:not(.ruler) > .label { padding: 5px 5px 5px 8px; gap: 3px 5px; align-content: center; }
-  .laneTitle small, .laneMix, .laneActions .laneRemove, .laneActions .laneLock:not(.on) { display: none; }
+  .laneTitle small, .laneMix, .laneActions .laneRemove, .laneActions .laneCurve, .laneActions .laneLock:not(.on) { display: none; }
   .laneTitle { font-size: 12px; }
   .ruler > .label .square, .addSection span { display: none; }
   .frame :is(.addLane, .addSection) { padding: 0 7px; }

@@ -1,6 +1,7 @@
 import { studio } from '../src/studio.js';
 import type { TimelineActions } from './timeline';
 import type { DialogActions } from './dialogs';
+import type { AutomationActions } from './automation';
 import type * as Editor from './editor';
 import { useCallback, useRef, useSyncExternalStore } from 'react';
 
@@ -15,6 +16,8 @@ interface ReferenceAnalysis {
   mode: Project['mode'];
   chords: string[];
   sections: { bar: number; level: string }[];
+  // Level of eight bands in dB, null for a silent file.
+  bands: number[] | null;
 }
 
 export interface Snapshot {
@@ -34,7 +37,7 @@ export interface Studio {
   notify(): void;
   commit(label: string, fn: (project: Project) => void, keep?: boolean): void;
   tr(key: string): string;
-  actions: ProducerActions & ProducerSoundActions & Editor.EditorActions & TimelineActions & DialogActions & {
+  actions: ProducerActions & ProducerSoundActions & Editor.EditorActions & TimelineActions & DialogActions & AutomationActions & {
     transportView(): {
       bpm: number; tone: string; tones: Record<string, string>; producerVisible: boolean;
       snap: number; mode: string; inStudio: boolean;
@@ -163,6 +166,7 @@ export interface Studio {
     analyzeFile(input: HTMLInputElement): Promise<void>;
     tonality(result: ReferenceAnalysis): string;
     applyReference(result: ReferenceAnalysis): void;
+    matchReference(result: ReferenceAnalysis): Promise<void>;
     adjust(index: number, field: 'vol' | 'pan', value: number): void;
     flip(index: number, field: 'mute' | 'solo' | 'lock'): void;
     decibels(value: number): string;

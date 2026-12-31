@@ -186,7 +186,7 @@ async function renderVst(plugin,kind){
       return [n.n,s*unit(documentStore.project),Math.min((s+n.d)*unit(documentStore.project),duration),n.v];
     });
   }else{
-    const x=copy(documentStore.project);x.master.rack=[];x.master.vol=1;
+    const x=copy(documentStore.project);x.master.rack=[];x.master.vol=1;delete x.master.curves;
     body.audio=b64(new Uint8Array(audioWav(await bounce(x,index,true),16)));
   }
   if(!valid())return;

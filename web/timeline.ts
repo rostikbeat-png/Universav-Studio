@@ -1,4 +1,5 @@
 import type { Track } from '../src/core/project.d.ts';
+import type { AutomationParam } from './automation';
 import type { TrackIcon } from './editor';
 
 export interface Lane {
@@ -20,6 +21,8 @@ export interface TimelineView {
   mode: string;
   recording: boolean;
   total: number;
+  // The control whose curve is open under the selected track, or an empty string.
+  curve: AutomationParam | '';
   bar: number;
   clipIndex: number;
 }
@@ -34,6 +37,8 @@ export interface TimelineActions {
   timelineTracks(): TimelineView;
   focusLane(index: number, bar?: number, clip?: number): void;
   openClip(index: number, bar: number, clip: number): void;
+  toggleCurve(): void;
+  showCurve(param: AutomationParam): void;
   previewLane(index: number, field: 'vol' | 'pan', value: number): void;
   removeLane(index: number): void;
   clipToProducer(): void;

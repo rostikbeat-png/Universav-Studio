@@ -30,7 +30,7 @@ const timelineControls = {
     catch { return null; }
   },
   timelineTracks: () => ({
-    lanes:documentStore.project.tracks.map(timelineLane), zoom: viewport.zoom, mode:homeState.clipMode, total:bars(documentStore.project), bar: editorNavigation.bar, clipIndex:editorSelection.clip, recording:rec?.state === 'recording',
+    lanes:documentStore.project.tracks.map(timelineLane), zoom: viewport.zoom, mode:homeState.clipMode, total:bars(documentStore.project), curve:layoutState.curve, bar: editorNavigation.bar, clipIndex:editorSelection.clip, recording:rec?.state === 'recording',
   }),
   focusLane: (index, at, clip) => focusTrack(index, at, clip),
   // A click on a clip opens it in the dock.
@@ -40,6 +40,9 @@ const timelineControls = {
     if (editorNavigation.panelState === 'top') editorNavigation.panelState = 'both';
     focusTrack(index, at, clip);
   },
+  // The curve of the selected track, under its clips.
+  toggleCurve() { layoutState.curve = layoutState.curve ? '' : 'vol'; refreshViewport(); },
+  showCurve(param) { layoutState.curve = param; refreshViewport(); },
   previewLane: (index, field, value) => previewLevel(index, field, value),
   removeLane: index => removeTrack(index),
   clipToProducer() {

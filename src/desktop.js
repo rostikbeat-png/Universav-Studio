@@ -7,7 +7,7 @@ import { commit, rec } from './io.js';
 import { showMaster } from './mixing.js';
 import { instrumentName } from './dock.js';
 import { $, bank, clamp, colors, copy, fxnames, icons, instruments, kitNames, soundName } from './music.js';
-import { bars, projectCycleRange, secAt, unit } from './offline-core.ts';
+import { bars, clipPlacement, markCrossfades, projectCycleRange, secAt, unit } from './offline-core.ts';
 import { editor, resetPick, rollA, rollB } from './roll.js';
 import { customCycle } from './session.js';
 import { browserState, documentStore, editHistory, editorNavigation, editorSelection, layoutState, playbackState, remember, sessionState, viewport } from './state.js';
@@ -344,15 +344,15 @@ function moveTimelineClip(e, i, j) {
     if (
       (!audio && (regions.some(r=>(duplicate || r!==z) && r.start*16<end+shift && (r.start+r.bars)*16>start+shift) ||
         secAt(documentStore.project,(start+shift)/16)!==secAt(documentStore.project,(end+shift)/16-1))) ||
-      group.some((n) =>
+      (audio ? clipPlacement(t.notes, t.notes[j], start + shift, undefined, duplicate) === "blocked" : group.some((n) =>
         t.notes.some(
           (m) =>
             (duplicate || !group.includes(m)) &&
-            (audio || m.n === n.n) &&
+            m.n === n.n &&
             m.s < n.s + shift + n.d - 0.001 &&
             m.s + m.d > n.s + shift + 0.001,
         ),
-      )
+      ))
     ) {
       notify(tr("Тут уже є звук. Вибери вільне місце."));
       refreshViewport();
@@ -363,6 +363,8 @@ function moveTimelineClip(e, i, j) {
       if (duplicate)
         t.notes.push(...group.map((n) => ({ ...n, s: n.s + shift })));
       else group.forEach((n) => (n.s += shift));
+      // Audio clips that overlap now fade into each other.
+      if (audio) markCrossfades(t.notes, duplicate ? t.notes.at(-1) : t.notes[j]);
       editorSelection.track = i;
       editorSelection.clip = audio ? (duplicate ? t.notes.length - 1 : j) : 0;
       editorNavigation.bar = Math.floor((start + shift) / 16);

@@ -20,7 +20,9 @@ function Volume({ index, lane }: { index: number; lane: Lane }) {
 
 export const panText = (v: number) => Math.abs(v) < .005 ? 'C' : (v < 0 ? 'L' : 'R') + Math.round(Math.abs(v) * 100);
 
-export function TrackLabel({ lane, index, recording }: { lane: Lane; index: number; recording: boolean }) {
+const curveOpen = () => !!actions.timelineTracks().curve;
+
+export function TrackLabel({ lane, index, recording, curve }: { lane: Lane; index: number; recording: boolean; curve: boolean }) {
   const { track, selected, effects, instrument, icon, armed } = lane;
   const options = () => actions.laneOptions(index);
   const lockTitle = tr("Захист від продюсера і редагування");
@@ -41,6 +43,9 @@ export function TrackLabel({ lane, index, recording }: { lane: Lane; index: numb
         disabled={track.lock || recording} onClick={() => actions.armLane(index)}><StudioIcon name="rec" size={13}/></button>}
       <button className={track.lock ? 'square laneLock on' : 'square laneLock'} title={lockTitle} aria-label={lockTitle}
         aria-pressed={!!track.lock} onClick={() => actions.flip(index, 'lock')}><StudioIcon name={track.lock ? 'lock' : 'open'} size={14}/></button>
+      <button className={curve ? 'square laneCurve on' : 'square laneCurve'} title={tr("Автоматизація")} aria-label={tr("Автоматизація")}
+        aria-pressed={curve} onClick={() => { if (!selected) actions.focusLane(index); if (selected || !curveOpen()) actions.toggleCurve(); }}>
+        <StudioIcon name="activity" size={14}/></button>
       <button className="square laneRemove" title={removeTitle} aria-label={removeTitle}
         onClick={() => actions.removeLane(index)}><StudioIcon name="trash" size={15}/></button>
     </div>

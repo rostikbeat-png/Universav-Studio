@@ -1,8 +1,9 @@
+import { editCurves, repeatCurve, swapCurve } from './automation.ts';
 import { bars } from './project-time.ts';
 
 type ClipNote = import('./project.d.ts').Note;
 type ClipTrack = import('./project.d.ts').Track;
-type SongParts = Pick<import('./project.d.ts').Project, 'sections' | 'tracks' | 'lyrics'>;
+type SongParts = Pick<import('./project.d.ts').Project, 'sections' | 'tracks' | 'lyrics'> & { master?: import('./project.d.ts').Project['master'] };
 type SongSpan = Readonly<{ start: number; bars: number }>;
 
 // MIDI clips of a track. Saved clips come first, bars with notes outside them form clips of their own.
@@ -37,6 +38,7 @@ export function splitAudioClip(clip: ClipNote, cut: number, stepSeconds: number)
   const from = clip.from || 0, to = clip.to ?? (from + clip.d * stepSeconds);
   const point = from + (to - from) * (clip.rev ? end - cut : cut - start) / (end - start);
   const right: ClipNote = { ...clip, s: cut, d: end - cut, fadeIn: .003 };
+  delete right.cross;
   clip.fadeOut = .006;
   clip.d = cut - start;
   if (clip.rev) { clip.from = point; right.to = point; }
@@ -57,6 +59,8 @@ export function moveSectionBack(x: SongParts, i: number) {
     for (const n of new Set([...t.notes, ...t.takes])) n.s = move(n.s / 16) * 16;
     t.auto = byBar(t.auto);
   });
+  const end = bars(x) * 16;
+  editCurves(x, points => swapCurve(points, a.start * 16, b.start * 16, (b.start + b.bars) * 16, end));
   x.lyrics = byBar(x.lyrics);
   b.start = a.start;
   a.start += b.bars;
@@ -73,6 +77,7 @@ export function copySectionToEnd(x: SongParts, i: number) {
       .map(n => ({ ...n, s: n.s + (length - z.start) * 16 })));
     if (Object.hasOwn(t.auto, z.start)) t.auto[length] = t.auto[z.start];
   }
+  editCurves(x, points => repeatCurve(points, z.start * 16, (z.start + z.bars) * 16, length * 16));
   x.sections.push({ ...z, start: length });
   x.lyrics[length] = x.lyrics[z.start] || '';
 }

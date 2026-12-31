@@ -1,17 +1,20 @@
+import { inPath } from './effects.ts';
 import { finalLimit, isSmoothLimit, limiterFrames } from './limiter.ts';
 
-type Effect = { id: string; v: number; on?: boolean; smooth?: boolean };
+type Effect = { id: string; v: number; on?: boolean; smooth?: boolean; curve?: { s: number; v: number }[] };
 type MixTracks = { tracks: readonly { rack: readonly Effect[] }[]; master: { rack: readonly Effect[] } };
 
 // Browsers build DynamicsCompressorNode with a fixed 6 ms look-ahead and do not report it.
 // Measured in Chrome: 264 frames at 44.1 kHz, 288 at 48 kHz, 576 at 96 kHz.
 export const compressorFrames = (rate: number) => Math.floor(rate * .006);
 
-// An effect that is off or set to zero is not in the signal path at all.
-const compressors = (rack: readonly Effect[]) => rack.filter(f => f.id === 'comp' && f.on && f.v).length;
+// The delay of one effect. One that is off or set to zero is not in the signal path at all, one with an
+// automation curve always is.
+export const effectFrames = (f: Effect, rate: number) =>
+  f.id === 'comp' && inPath(f) ? compressorFrames(rate) : isSmoothLimit(f) ? limiterFrames(rate) : 0;
 
-const rackFrames = (rack: readonly Effect[], rate: number) =>
-  compressors(rack) * compressorFrames(rate) + rack.filter(isSmoothLimit).length * limiterFrames(rate);
+export const rackFrames = (rack: readonly Effect[], rate: number) =>
+  rack.reduce((sum, f) => sum + effectFrames(f, rate), 0);
 
 // Delays in whole sample frames. `tracks[i]` is the extra delay of a track that brings it
 // level with the slowest one, `aligned` is where all tracks meet, `total` includes the master.
@@ -26,6 +29,13 @@ export function mixDelays(x: MixTracks, stem: number, rate: number, masteringCom
       (raw && finalLimit(x.master.rack) ? limiterFrames(rate) : 0),
   };
 }
+
+// A sidechain gets the raw sound of its source, which is ready at `sourceWait`. The ducked signal passes the
+// effect at `own` frames (delay of its track and of the effects before it). Returns how long the key waits.
+// `later` is the delay of the effects after the sidechain: when the source itself is that late, the key cannot
+// come earlier. A stem has to repeat that, `sourceOwn` is the delay of the rack of the source in the full mix.
+export const keyFrames = (own: number, later: number, sourceWait: number, sourceOwn: number) =>
+  Math.max(0, own + Math.max(0, later - sourceOwn) - sourceWait);
 
 // Moves a rendered buffer back by the delay of the mix. The end is filled with silence.
 export function removeDelay(buffer: Pick<AudioBuffer, 'numberOfChannels' | 'getChannelData'>, frames: number) {

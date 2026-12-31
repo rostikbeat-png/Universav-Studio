@@ -67,6 +67,7 @@ const layoutState = {
   loopMode: "project",
   autoFollow: true,
   peakHold: 0,
+  curve: "",
 };
 const gridSettings = {
   snap: 1,

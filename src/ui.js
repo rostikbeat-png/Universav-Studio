@@ -197,7 +197,8 @@ function refreshGain() {
         ac.currentTime,
         0.01,
       );
-      live.bus.strips[i].pan.pan.setTargetAtTime(t.pan, ac.currentTime, 0.01);
+      // An automated pan follows its curve.
+      if (!t.curves?.pan) live.bus.strips[i].pan.pan.setTargetAtTime(t.pan, ac.currentTime, 0.01);
     });
 }
 function focusTrack(i, b = editorNavigation.bar, clip = 0) {

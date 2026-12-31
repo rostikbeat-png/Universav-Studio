@@ -11,7 +11,7 @@ import { $, bank, blankProject, copy, defaultRoles, fx, fxnames, idsOf, instrume
   projectBase, schemeNames, sectionNames, soundProfiles, styleNames, track, uid, waveforms } from './music.js';
 import { PROBE_STEP, audioWav, bars, blockStart, codecDelay, createProjectRows, finishProjectImport,
   grooves, parseMidi, prepareProjectImport, progress, projectAssetIds, projectWithAssets, rowStamp,
-  sameStart, scale, takeLead, unit, validMasterProcessing } from './offline-core.ts';
+  sameStart, scale, takeLead, tidyLinks, unit, validMasterProcessing } from './offline-core.ts';
 import { onlineMeta } from './online.js';
 import { producerTalk } from './producer-talk.js';
 import { busy } from './producer.js';
@@ -347,7 +347,7 @@ function commit(label, fn, keep = false, replacement) {
   if (!keep) stop(false);
   try {
     const line = new Date().toLocaleTimeString(locale()) + " · " + label;
-    documentStore.edit(label, fn, line, replacement);
+    documentStore.edit(label, target => { fn(target); tidyLinks(target); }, line, replacement);
   } catch (e) {
     fail(e);
     return;
