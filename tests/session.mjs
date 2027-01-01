@@ -24,8 +24,8 @@ assert.ok(run(`(()=>{
   return song.sections.at(-1).start===length && bars(song)===length+first.bars &&
     song.tracks[3].notes.some(note=>note.s===length*16);
 })()`),'copying a section appends its notes at the old end of the project');
-assert.deepEqual(JSON.parse(run("JSON.stringify((({name,lanes,key,meter,bpm,duration,shared,role})=>[name,lanes[3].slice(0,12),key,meter,bpm,duration,shared,role])(homeView().rows[0]))")),
-  ['<test>', '111000001100', 'C maj', '4/4', 120, '00:32', false, 'owner'], 'a card draws the notes of every track');
+assert.deepEqual(JSON.parse(run("JSON.stringify((({name,lanes,key,meter,bpm,duration,shared,role})=>[name,lanes[3][0],lanes[3][1].slice(0,12),key,meter,bpm,duration,shared,role])(homeView().rows[0]))")),
+  ['<test>', 3, '111000001100', 'C maj', '4/4', 120, '00:32', false, 'owner'], 'a card draws the notes of every track');
 run(`const root={innerHTML:"",querySelector:()=>null};document.getElementById=k=>['main','body','aside'].includes(k)?root:null;`);
 assert.ok(run("studio.actions.effectsView().rack[0].gains.join() === '1,0,3,-2,0,2,1,-1'"));
 assert.ok(run("studio.actions.timelineTools().total===16 && studio.actions.regionTools().exists"));

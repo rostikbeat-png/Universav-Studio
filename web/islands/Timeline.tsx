@@ -21,7 +21,7 @@ export function Timeline() {
         <TimelineTracks view={view}/>
         <div id="playline"/>
       </div></div>
-      <ClipTools/><ViewTools/>
+      <div className="timelineFoot"><ClipTools/><ViewTools/></div>
     </section>
     <div id="resizer" onPointerDown={actions.splitter} onDoubleClick={actions.resetSplit}
       title={tr("Змінити висоту панелей")}/>

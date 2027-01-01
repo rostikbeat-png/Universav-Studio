@@ -11,7 +11,7 @@ import { language, locale, tr } from './i18n.js';
 import { $, bank, blankProject, copy, defaultRoles, fx, fxnames, idsOf, instruments, kit, num,
   projectBase, schemeNames, sectionNames, soundProfiles, styleNames, track, uid, waveforms } from './music.js';
 import { PROBE_STEP, audioWav, bars, blockStart, codecDelay, createProjectRows, finishProjectImport,
-  grooves, parseMidi, prepareProjectImport, progress, projectAssetIds, projectWithAssets, rowStamp,
+  grooves, heardAt, parseMidi, prepareProjectImport, progress, projectAssetIds, projectWithAssets, rowStamp,
   sameStart, scale, takeLead, tidyLinks, unit, validMasterProcessing } from './offline-core.ts';
 import { onlineMeta } from './online.js';
 import { producerTalk } from './producer-talk.js';
@@ -536,12 +536,6 @@ async function record() {
     arming = false;
   }
 }
-// When a moment of the audio clock leaves the speakers, in seconds of performance.now().
-function heardAt(c, time) {
-  const out = c.getOutputTimestamp?.();
-  if (out?.performanceTime > 0 && out.contextTime > 0) return out.performanceTime / 1000 + time - out.contextTime;
-  return performance.now() / 1000 + time - c.currentTime + (c.baseLatency || 0) / 2 + (c.outputLatency || 0);
-}
 // A short extra recording that only helps to find where the file of the take begins.
 function startProbe(source) {
   let recorder, done;
@@ -686,7 +680,7 @@ async function place(id, s = editorNavigation.bar * 16, take = false, options = 
 }
 
 export { addAsset, adoptVersion, changeRow, closeProject, commit, conflictName, creationCurrent,
-  creationStamp, db, download, editorIdle, heardAt, importFiles, init, latency, offlineFailures,
+  creationStamp, db, download, editorIdle, importFiles, init, latency, offlineFailures,
   paintSaveNotice, place, projectData, projectFile, projectRows, put, rec, recall, record,
   refreshIdentity, request, requireCreationSource, save, saveGeneratedProject, saveNotice,
   showSaveNotice, status, storageText, store, switchTo, syncOffline };

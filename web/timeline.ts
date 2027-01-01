@@ -1,4 +1,5 @@
 import type { Track } from '../src/core/project.d.ts';
+import type { WavePicture } from '../src/core/wave-shape.ts';
 import type { AutomationParam } from './automation';
 import type { TrackIcon } from './editor';
 
@@ -33,7 +34,7 @@ export interface TimelineActions {
   moveClip(event: React.PointerEvent<HTMLButtonElement>, index: number, clip: number): void;
   clipAction(index: number, clip: number, bar: number): void;
   dropSound(index: number, bar: number, id: string): void;
-  timelineWave(note: Track['notes'][number]): Promise<string | null>;
+  timelineWave(note: Track['notes'][number], index: number, pixels: number): Promise<WavePicture | null>;
   timelineTracks(): TimelineView;
   focusLane(index: number, bar?: number, clip?: number): void;
   openClip(index: number, bar: number, clip: number): void;
@@ -47,7 +48,7 @@ export interface TimelineActions {
   adjustLane(index: number, field: 'vol' | 'pan', value: number): void;
   armLane(index: number): void;
   timelineTools(): {
-    dock: boolean; total: number; time: string; follow: boolean; zoom: number;
+    dock: boolean; total: number; time: string; follow: boolean; zoom: number; height: 'low' | 'medium' | 'high';
   };
   clipMode(mode: 'cut' | 'mute'): void;
   cycleDialog(): void;
@@ -59,6 +60,7 @@ export interface TimelineActions {
   editSections(): void;
   clipTools(): void;
   toggleFollow(): boolean;
+  resizeLanes(): void;
   setCycle(mode: string): void;
   timelineZoom(factor: .8 | 1 | 1.25): void;
   rulerView(): {

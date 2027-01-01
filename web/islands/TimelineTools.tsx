@@ -19,6 +19,8 @@ export function ClipTools() {
   </div>;
 }
 
+const heights = { low: "низька", medium: "середня", high: "висока" };
+
 export function ViewTools() {
   const view = actions.timelineTools();
   const [, update] = useReducer((n: number) => n + 1, 0);
@@ -26,6 +28,8 @@ export function ViewTools() {
     <span className="detailsCount">{view.total} {tr("такт. ·")} {view.time}</span>
     <IconButton name="crosshair" extra={view.follow ? 'on' : ''} label={tr("Слідкувати за курсором")}
       onClick={() => { actions.toggleFollow(); update(); }}/>
+    <IconButton name="chevrons-up-down" extra="laneSize" label={tr("Висота доріжок") + ' · ' + tr(heights[view.height] ?? heights.medium)}
+      onClick={() => { actions.resizeLanes(); update(); }}/>
     <IconButton name="zoom-out" label={tr("Зменшити масштаб")} onClick={() => actions.timelineZoom(.8)}/>
     <button className="ghost mono" title={tr("Уся пісня")} onClick={() => actions.timelineZoom(1)}>{view.zoom}%</button>
     <IconButton name="zoom-in" label={tr("Збільшити масштаб")} onClick={() => actions.timelineZoom(1.25)}/>

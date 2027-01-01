@@ -55,17 +55,23 @@ export function markCrossfades(notes: readonly FadeNote[], clip: FadeNote) {
   for (const n of notes) if (n.cross && !notes.some(m => m !== n && leads(m, n))) delete n.cross;
 }
 
+// A clip and its fades in seconds, counted from the edges of the whole clip.
+export interface FadedClip { length: number; fadeIn: number; fadeOut: number; crossIn?: number; crossOut?: number }
+
+// How loud a clip is, from 0 to 1, `t` seconds after its start. A fade is a straight line, a crossfade keeps the power.
+export function clipLevel({ length, fadeIn, fadeOut, crossIn, crossOut }: FadedClip) {
+  const sine = (x: number, curved: boolean) => { const v = Math.max(0, Math.min(1, x)); return curved ? Math.sin(v * Math.PI / 2) : v; };
+  return (t: number) => sine(t / (crossIn ?? fadeIn), crossIn !== undefined) * sine((length - t) / (crossOut ?? fadeOut), crossOut !== undefined);
+}
+
 const PIECES = 32;
 export interface FadePoint { t: number; g: number }
 
 // The level of a clip in seconds from `offset` on: straight lines between the points. `dur` is what remains
-// of the clip after `offset`, the fades are in seconds and count from the edges of the whole clip.
-export function crossEnvelope(clip: { length: number; fadeIn: number; fadeOut: number; crossIn?: number; crossOut?: number },
-  offset: number, dur: number): FadePoint[] {
-  const { length, crossIn, crossOut } = clip, whole = Math.min(length, offset + dur);
+// of the clip after `offset`.
+export function crossEnvelope(clip: FadedClip, offset: number, dur: number): FadePoint[] {
+  const { length, crossIn, crossOut } = clip, whole = Math.min(length, offset + dur), at = clipLevel(clip);
   const fadeIn = crossIn ?? clip.fadeIn, fadeOut = crossOut ?? clip.fadeOut, out = length - fadeOut;
-  const sine = (x: number, curved: boolean) => { const v = Math.max(0, Math.min(1, x)); return curved ? Math.sin(v * Math.PI / 2) : v; };
-  const at = (t: number) => sine(t / fadeIn, crossIn !== undefined) * sine((length - t) / fadeOut, crossOut !== undefined);
   // Starting or stopping in the middle must not click.
   const soft = Math.min(.003, dur / 4), from = at(offset) > .001 ? offset + soft : offset, to = at(whole) > .001 ? whole - soft : whole;
   const times = new Set<number>([from, fadeIn, out, to]);

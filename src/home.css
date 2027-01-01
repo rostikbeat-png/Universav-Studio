@@ -44,7 +44,8 @@
 .hm-open:active, .hm-new > button:active { transform:none }
 .hm-picture { grid-column:1/-1; justify-self:stretch; display:grid; place-items:center; height:124px; margin:0 -14px 8px; background:var(--bg); border-bottom:1px solid var(--line); color:var(--sub) }
 .hm-map { width:100%; height:100%; padding:10px 0 }
-.hm-map rect { fill:var(--clip) }
+.hm-map { fill:var(--clip) }
+.hm-map g { fill:color-mix(in oklab,var(--c) 84%,#000) }
 .hm-map .hm-section { fill:var(--clip-body); stroke:var(--clip) }
 .hm-name { grid-column:1/-1; max-width:100%; font-size:14px; font-weight:650; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .hm-facts { display:flex; flex-wrap:wrap; gap:2px 10px; font-size:12px; color:var(--sub) }
@@ -140,10 +141,15 @@
 .hm-studio .s-accent { fill:var(--accent) }
 .hm-studio .s-section, .hm-studio .s-user { fill:var(--navy); stroke:var(--navy-line) }
 .hm-studio .s-box { fill:var(--surface); stroke:var(--line) }
-.hm-studio .s-level { stroke:var(--line); stroke-width:3; stroke-linecap:round }
-.hm-studio .s-levelOn { stroke:var(--ac); stroke-width:3; stroke-linecap:round }
-.hm-studio .s-clip { fill:var(--clip-body); stroke:var(--navy-line) }
-.hm-studio .s-clip.on { stroke:var(--clip); stroke-width:2 }
+.hm-studio .s-lane { fill:var(--lane-fill) }
+.hm-studio .s-mix { fill:var(--raised) }
+.hm-studio .s-block { fill:var(--head) }
+.hm-studio .s-stripe { fill:var(--c) }
+.hm-studio .s-lit { fill:var(--lit) }
+.hm-studio .s-field { fill:var(--field); stroke:var(--edge) }
+.hm-studio .s-level { fill:var(--accent); opacity:.62 }
+.hm-studio .s-clip { fill:var(--clip-body); stroke:var(--clip-line) }
+.hm-studio .s-on { fill:none; stroke:var(--ink); stroke-width:2 }
 .hm-studio .s-head { fill:var(--clip-head) }
 .hm-studio .s-notes { fill:none; stroke:var(--clip); stroke-width:3 }
 .hm-studio .s-wave { fill:none; stroke:var(--clip); stroke-width:2 }

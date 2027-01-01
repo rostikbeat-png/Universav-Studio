@@ -1,8 +1,9 @@
 /* The dock below the timeline: head, notes, beat grid, mixer, effects. */
-#editor { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); --c: var(--clip) !important; }
+#editor { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); }
 .editorTop { flex: none; display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--line); min-width: 0; }
 .editorTop > .grow { min-width: 0; }
 .frame .dockName { flex: 0 1 auto; min-width: 0; gap: 8px; padding: 0 4px; background: none; border: 0; color: var(--ac); font-size: 13px; font-weight: 640; opacity: 1; white-space: nowrap; overflow: hidden; }
+.frame .dockName:not(:disabled) { color: var(--clip); }
 .dockName span, .dockName small { overflow: hidden; text-overflow: ellipsis; }
 .dockName small { font-size: 12px; font-weight: 500; color: var(--muted); }
 .dockVolume { display: flex; align-items: center; gap: 8px; color: var(--sub); font-size: 12px; white-space: nowrap; }
@@ -21,10 +22,10 @@
 .dockPlay { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 8px; }
 .dockPlay .lp-device { max-width: 124px; }
 .frame .instrumentCard { flex-direction: column; gap: 4px; width: 100%; padding: 16px 8px; border: 1px solid var(--edge); border-radius: 16px; background: var(--card); color: var(--ink); opacity: 1; }
-.frame .instrumentCard:hover:not(:disabled) { border-color: var(--ac); background: var(--raised); }
-.instrumentCard svg { width: 26px; height: 26px; color: var(--ac); margin-bottom: 4px; }
+.frame .instrumentCard:hover:not(:disabled) { border-color: var(--c); background: var(--raised); }
+.instrumentCard svg { width: 26px; height: 26px; color: var(--c); margin-bottom: 4px; }
 .instrumentCard b { font-size: 13px; }
-.instrumentCard em { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; font-size: 12px; color: var(--ac); }
+.instrumentCard em { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; font-size: 12px; color: var(--clip); }
 .instrumentCard small { font-size: 12px; color: var(--sub); overflow-wrap: anywhere; }
 .dockMix { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 14px; padding: 10px 6px; border-left: 1px solid var(--line); overflow: auto; }
 .dockGrid { display: flex; flex-direction: column; overflow: hidden; }
@@ -66,7 +67,7 @@
 .frame .keyCol .pkey.tonic { color: #1d4ed8; font-weight: 750; }
 .frame .keyCol .pkey.black.tonic { color: #8db8ff; }
 .frame .keyCol .pkey:hover { background: #bcd4ff; color: #14161b; }
-.mnote { position: absolute; height: calc(var(--nh) - 2px); margin-top: 1px; min-width: 4px; border-radius: 4px; background: var(--clip); color: #061029; overflow: hidden; cursor: grab; touch-action: none; }
+.mnote { position: absolute; height: calc(var(--nh) - 2px); margin-top: 1px; min-width: 4px; border-radius: 2px; background: var(--clip); box-shadow: inset 0 0 0 1px var(--clip-line); color: var(--bg); overflow: hidden; cursor: grab; touch-action: none; }
 .mnote span { padding-left: 5px; font-size: 11px; font-weight: 650; line-height: calc(var(--nh) - 2px); pointer-events: none; }
 .mnote i { position: absolute; right: 0; top: 0; bottom: 0; width: min(35%, 10px); cursor: ew-resize; }
 .mnote:hover i { background: #ffffff55; }
@@ -76,35 +77,33 @@
 #needle { position: absolute; top: 0; bottom: 0; z-index: 3; width: 1px; background: var(--green); pointer-events: none; }
 
 #drumgrid { flex: 1; min-height: 0; overflow: auto; padding: 8px 12px; background: var(--bg); }
-.drow { display: grid; grid-template-columns: 110px repeat(16, minmax(28px, 1fr)); gap: 4px; margin: 4px 0; --pad: var(--clip) !important; }
-.frame :is(.drumkey, .pad) { min-height: 32px; padding: 3px; border-radius: 7px; border: 1px solid var(--line); background: var(--card); }
+.drow { display: grid; grid-template-columns: 110px repeat(16, minmax(28px, 1fr)); gap: 4px; margin: 4px 0; }
+.frame :is(.drumkey, .pad) { min-height: 32px; padding: 3px; border-radius: 3px; border: 1px solid var(--line); background: var(--card); }
 .frame .drumkey { position: sticky; left: 0; z-index: 2; justify-content: flex-start; padding: 0 10px; background: var(--surface); color: var(--ink); font-size: 12px; }
 .frame .pad:nth-child(8n + 6), .frame .pad:nth-child(8n + 7), .frame .pad:nth-child(8n + 8), .frame .pad:nth-child(8n + 9) { background: #1c2027; }
-.frame .drow button.hit { background: color-mix(in srgb, var(--clip) calc(var(--v) * 80% + 20%), #121a3a); border-color: #9cbcf5; }
+.frame .drow button.hit { background: color-mix(in oklab, var(--clip) calc(var(--v) * 70% + 30%), var(--clip-body)); border-color: var(--clip); }
 .pad.now { box-shadow: inset 0 0 0 2px var(--green); }
 .pad.picked { outline: 2px solid #fff; }
 
-#mix { display: flex; gap: 8px; width: max-content; min-width: 100%; min-height: 216px; height: 100%; padding: 10px; }
+#mix { display: flex; gap: 8px; width: max-content; min-width: 100%; min-height: 100%; padding: 8px 10px; }
 .mixOut { position: sticky; right: 10px; margin-left: auto; display: flex; flex-direction: column; gap: 6px; }
-.mixOut::before { content: ''; position: absolute; z-index: -1; inset: -10px -10px -10px -9px; background: var(--surface); border-left: 1px solid var(--line); }
-.mixOut .laneActions { display: none; }
-.mixOut .channel { flex: 1; min-height: 0; }
+.mixOut::before { content: ''; position: absolute; z-index: -1; inset: -8px -10px -8px -9px; background: var(--surface); border-left: 1px solid var(--line); }
+.mixOut .channel { flex: 1; width: 144px; min-height: 0; }
 .frame .mixOut > button { min-height: 28px; padding: 0 8px; font-size: 11px; }
-.channel { flex: 0 1 132px; min-width: 104px; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 10px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); --c: var(--ac) !important; }
-.channel b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-.channel > input[type="range"] { width: 78px; }
-.frame .channel .masterCurve { flex: none; min-height: 18px; height: 18px; padding: 0 4px; gap: 4px; border: 0; background: none; color: var(--sub); font-size: 11px; }
-.mixOut .channel b { flex: none; }
-.channel.master { border-color: var(--navy-line); background: #10162a; }
-.fader { flex: 1; display: flex; justify-content: center; gap: 12px; min-height: 80px; height: 0; }
+.channel { flex: 0 1 132px; min-width: 104px; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 0 8px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); overflow: hidden; }
+.channel > b { flex: none; align-self: stretch; margin: 0 -8px; padding: 6px 8px 4px; line-height: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--head); box-shadow: inset 0 3px var(--c); font-size: 12px; text-align: center; }
+.channel.quiet { --head: var(--raised); }
+.channel.quiet > b { box-shadow: inset 0 3px color-mix(in oklab, var(--c) 50%, #000); color: var(--sub); }
+.channel .laneMix { flex: none; align-self: stretch; justify-content: center; padding: 0; }
+.frame .channel .laneMix .laneLock.on { background: var(--navy); border-color: var(--navy-line); color: var(--ac); }
+.frame .channel .laneMix .masterCurve { flex: 1; width: auto; }
+.channel.master { --head: var(--navy); border-color: var(--navy-line); background: #10162a; }
+.fader { flex: 1; display: flex; justify-content: center; gap: 12px; min-height: 60px; height: 0; }
 #app .fader input[type="range"] { writing-mode: vertical-lr; direction: rtl; width: 18px; height: 100%; min-height: 0; }
 #app .fader input[type="range"]::-webkit-slider-runnable-track { width: 4px; height: 100%; }
 #app .fader input[type="range"]::-webkit-slider-thumb { width: 18px; height: 12px; margin: 0 0 0 -7px; border-radius: 4px; background: #dfe5f0; }
 .fader .tinyLevel { width: 6px; }
 .channel output { font: 11px Consolas, monospace; color: var(--sub); }
-.channel .laneActions button.tiny { min-width: 28px; min-height: 26px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); }
-.frame .channel .fxBtn { min-height: 28px; padding: 0 10px; font-size: 12px; }
-.channel .fxBtn svg { width: 14px; }
 
 /* Effects: a chain of cards from left to right */
 studio-effects > .padded { padding: 12px; gap: 12px; }

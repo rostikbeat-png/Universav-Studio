@@ -1,7 +1,7 @@
 import { createScheduleIndex } from './core/schedule-index.ts';
 import { amountRange, bars, ceilingOf, clipFades, createDeEsser, createDoubler, createDuck, createExpander,
   createFilter, createLimiter, createMovingClip, createMovingCrush, createMovingDrive, createUtility,
-  crossEnvelope, curveLine, effectFrames, finalLimit, inPath, isMoving, isSmoothLimit, keyFrames,
+  crossEnvelope, curveLine, effectFrames, finalLimit, heardAt, inPath, isMoving, isSmoothLimit, keyFrames,
   lineAt, lineWindow, mixDelays, rackFrames, rand, removeDelay, secAt, songTail, sourceTrack, steadyMoment, stretch, unit,
   validMasterProcessing } from './offline-core.ts';
 
@@ -816,26 +816,28 @@ async function play(x = host.project(), from = host.playback.cursor, to = bars(x
     const at = Math.max(origin, raw);
     return wrap && at >= to ? cycle + ((at - to) % (to - cycle)) : at;
   };
-  const passed = () => c.currentTime - when, begin = steadyMoment();
+  // The position is the place that is heard. A sound leaves the speakers later than the audio clock says: after the
+  // effects that look ahead and the way through the device.
+  const heard = () => heardAt(c, when + bus.delay), passed = () => performance.now() / 1000 - heard(), begin = steadyMoment();
   playing = true;
   live = { bus, meter, split: lr, x, cycle, when, invalidateNotes: index.invalidate,
     position: () => Math.min(to, place(origin + passed() / U)),
-    // For a display that moves on its own: the way in steps, the milliseconds of a step and the moment of the first
-    // sound on the clock of the page.
+    // For a display that moves on its own: the way in steps, the milliseconds of a step and the moment when the first
+    // sound is heard, on the clock of the page.
     path: { from: origin, first: wrap ? cycle : origin, end: to, loops: wrap, step: U * 1000 },
-    began: () => begin(performance.now() - passed() * 1000) };
+    began: () => begin(heard() * 1000) };
   for (let s = 0; s < countIn; s += 4)
     clickAt(c, x, bus, s, when + bus.aligned - (countIn - s) * U, host.playback.click ?? true);
   let lap = 0;
   function tick() {
     if (ticket !== token) return;
     let raw = origin + (c.currentTime - when) / U;
-    if (!wrap && raw >= to) {
+    if (!wrap && origin + passed() / U >= to) {
       // A part of the song ends at its border, the song itself fades out as in the exported file.
       stop(true, to >= bars(x) * 16 ? songTail(x) + bus.delay : 0);
       return;
     }
-    host.playback.cursor = place(raw);
+    host.playback.cursor = live.position();
     let until = raw + 0.23 / U;
     while (scheduled < until && (wrap || scheduled < to)) {
       let offset = wrap ? lap * (to - cycle) : 0,

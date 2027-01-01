@@ -160,7 +160,7 @@ await withStudio(async () => {
   await check('mixer', () => compare([
     ['fader', type('#mix .fader input', '.4')],
     ['undo fader', 'recall()'],
-    ['pan', type('#mix .channel>input', '-.5')],
+    ['pan', type('#mix .channel .valueField input', '-.5')],
     ['timeline fader', "studio.actions.adjustLane(2,'vol',.25)"],
     ['mute', "flip(1,'mute')"],
     ['refused', "p.tracks[0].lock=true;" + type('#mix .fader input', '1.2') + 'p.tracks[0].lock=false;refreshProject()'],
@@ -267,7 +267,7 @@ await withStudio(async () => {
     const r = await E(`(async()=>{
       try{
         await play(p,0);await until(()=>lines()[0]);
-        const first=lines(),apart=()=>Math.abs((performance.now()-lines()[0].startTime)/1000-(context().currentTime-live.when));
+        const first=lines(),apart=()=>Math.abs(lines()[0].startTime/1000-heardAt(context(),live.when+live.bus.delay));
         await until(()=>cursor>3);await until(()=>apart()<.02);
         const kept=lines().every((a,i)=>a===first[i]&&a.playState==='running');
         // As if the headphones had changed: the line must not go on from the old moment.
@@ -288,6 +288,25 @@ await withStudio(async () => {
     assert.ok(late > .25, 'the timer was ' + late + ' s late');
     assert.ok(places.every(v => v < .05), 'place against the position: ' + places);
     assert.deepEqual([moving, sharp], [[], true]);
+  });
+
+  await check('the line stands where the sound is heard, also after effects that look ahead', async () => {
+    const r = await E(`(async()=>{
+      // A burst on the third beat goes through six compressors, so it leaves the mix 36 ms later than it was scheduled.
+      const x=song([audio('Burst',[clip(loud,8)],Array.from({length:6},()=>fx('comp',.5)))]);switchTo(x,[],false);tab='studio';panelState='both';focusTrack(x.tracks.length-1,0);
+      try{
+        await play(p,0);const c=context(),ear=c.createAnalyser(),data=new Float32Array(ear.fftSize=32768),off=[];live.meter.connect(ear);
+        await until(()=>cursor>10);
+        for(let i=0;i<9;i++){
+          // The first loud frame in what has left the mix, then the same frame on the clock of the page.
+          ear.getFloatTimeDomainData(data);const seen=c.currentTime,at=data.findIndex(v=>Math.abs(v)>.05);if(at<0)throw Error('the burst was not found');
+          const moment=heardAt(c,seen-(data.length-at)/c.sampleRate)*1000;
+          off.push(moment-($('playline').getAnimations()[0].startTime+8*unit(p)*1000));await new Promise(r=>setTimeout(r,23))}
+        return {delay:live.bus.delay*1000,off:off.sort((a,b)=>a-b)[4]};
+      }finally{stop()}})()`);
+    assert.ok(r.delay > 30, JSON.stringify(r));
+    assert.ok(Math.abs(r.off) < 15, 'the sound against the line, ms: ' + JSON.stringify(r));
+    return r.off.toFixed(1) + ' ms with a mix that is ' + r.delay.toFixed(0) + ' ms late';
   });
 
   await check('live scheduling sees moved notes, swing, boundary trims and held notes on loop restart', async () => {

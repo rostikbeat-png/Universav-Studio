@@ -16,12 +16,15 @@ await withStudio(async () => {
     const connect=AudioNode.prototype.connect,taps=new WeakMap();
     AudioNode.prototype.connect=function(to,...rest){
       if(to instanceof AudioDestinationNode&&this.context instanceof AudioContext){
-        if(!taps.has(this.context)){const a=this.context.createAnalyser();a.fftSize=2048;taps.set(this.context,a);window.ear=a}
+        if(!taps.has(this.context)){const a=this.context.createAnalyser();a.fftSize=32768;taps.set(this.context,a);window.ear=a}
         connect.call(this,taps.get(this.context));
       }
       return connect.call(this,to,...rest)};
-    window.level=()=>{if(!window.ear)return 0;const a=new Float32Array(2048);ear.getFloatTimeDomainData(a);return Math.max(...a.map(Math.abs))};
-    window.loudest=async ms=>{let v=0;for(const end=performance.now()+ms;performance.now()<end;){v=Math.max(v,level());await new Promise(r=>setTimeout(r,15))}return v};
+    window.level=(samples=2048)=>{if(!window.ear)return 0;const a=new Float32Array(ear.fftSize);ear.getFloatTimeDomainData(a);return a.subarray(-samples).reduce((v,x)=>Math.max(v,Math.abs(x)),0)};
+    // Every look reaches back to the one before it, so a busy computer cannot hide the loudest moment.
+    window.loudest=async ms=>{let v=0,seen;for(const end=performance.now()+ms;performance.now()<end;){
+      const now=window.ear?.context.currentTime,missed=seen===undefined?0:Math.ceil((now-seen)*ear.context.sampleRate)+512;
+      v=Math.max(v,level(Math.max(2048,missed)));seen=now;await new Promise(r=>setTimeout(r,15))}return v};
     window.lane=(name,patch={})=>Object.assign(track(3,name,'synth'),{rack:[],release:.05,vol:.8},patch);
     window.open3=(...tracks)=>{const x=song(tracks);x.master.rack=[];switchTo(x,[],false);tab='studio';focusTrack(x.tracks.length-tracks.length);refreshProject()};
     window.mount=()=>{document.getElementById('playTools')?.remove();const row=document.createElement('div');row.id='playTools';

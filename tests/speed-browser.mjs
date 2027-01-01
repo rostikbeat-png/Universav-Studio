@@ -72,12 +72,13 @@ await withStudio(async () => {
       const paths=i=>[...document.querySelectorAll('[data-track="'+i+'"] .region svg path')];
       // Is this point (in units of the preview) covered, and how strongly?
       const at=(i,x,y)=>paths(i).filter(e=>e.isPointInFill(new DOMPoint(x,y))).map(e=>+e.getAttribute('opacity'));
-      const hit=notes.map(({s,n,d})=>{const left=160*s/64,right=left+160*d/64-.5,y=2+28*(72-n)/24;
-        return [at(3,left+1.2,y+1.6),at(3,right-1.2,y+1.6),at(3,(left+right)/2,y+.1),at(3,(left+right)/2,y+3.2),at(3,right+.4,y+1.6),at(3,(left+right)/2,y+3.6),at(3,left+.05,y+.05)]});
+      // 25 pitches share 32 units, a note takes .8 of its row. Two corners and the middle are inside, every side ends there.
+      const hit=notes.map(({s,n,d})=>{const left=160*s/64,right=left+160*(d-.12)/64,y=2+1.28*(72-n)+.128,middle=(left+right)/2;
+        return [at(3,left+.05,y+.05),at(3,right-.05,y+.97),at(3,middle,y+.5),at(3,left-.1,y+.5),at(3,right+.1,y+.5),at(3,middle,y-.1),at(3,middle,y+1.1)]});
       const result={hit,overlap:[2,7,12,22,28].map(x=>at(4,x,17).length)};
       switchTo(before,[],true);panelState='both';await new Promise(r=>setTimeout(r,500));
       return result})()`);
-    assert.deepEqual(r.hit, [.65, .65, .85].map(v => [[v], [v], [v], [v], [], [], []]), 'position, size, force, round corners: ' + JSON.stringify(r));
+    assert.deepEqual(r.hit, [.7, .7, .9].map(v => [[v], [v], [v], [], [], [], []]), 'position, size, force, square corners: ' + JSON.stringify(r));
     assert.deepEqual(r.overlap, [1, 2, 3, 2, 1], 'overlapping notes add up');
   });
 

@@ -2,9 +2,9 @@ import { beginNote, cache, context, decode, endNote, live, play, playing, stop }
 import { midiRegions } from './desk.js';
 import { cycleRange } from './desktop.js';
 import { tr } from './i18n.js';
-import { commit, heardAt, rec } from './io.js';
+import { commit, rec } from './io.js';
 import { $ } from './music.js';
-import { OCTAVE_KEYS, bars, beatsLeft, clampOctave, createHeldNotes, keyPitch, mergeTake, midiEvent, pitch,
+import { OCTAVE_KEYS, bars, beatsLeft, clampOctave, createHeldNotes, heardAt, keyPitch, mergeTake, midiEvent, pitch,
   startOctave, takeNote, takeRegions, tapTempo, tapsWith, unit } from './offline-core.ts';
 import { documentStore, editorNavigation, editorSelection, editorSettings, gridSettings, playbackState,
   remember, sessionState } from './state.js';

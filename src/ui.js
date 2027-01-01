@@ -7,7 +7,7 @@ import { tr } from './i18n.js';
 import { glyphs } from './icons.js';
 import { commit, rec, recall, syncOffline } from './io.js';
 import { $, clamp, esc, mode, num } from './music.js';
-import { bars, keys } from './offline-core.ts';
+import { bars, clipLevel, keys, wavePicture, waveShape, waveTable } from './offline-core.ts';
 import { autoScroll, resetPick, rollA, rollB } from './roll.js';
 import { sessionKeys } from './session.js';
 import { browserState, documentStore, editorNavigation, editorSelection, editorSettings, hosted,
@@ -157,32 +157,40 @@ function revealBar() {
   )
     a.scrollLeft = Math.max(0, xx - w);
 }
-// The drawing of a sound does not change, and the timeline asks for it at every redraw.
+// A sound is read once. Its last pictures are kept too: the timeline asks for them at every redraw.
 const waves = new WeakMap();
-function wavePath(buf) {
-  const known = waves.get(buf);
-  if (known) return known;
-  let a = buf.getChannelData(0),
-    d = "";
-  for (let i = 0; i < 180; i++) {
-    let pk = 0;
-    for (let j = 0; j < 60; j++)
-      pk = Math.max(
-        pk,
-        Math.abs(a[Math.floor(((i + j / 60) * a.length) / 180)]),
-      );
-    d += "M" + i + " " + (20 - 19 * pk) + "v" + (38 * pk + 0.5);
+function soundWave(buf) {
+  let known = waves.get(buf);
+  if (!known) {
+    const channels = Array.from({ length: buf.numberOfChannels }, (_, i) => buf.getChannelData(i));
+    waves.set(buf, known = { shape: waveShape(channels), pictures: new Map() });
   }
-  waves.set(buf, d);
-  return d;
+  return known;
 }
-function waveSvg(buf) {
-  const d = wavePath(buf);
-  return (
-    '<svg viewBox="0 0 180 40" preserveAspectRatio="none"><path stroke="currentColor" stroke-width=".76" d="' +
-    d +
-    '"/></svg>'
-  );
+// What is heard of an audio clip: its sound from the start of the clip to its end, as loud as the fades leave it.
+// `step` is the length of a step in seconds, `cross` the crossfades with the clips next to it.
+function clipPicture(buf, note, cross, step, pixels) {
+  const seconds = note.d * step, length = Math.min(seconds, buf.duration), most = cross ? 30 : length / 2,
+    fade = (value, usual) => Math.min(most, Math.max(.001, num(value, 0, 30, usual))),
+    clip = { length, fadeIn: fade(note.fadeIn, .003), fadeOut: fade(note.fadeOut, .006),
+      crossIn: cross?.crossIn && cross.crossIn * step, crossOut: cross?.crossOut && cross.crossOut * step },
+    // A fade shorter than 6 pixels gets no curve.
+    part = (time) => pixels * time / seconds < 6 ? 0 : time / seconds,
+    fadeIn = part(clip.crossIn ?? clip.fadeIn), fadeOut = part(clip.crossOut ?? clip.fadeOut),
+    { shape, pictures } = soundWave(buf), samples = seconds * buf.sampleRate, table = waveTable(shape, samples, pixels),
+    key = [table, samples, ...Object.values(clip), fadeIn, fadeOut].join();
+  let picture = pictures.get(key);
+  if (!picture) {
+    const level = clipLevel(clip);
+    picture = wavePicture(shape, samples, table, { at: (place) => level(place * seconds), end: length / seconds, fadeIn, fadeOut });
+    if (pictures.size > 11) pictures.delete(pictures.keys().next().value);
+    pictures.set(key, picture);
+  }
+  return picture;
+}
+function waveSvg(buf, pixels = 600) {
+  const { shape } = soundWave(buf), { box, wave } = wavePicture(shape, buf.length, waveTable(shape, buf.length, pixels));
+  return `<svg viewBox="${box}" preserveAspectRatio="none">${wave.map((d) => `<path fill="currentColor" d="${d}"/>`).join("")}</svg>`;
 }
 function flip(i, k) {
   commit(
@@ -233,7 +241,8 @@ document.addEventListener("keydown", (e) => {
     !documentStore.project || !documentStore.active || editorNavigation.tab === "projects" ||
     $("modal").open ||
     e.repeat ||
-    /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)
+    // A slider keeps the focus after it was moved. It takes only the arrows, so the shortcuts still work.
+    (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== "range")
   )
     return;
   if(sessionKeys(e))return;
@@ -249,6 +258,15 @@ document.addEventListener("keydown", (e) => {
     e.shiftKey ? recall(0, true) : recall();
   }
 });
+// A list that was opened with the mouse gives the focus back after the choice. Otherwise Space would open it again
+// instead of playing. With the keyboard the focus stays.
+let opened = null;
+document.addEventListener("pointerdown", (e) => { opened = e.target.closest("select"); }, true);
+document.addEventListener("change", (e) => {
+  if (e.target !== opened || $("modal").open) return;
+  opened = null;
+  e.target.blur();
+});
 
-export { copyPrompt, fail, flip, focusTrack, goBar, icon, modal, navTo, notify, producerToggle,
-  promptPanel, refreshGain, revealBar, side, tempo, toneOptions, wavePath, waveSvg };
+export { clipPicture, copyPrompt, fail, flip, focusTrack, goBar, icon, modal, navTo, notify, producerToggle,
+  promptPanel, refreshGain, revealBar, side, tempo, toneOptions, waveSvg };

@@ -9,7 +9,7 @@ import { adjust, arrangeSlices, audition, channel, clipEdit, current, fxChange, 
 import { tr } from '../i18n.js';
 import { commit, latency, rec } from '../io.js';
 import { limiterCompare } from '../limiter-compare.js';
-import { $, bank, colors, copy, fxnames, icons, instruments, kit, kitNames, limiter, num, pool,
+import { $, bank, copy, fxnames, icons, instruments, kit, kitNames, limiter, num, pool,
   range, sectionLabel, soundName, ton, uid, uniq, waveforms } from '../music.js';
 import { bars, effectNumbers, isMoving, newEffect, pitch, scale, secAt, sourceTrack } from '../offline-core.ts';
 import { applyNote, commitNotes, drawRoll, editPick, editor, noteH, noteSettings, quantize, rollA,
@@ -31,7 +31,7 @@ const editorControls = {
   }),
   drumView: () => ({
     ...gridView(),
-    mapped:Object.keys(current().map).map(Number), colors,
+    mapped:Object.keys(current().map).map(Number),
   }),
   audition: n => audition(n).catch(fail),
   rollDown: (event, velocity) => rollDown(event, velocity),

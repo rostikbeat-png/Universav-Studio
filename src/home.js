@@ -35,13 +35,13 @@ function projectRowsNow() {
 }
 const rowOf = id => projectRowsNow().find(row => row.id === id);
 
-// Which of 128 equal parts of the song have notes, for each of the first 20 tracks. The server sends the same.
+// The kind of each of the first 20 tracks, and which of 128 equal parts of the song have its notes. The server sends the same.
 function lanes(x) {
   const length = bars(x);
   return x.tracks.slice(0, 20).map(t => {
     const bits = new Uint8Array(128);
     for (const n of t.notes) bits.fill(1, Math.floor(n.s * 8 / length), Math.ceil((n.s + n.d) * 8 / length));
-    return bits.join('');
+    return [t.kind, bits.join('')];
   });
 }
 function facts(x, total, bpm) {
@@ -54,7 +54,7 @@ const when = time => new Date(time || 0).toLocaleString(locale(), { dateStyle: '
 function projectCard(r) {
   return {
     id: r.id, name: r.name, tracks: r.tracks, updated: when(r.updated),
-    lanes: r.preview?.lanes.map(([, bits]) => bits) ?? (r.x ? lanes(r.x) : []),
+    lanes: r.preview?.lanes ?? (r.x ? lanes(r.x) : []),
     ...facts(r.x || r.preview, r.bars, r.bpm),
     current: documentStore.active && (hosted ? localDesk.active()?.id : documentStore.project.id) === r.id,
     unsaved: hosted ? localDesk.unsaved(r.id) : offlineFailures.has(r.id),

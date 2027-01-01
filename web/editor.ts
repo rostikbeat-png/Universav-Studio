@@ -73,7 +73,6 @@ interface GridView {
 }
 
 export interface DrumView extends GridView {
-  colors: string[];
   mapped: number[];
 }
 

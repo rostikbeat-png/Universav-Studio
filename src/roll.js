@@ -271,7 +271,8 @@ function rollDown(e, vel = false) {
   host.onpointercancel = () => refreshViewport();
 }
 document.addEventListener("keydown", (e) => {
-  if (!documentStore.project || !documentStore.active || editorNavigation.tab === "projects" || $("modal").open || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName))
+  const slider = e.target.type === "range"; // It keeps the focus after it was moved. Only the arrows are its own.
+  if (!documentStore.project || !documentStore.active || editorNavigation.tab === "projects" || $("modal").open || (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && !slider))
     return;
   let ctrl = e.ctrlKey || e.metaKey;
   if (ctrl && e.code === "KeyS") {
@@ -289,7 +290,7 @@ document.addEventListener("keydown", (e) => {
     ArrowUp: [0, 1],
     ArrowDown: [0, -1],
   };
-  if (e.key in moves) {
+  if (e.key in moves && !slider) {
     e.preventDefault();
     editPick("move", ...moves[e.key]);
   } else if (ctrl && e.code === "KeyD") {

@@ -117,6 +117,20 @@ export function sameStart(a: Float32Array, b: Float32Array) {
   return true;
 }
 
+// The parts of an AudioContext that tell when its sound is heard.
+interface OutputClock {
+  currentTime: number; baseLatency?: number; outputLatency?: number;
+  getOutputTimestamp?(): { contextTime?: number; performanceTime?: number };
+}
+// When a moment of the audio clock leaves the speakers, in seconds of performance.now().
+export function heardAt(c: OutputClock, time: number) {
+  const now = performance.now() / 1000, out = c.getOutputTimestamp?.();
+  // The browser names a moment of the audio clock and when it leaves. This pair gets old while the sound stands still,
+  // then only the delay that the device reports is known.
+  const delay = out?.performanceTime && out.contextTime ? out.performanceTime / 1000 - now + c.currentTime - out.contextTime : NaN;
+  return now + time - c.currentTime + (delay > -.03 && delay < 1 ? delay : (c.baseLatency || 0) / 2 + (c.outputLatency || 0));
+}
+
 // The audio clock goes forward in blocks of about 10 ms, so one look at it can be a whole block late. The returned
 // function takes every new measurement of one moment, in milliseconds, and gives the average. A larger difference
 // is no block: the sound stood still, for example because the headphones changed.

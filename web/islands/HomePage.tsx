@@ -27,7 +27,7 @@ function Card({ row, hosted }: { row: ProjectCard; hosted: boolean }) {
   const play = row.playing ? tr("Зупинити") : tr("Прослухати");
   return <article className={row.current ? 'hm-card current' : 'hm-card'} data-id={row.id}>
     <button className="hm-open" onClick={() => void actions.projectAction(row.id, 'open')}>
-      <span className="hm-picture">{row.lanes.some(bits => bits.includes('1')) ? <ArrangementMap lanes={row.lanes} /> : <small>{tr("Ще немає нот")}</small>}</span>
+      <span className="hm-picture">{row.lanes.some(([, marks]) => marks.includes('1')) ? <ArrangementMap lanes={row.lanes} /> : <small>{tr("Ще немає нот")}</small>}</span>
       <b className="hm-name">{row.name}</b>
       <span className="hm-facts">{row.key && <i>{row.key}</i>}<i>{row.meter}</i><i>{row.bpm} BPM</i><i>{row.duration}</i></span>
       <small className="hm-date">{row.updated}</small>

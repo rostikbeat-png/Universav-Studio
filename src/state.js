@@ -69,6 +69,7 @@ const layoutState = {
   autoFollow: true,
   peakHold: 0,
   curve: "",
+  laneHeight: pref("laneHeight", "medium"),
 };
 const gridSettings = {
   snap: 1,

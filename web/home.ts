@@ -1,3 +1,4 @@
+import type { MapLane } from './ArrangementMap';
 import type { EngineSummary } from './producer';
 
 export type Role = 'owner' | 'editor' | 'listener';
@@ -7,14 +8,13 @@ export type ExportKind = 'wav' | 'midi' | 'json';
 
 interface Facts { key: string; meter: string; bpm: number; duration: string }
 
-// `lanes`: one string of 128 marks for a track, 1 where the track sounds.
 export interface ProjectCard extends Facts {
-  id: string; name: string; tracks: number; updated: string; lanes: string[];
+  id: string; name: string; tracks: number; updated: string; lanes: MapLane[];
   current: boolean; unsaved: boolean; playing: boolean;
   shared: boolean; role: Role; ownerName: string; members: number;
 }
 export interface TemplateCard extends Facts {
-  id: string; title: string; generated: boolean; playing: boolean; lanes: string[];
+  id: string; title: string; generated: boolean; playing: boolean; lanes: MapLane[];
   bars: number; sections: { start: number; bars: number }[];
 }
 export interface TrashRow { id: string; name: string; removed: string; expires: string }

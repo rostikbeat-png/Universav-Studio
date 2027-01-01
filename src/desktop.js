@@ -51,7 +51,25 @@ function layoutPanels() {
   m.parentNode.style.setProperty("--leftWidth",browserWidth+"px");
   m.parentNode.style.setProperty("--rightWidth",producerWidth+"px");
   m.style.setProperty("--label",smallScreen()?"132px":m.clientWidth<760?"186px":"212px");
-  m.style.setProperty("--lane",smallScreen()?"64px":innerHeight>820?"96px":"84px");
+  m.dataset.lanes = layoutState.laneHeight;
+  m.style.setProperty("--lane",lanePixels()+"px");
+}
+// The height of every track in pixels. The middle one fits the window, low ones show more tracks at once, high ones
+// more of the notes and waves.
+function lanePixels() {
+  if (smallScreen()) return 64;
+  return { low: matchMedia("(pointer: coarse)").matches ? 56 : 48, high: 168 }[layoutState.laneHeight] ?? (innerHeight > 820 ? 96 : 84);
+}
+// Low, middle, high and low again. What the user looks at stays in its place: the selected track or the first visible one.
+function resizeLanes() {
+  const sizes = ["low", "medium", "high"], scroller = $("arr"), box = scroller.getBoundingClientRect(),
+    rows = [...scroller.querySelectorAll("[data-track]")],
+    seen = rows.filter((row) => row.getBoundingClientRect().bottom > box.top + 54 && row.getBoundingClientRect().top < box.bottom),
+    row = seen.includes(rows[editorSelection.track]) ? rows[editorSelection.track] : seen[0], top = row?.getBoundingClientRect().top;
+  layoutState.laneHeight = sizes[(sizes.indexOf(layoutState.laneHeight) + 1) % sizes.length];
+  remember("laneHeight", layoutState.laneHeight);
+  layoutPanels();
+  if (row) scroller.scrollTop += row.getBoundingClientRect().top - top;
 }
 function setPanel(v) {
   editorNavigation.panelState = editorNavigation.panelState === v ? "both" : v;
@@ -438,5 +456,5 @@ function miniature(x) {
 
 export { arrange, removeTrack, sendClip, refreshTimeline, transport, clearLane, cloneTrack, compact, cycleRange, dbText, dialogTrack, drawProducer, fitTimeline,
   helpPanel, layoutPanels, markers, moveTimelineClip, rename, resumeRange, setCycle, setPanel,
-  setTrackName, smallScreen, splitter, timelineLane, timerLabel, toggleLoop, trackOptions,
+  resizeLanes, setTrackName, smallScreen, splitter, timelineLane, timerLabel, toggleLoop, trackOptions,
   transportUI, updateUndo, waveCards, zoomTime };

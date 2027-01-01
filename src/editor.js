@@ -1,6 +1,6 @@
 import { refreshViewport } from './workspace.js';
 import { cache, clipBuf, context, decode, live, playing, preview, voice } from './audio.js';
-import { dbText, resumeRange } from './desktop.js';
+import { resumeRange } from './desktop.js';
 import { tr } from './i18n.js';
 import { commit } from './io.js';
 import { $, bank, fx, instruments, kit, limiter, num, pool, seed, track } from './music.js';
@@ -111,7 +111,6 @@ function adjust(i, k, v) {
     return;
   }
   commit(t.name || tr("Майстер"), () => (t[k] = v), true);
-  if (["vol","pan"].includes(k) && $(k+i)) { $(k+i).value = v; $(k+i).title = k === "vol" ? tr("Гучність")+" · "+dbText(v) : tr("Панорама")+" · "+Math.round(v*100)+"%"; }
   refreshGain();
   if (i < 0 && live?.x === documentStore.project) live.bus.master.vol.gain.value = v;
 }

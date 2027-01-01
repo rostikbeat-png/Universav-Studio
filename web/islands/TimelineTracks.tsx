@@ -7,23 +7,12 @@ import { AutomationLane } from './AutomationLane';
 import type { Lane, TimelineView } from '../timeline';
 import { TrackLabel } from './TrackLabel';
 import { position } from './TimelineRuler';
+import type { WavePicture } from '../../src/core/wave-shape.ts';
 
 const { actions, tr } = studio;
 
 function fraction(e: MouseEvent<HTMLElement>) {
   return e.detail ? Math.max(0, Math.min(.9999, e.nativeEvent.offsetX / e.currentTarget.clientWidth)) : 0;
-}
-
-// A rectangle with corners of radius 1, drawn from the end of its top left corner.
-// Many notes have the same length, so the last shape is used again.
-let shapeKey = '', shape = '';
-function noteShape(width: number, height: number) {
-  const key = width + '/' + height;
-  if (key === shapeKey) return shape;
-  const r = Math.min(1, width / 2).toFixed(2), flat = Math.max(0, width - 2).toFixed(2), side = (height - 2).toFixed(1);
-  const corner = `a${r} 1 0 0 1 `;
-  shapeKey = key;
-  return shape = `h${flat}${corner}${r} 1v${side}${corner}-${r} 1h-${flat}${corner}-${r} -1v-${side}${corner}${r} -1z`;
 }
 
 const MOST_LAYERS = 8;
@@ -53,29 +42,34 @@ export function MidiPreview(preview: Preview) {
   return last.current.svg;
 }
 
+const short = (value: number) => Math.round(1000 * value) / 1000;
+
+// Notes are flat bars. A melody keeps the distances between its pitches, a beat has a row for every sound.
 function drawPreview({ notes, start, end, drum }: Preview) {
-  let lo = 127, hi = 0;
-  for (const note of notes) { lo = Math.min(lo, note.n); hi = Math.max(hi, note.n); }
+  const pitches = [...new Set(notes.map(note => note.n))].sort((a, b) => b - a), row = new Uint8Array(128);
+  pitches.forEach((n, i) => { row[n] = drum ? i : pitches[0] - n; });
+  const used = row[pitches[pitches.length - 1]] + 1, step = 32 / Math.max(drum ? 4 : 10, used);
+  const height = short(Math.max(.9, Math.min(2.2, step * .8))), top = 18 - step * used / 2 + (step - height) / 2;
   // One path for many notes of similar force. An element for every note made each edit of a large project slow.
   // Notes that overlap go to different paths (layers), because inside one path they would not add up to a stronger color.
-  const forces = new Map<number, { path: string; ends: Float32Array }[]>(), height = drum ? 4 : 3.3;
-  const near = hi === lo ? 0 : Math.ceil(height * (hi - lo) / 28) - 1;
+  const forces = new Map<number, { path: string; ends: Float32Array }[]>();
+  const near = Math.ceil(height / step) - 1, unit = 160 / (end - start);
   for (const { s, n, d, v } of notes) {
-    const force = Math.round(Math.min(.95, .47 + v) * 20) / 20;
-    const x = 160 * (s - start) / (end - start), y = hi === lo ? 16 : 2 + 28 * (hi - n) / (hi - lo);
-    const width = Math.max(1.7, 160 * Math.min(drum ? .65 : d, end - s) / (end - start) - .5);
+    const force = Math.round(Math.min(1, .5 + v) * 20) / 20, at = row[n];
+    // A small gap keeps repeated notes apart. A hit of a drum has no length of its own.
+    const x = short(unit * (s - start)), width = short(unit * Math.min(end - s, drum ? .75 : Math.max(.6, d - .12)));
     let layers = forces.get(force);
     if (!layers) forces.set(force, layers = []);
     let layer = layers.find(({ ends }) => {
-      for (let k = Math.max(lo, n - near); k <= Math.min(hi, n + near); k++) if (ends[k] > x) return false;
+      for (let k = Math.max(0, at - near); k <= Math.min(127, at + near); k++) if (ends[k] > x) return false;
       return true;
     });
     if (!layer) {
       if (layers.length < MOST_LAYERS) layers.push(layer = { path: '', ends: new Float32Array(128) });
       else layer = layers[MOST_LAYERS - 1];
     }
-    layer.ends[n] = Math.max(layer.ends[n], x + width);
-    layer.path += `M${Math.round(100 * (x + Math.min(1, width / 2))) / 100} ${Math.round(100 * y) / 100}` + noteShape(width, height);
+    layer.ends[at] = Math.max(layer.ends[at], x + width);
+    layer.path += `M${x} ${short(top + step * at)}h${width}v${height}h-${width}z`;
   }
   return <svg viewBox="0 0 160 36" preserveAspectRatio="none">
     {Array.from(forces, ([force, layers]) => layers.map(({ path }, i) =>
@@ -83,22 +77,20 @@ function drawPreview({ notes, start, end, drum }: Preview) {
   </svg>;
 }
 
-// The small icon is drawn by CSS, so that a picture of the notes stays the only one in a clip.
-function ClipHead({ name, detail }: { name: string; detail?: string }) {
-  return <span className="clipHead"><i/><b>{name}</b>{detail && <small>{detail}</small>}</span>;
-}
-
-function AudioPreview({ name, note, view }: { name: string; note: Lane['track']['notes'][number]; view: TimelineView }) {
-  const [path, setPath] = useState<string | null>();
+function AudioPreview({ name, note, index, view }: { name?: string; note: Lane['track']['notes'][number]; index: number; view: TimelineView }) {
+  const head = useRef<HTMLSpanElement>(null);
+  const [picture, setPicture] = useState<WavePicture | null>();
   useEffect(() => {
     let active = true;
-    actions.timelineWave(note).then(value => { if (active) setPath(value); });
+    actions.timelineWave(note, index, head.current!.parentElement!.clientWidth * devicePixelRatio).then(value => { if (active) setPicture(value); });
     return () => { active = false; };
-  }, [note, view]); // An edit changes the note in place, so read the wave again for every new view.
-  if (path === null) return tr("Немає запису");
-  return <><ClipHead name={name}/>{path && <svg viewBox="0 0 180 40" preserveAspectRatio="none">
-    <path stroke="currentColor" strokeWidth="1.04" d={path}/>
-  </svg>}</>;
+  }, [note, index, view]); // An edit changes the note in place, so ask for the picture again for every new view.
+  return <><span ref={head} className="clipHead">{picture === null ? tr("Немає запису") : name?.replace(/\.(wav|mp3|ogg|flac|m4a|mp4|webm|mov)$/i, '')}</span>
+    {picture && <svg viewBox={picture.box} preserveAspectRatio="none">
+      {picture.fades.map(({ shade }, i) => <path key={'shade' + i} d={shade} opacity=".38"/>)}
+      {picture.wave.map((d, i) => <path key={i} d={d} fill="currentColor"/>)}
+      {picture.fades.map(({ curve }, i) => <path key={'curve' + i} d={curve} fill="none" stroke="currentColor" strokeWidth="1.2" vectorEffect="non-scaling-stroke"/>)}
+    </svg>}</>;
 }
 
 function stripBar(e: MouseEvent<HTMLButtonElement>, total: number) {
@@ -109,9 +101,9 @@ function stripBar(e: MouseEvent<HTMLButtonElement>, total: number) {
 function Clips({ lane, index, view }: { lane: Lane; index: number; view: TimelineView }) {
   const { track, selected, audible, sounds, regions } = lane;
   const { total, bar, clipIndex } = view;
-  function events(j: number, active: boolean, muted: boolean, at: (x: number) => number) {
+  function events(j: number, active: boolean, muted: boolean, at: (x: number) => number, cross = 0) {
     return {
-      className: 'region' + (selected && active ? ' sel' : '') + (audible && !muted ? '' : ' off'),
+      className: 'region' + (selected && active ? ' sel' : '') + (audible && !muted ? '' : ' off') + (cross ? ' cross' : ''),
       onClick(e: MouseEvent<HTMLButtonElement>) {
         if (view.mode) actions.clipAction(index, j, stripBar(e, total));
         else actions.openClip(index, at(fraction(e)), track.inst === 'audio' ? j : 0);
@@ -134,12 +126,13 @@ function Clips({ lane, index, view }: { lane: Lane; index: number; view: Timelin
     }}><StudioIcon name="mic" size={16}/><span>{tr("Записати дубль")}</span></button>;
     // How much of a clip fades in over the end of the one before it.
     const cross = (s: number, d: number) => Math.max(0, ...track.notes.map(n => n.s < s && n.s + n.d < s + d ? (n.s + n.d - s) / d : 0));
-    return track.notes.map(({ s, d, src }, j) =>
-      <button key={j} style={{ ...position(s / 16, d / 16, total), cursor }}
+    return track.notes.map((note, j) => {
+      const { s, d, src } = note, over = note.cross ? cross(s, d) : 0;
+      return <button key={j} style={{ ...position(s / 16, d / 16, total), cursor, ...over && { '--cross': over * 100 + '%' } } as CSSProperties}
         data-wave={src} data-index={j}
-        {...events(j, clipIndex === j, !!track.notes[j].muted, x => Math.floor((s + d * x) / 16))}>
-        <AudioPreview name={sounds[j]} note={track.notes[j]} view={view}/>
-        {track.notes[j].cross && <span className="crossfade" style={{ width: cross(s, d) * 100 + '%' }}/>}</button>);
+        {...events(j, clipIndex === j, !!note.muted, x => Math.floor((s + d * x) / 16), over)}>
+        <AudioPreview name={sounds[j]} note={note} index={index} view={view}/></button>;
+    });
   }
   return regions.map(({ start, bars }, j) => {
     const a = start * 16, b = a + bars * 16;
@@ -149,7 +142,7 @@ function Clips({ lane, index, view }: { lane: Lane; index: number; view: Timelin
       style={{ ...position(start, bars, total), cursor }} title={label + ' · ' + notes.length + tr(" нот")}
       {...events(j, bar >= start && bar < start + bars, notes.length > 0 && notes.every(n => !!n.muted),
         x => start + Math.floor(x * bars))}>
-      <ClipHead name={track.name} detail={lane.instrument}/>
+      <span className="clipHead">{track.name}</span>
       {!!notes.length && <MidiPreview notes={notes} start={a} end={b} drum={track.inst === 'drum'}/>}
     </button>;
   });

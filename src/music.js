@@ -131,16 +131,8 @@ const harmNames = labels([
     "Контрастний бридж",
   ]),
   formNames = labels(["Діалог", "Синкопи", "Стрибки", "Варіація", "Плавний рух"]);
-const colors = [
-    "#ff9379",
-    "#c19bff",
-    "#6ae1c2",
-    "#80b9ff",
-    "#f096cf",
-    "#f2ca78",
-    "#93dce9",
-    "#bfc9da",
-  ],
+// The colour of a track by its kind. The values are in tokens.css.
+const colors = ["drums", "bass", "chords", "melody", "atmosphere", "percussion", "vocals", "audio"].map(kind => `var(--track-${kind})`),
   icons = ["drum", "bass", "keys", "note", "waves", "audio-lines", "mic", "audio"],
   waveforms = ["sine", "triangle", "sawtooth", "square"],
   instrumentKeys = {

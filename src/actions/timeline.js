@@ -2,18 +2,18 @@ import { refreshSelection, refreshViewport } from '../workspace.js';
 import { clipBuf } from '../audio.js';
 import { editRegion, emptyRegion, insertSound, midiRegions, regionTools } from '../desk.js';
 import { previewLevel } from '../dock.js';
-import { fitTimeline, layoutPanels, markers, moveTimelineClip, removeTrack, sendClip, setCycle, splitter, timelineLane, timerLabel, trackOptions, zoomTime } from '../desktop.js';
+import { fitTimeline, layoutPanels, markers, moveTimelineClip, removeTrack, resizeLanes, sendClip, setCycle, splitter, timelineLane, timerLabel, trackOptions, zoomTime } from '../desktop.js';
 import { adjust, clipTools, current, editSections } from '../editor.js';
 import { rec } from '../io.js';
 import { mixPanel } from '../mixing.js';
 import { $, bank, sectionLabel } from '../music.js';
-import { bars, containsBar, projectSecs, secAt } from '../offline-core.ts';
+import { bars, clipFades, containsBar, projectSecs, secAt, unit } from '../offline-core.ts';
 import { resetPick } from '../roll.js';
 import { clipAction, customCycle, cycleDialog, journal } from '../session.js';
 import { sharing } from '../sharing.js';
 import { documentStore, editorNavigation, editorSelection, editorSettings, homeState, layoutState,
   playbackState, sessionState, viewport } from '../state.js';
-import { fail, focusTrack, wavePath } from '../ui.js';
+import { clipPicture, fail, focusTrack } from '../ui.js';
 
 const timelineControls = {
   splitter: event => splitter(event),
@@ -26,8 +26,10 @@ const timelineControls = {
     focusTrack(index, at);
     insertSound(id, track.inst !== 'audio');
   },
-  async timelineWave(note) {
-    try { return wavePath(await clipBuf(note, documentStore.project)); }
+  // The picture of an audio clip that is `pixels` wide on the screen. Null when its sound is missing.
+  async timelineWave(note, index, pixels) {
+    const x = documentStore.project, cross = clipFades(x.tracks[index]?.notes ?? [])?.get(note);
+    try { return clipPicture(await clipBuf(note, x), note, cross, unit(x), pixels); }
     catch { return null; }
   },
   timelineTracks: () => ({
@@ -72,7 +74,7 @@ const timelineControls = {
   },
   timelineTools: () => ({
     dock:editorNavigation.panelState !== 'top', total:bars(documentStore.project), time:timerLabel(projectSecs(documentStore.project)),
-    follow:layoutState.autoFollow, zoom:Math.round(100 * viewport.zoom),
+    follow:layoutState.autoFollow, zoom:Math.round(100 * viewport.zoom), height:layoutState.laneHeight,
   }),
   clipMode(mode) { homeState.clipMode = homeState.clipMode === mode ? '' : mode; refreshViewport(); },
   cycleDialog: () => cycleDialog(),
@@ -84,6 +86,7 @@ const timelineControls = {
   editSections: () => editSections(),
   clipTools: () => clipTools(),
   toggleFollow: () => (layoutState.autoFollow = !layoutState.autoFollow),
+  resizeLanes: () => resizeLanes(),
   setCycle: mode => setCycle(mode),
   timelineZoom: factor => factor === 1 ? fitTimeline() : zoomTime(factor),
   rulerView() {

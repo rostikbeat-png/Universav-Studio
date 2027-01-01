@@ -1,8 +1,8 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { blockStart, codecDelay, compressorFrames, mixDelays, removeDelay, sameStart, songTail, steadyMoment, takeLead } from '../src/core/audio-timing.ts';
+import { blockStart, codecDelay, compressorFrames, heardAt, mixDelays, removeDelay, sameStart, songTail, steadyMoment, takeLead } from '../src/core/audio-timing.ts';
 
-after(() => console.log('PASS mix delays, removal of the delay, Opus warm-up, first block and lead of a take, steady start of playback'));
+after(() => console.log('PASS mix delays, removal of the delay, Opus warm-up, first block and lead of a take, when a sound is heard, steady start of playback'));
 
 const comp = (v = .5, on = true) => ({ id: 'comp', v, on });
 const song = (racks, master = []) => ({ tracks: racks.map(rack => ({ rack })), master: { rack: master } });
@@ -75,6 +75,16 @@ test('recordings are compared from the first sample, without the cut end', () =>
   assert.equal(sameStart(a, cut), true);
   assert.equal(sameStart(a, a.slice(480)), false);
   assert.equal(sameStart(a, a.slice(0, 7000)), false, 'too short to tell');
+});
+
+test('a sound is heard after the delay of the device, also when the browser does not know the moment', () => {
+  const now = performance.now() / 1000, near = (c, wanted) => assert.ok(Math.abs(heardAt(c, 5.5) - wanted) < .01, heardAt(c, 5.5) - now + ' instead of ' + (wanted - now));
+  const clock = { currentTime: 5, baseLatency: .02, outputLatency: .05 }, pair = (ago, contextTime) => ({ ...clock, getOutputTimestamp: () => ({ performanceTime: (now - ago) * 1000, contextTime }) });
+  // The moment 4.7 of the audio clock has left 0.1 s ago: 0.2 s lie between the clock and the ear.
+  near(pair(.1, 4.7), now + .7);
+  // No such pair, an empty one, and an old one from before the sound stood still for a minute.
+  for (const c of [clock, { ...clock, getOutputTimestamp: () => ({ performanceTime: 0, contextTime: 0 }) }, pair(60.1, 4.7)]) near(c, now + .56);
+  near({ currentTime: 5 }, now + .5);
 });
 
 test('the start of playback is steady although the audio clock goes in blocks', () => {

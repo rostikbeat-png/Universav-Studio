@@ -4,7 +4,7 @@ import { studio } from '../studio';
 const { actions, tr } = studio;
 
 export function DrumGrid() {
-  const { notes, mapped, colors, start, pitches, picked } = actions.drumView();
+  const { notes, mapped, start, pitches, picked } = actions.drumView();
   const names: Record<number, string> = {
     36: tr("Бочка"), 38: tr("Малий"), 39: tr("Клеп"), 42: tr("Хет"), 46: tr("Відкр. хет"),
     49: tr("Креш"), 45: tr("Том"), 51: tr("Райд"), 37: tr("Рім"),
@@ -19,8 +19,8 @@ export function DrumGrid() {
     if (step >= 0 && step < 16 && !hits.has(cell)) hits.set(cell, i);
   });
   mapped.forEach(n => keys.add(n));
-  return <div id="drumgrid">{Array.from(keys, (n, k) =>
-    <div className="drow" key={n} style={{ '--pad': colors[k % 7] } as CSSProperties}>
+  return <div id="drumgrid">{Array.from(keys, n =>
+    <div className="drow" key={n}>
       <button className="drumkey" onClick={() => actions.audition(n)}>{names[n] || pitches[n]}</button>
       {Array.from({ length: 16 }, (_, step) => {
         const i = hits.get(n * 16 + step) ?? -1;

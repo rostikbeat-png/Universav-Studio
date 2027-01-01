@@ -236,7 +236,7 @@ export async function checkOffline(E,send,wait,size) {
   assert.ok(await E(`(()=>{
     const actions=studio.actions, original=actions.homeView, host=document.createElement('studio-home');
     try {
-      const view=original(), row={...view.rows[0],id:'fixture',name:'<test>',lanes:['110011'],shared:true,role:'listener',ownerName:'A <img>'};
+      const view=original(), row={...view.rows[0],id:'fixture',name:'<test>',lanes:[[1,'110011']],shared:true,role:'listener',ownerName:'A <img>'};
       actions.homeView=()=>({...view,rows:[row]});
       document.body.append(host);
       return host.querySelector('.hm-open b').innerHTML==='&lt;test&gt;' && !host.querySelector('img') &&
