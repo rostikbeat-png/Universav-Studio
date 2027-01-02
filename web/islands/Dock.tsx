@@ -39,7 +39,7 @@ export function InstrumentPicker() {
     <div className="instrumentGrid">{shown.items.map(({ id, label }) =>
       <div key={id} className={id === current ? 'instrumentItem on' : 'instrumentItem'}>
         <IconButton name="play" label={tr("Слухати") + ' · ' + label} onClick={() => actions.previewInstrument(id)}/>
-        <button className="ghost" aria-pressed={id === current} onClick={() => actions.useSound(id)}>{label}</button>
+        <button className="ghost" aria-pressed={id === current} data-start={id === current || undefined} onClick={() => actions.useSound(id)}>{label}</button>
       </div>)}</div>
     <small className="mutedText">{tr("Ноти, гучність і ефекти доріжки залишаться. Інші записи інструментів є в бібліотеці ліворуч.")}</small>
   </div>;

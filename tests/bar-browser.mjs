@@ -16,12 +16,16 @@ await withStudio(async () => {
   });
 
   await check('the bar fits in every window, shows the level of the song and has one blue button', async () => {
-    for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 768], [1280, 720], [1180, 820], [1060, 768], [1050, 768], [780, 768], [390, 844]]) {
+    // The clock of Linux is wider than the one of Windows. The last two have wider letters everywhere.
+    await E("{const s=document.createElement('style');s.textContent=\"#app .chron * { font-family: 'Courier New', monospace; }\";document.head.append(s)}0");
+    for (const [width, height, letters = 0] of [[1920, 1080], [1440, 900], [1366, 768], [1280, 720], [1180, 820], [1060, 768], [1050, 768], [780, 768], [390, 844], [375, 667], [320, 640], [780, 768, .5], [390, 844, .5]]) {
       await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 740 });
-      const r = await E(`(async()=>{await wait(200);const out=[],box=e=>e.getBoundingClientRect(),bar=document.querySelector('.transport');
+      const r = await E(`(async()=>{document.querySelector('.transport').style.letterSpacing='${letters}px';await wait(200);const out=[],box=e=>e.getBoundingClientRect(),bar=document.querySelector('.transport');
         const seen=[...bar.querySelectorAll('button,input,select,time,.projectTitle')].filter(e=>e.offsetWidth).map(e=>[e.id||e.getAttribute('aria-label')||e.className,box(e)]);
         seen.forEach(([n,a],i)=>{if(a.left<-.5)out.push(n+' is outside');for(const [m,b] of seen.slice(i+1))if(a.left<b.right-.5&&b.left<a.right-.5&&a.top<b.bottom-.5&&b.top<a.bottom-.5)out.push(n+' lies on '+m)});
         for(const e of bar.querySelectorAll('.barRight :is(button,.masterMeter)'))if(e.offsetWidth&&box(e).right>innerWidth+.5)out.push((e.id||e.className)+' is outside');
+        // Plain letters need no scrolling.
+        const row=bar.querySelector('.transportCore');if(${letters}===0&&row.scrollWidth>row.clientWidth+1)out.push('the row is '+(row.scrollWidth-row.clientWidth)+' px too long');
         const play=box($('play'));if(Math.abs(play.width-play.height)>.5)out.push('Play is not round');
         const blue=[...bar.querySelectorAll('button')].filter(e=>e.offsetWidth&&getComputedStyle(e).backgroundColor===getComputedStyle(bar.querySelector('.exportBtn')).backgroundColor).map(e=>e.className);
         return {out,blue,meters:[...bar.querySelectorAll('.masterMeter')].map(e=>e.offsetWidth),title:bar.querySelector('.projectTitle').offsetWidth}})()`);

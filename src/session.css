@@ -25,7 +25,6 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 #aside #talk {padding:10px 12px}
 #aside .head {padding-inline:12px}
 dialog {background:#0f1012;color:var(--ink);border:1px solid #2d3036;border-radius:15px;box-shadow:0 20px 70px #0008}
-dialog::backdrop {background:#0505069c;backdrop-filter:blur(4px)}
 dialog h2 {letter-spacing:-.35px;font-size:18px}
 dialog select {max-width:100%}
 #nativePlugin {display:block;width:100%;margin-top:5px}

@@ -265,10 +265,8 @@ dialog {
   color: inherit;
   padding: 20px;
 }
-dialog::backdrop {
-  background: #050506bb;
-  backdrop-filter: blur(4px);
-}
+/* No blur: it would be painted again with every frame of the playhead behind it. */
+dialog::backdrop { background: #000b; }
 #toast {
   position: fixed;
   bottom: 18px;

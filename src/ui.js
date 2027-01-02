@@ -79,7 +79,7 @@ function fail(e) {
 }
 function modal(title, code) {
   $("modal").innerHTML =
-    '<div class="v"><div class="row spread"><h2>' +
+    '<div class="v"><div class="row spread"><h2 id="modalTitle">' +
     esc(title) +
     "</h2>" +
     '<button class="square ghost" title="' + tr("Закрити") + '" aria-label="' + tr("Закрити") + '">' + icon("close") + '</button>' +
@@ -87,7 +87,18 @@ function modal(title, code) {
     code +
     '<div class="warn" id="err"></div></div>';
   $("modal").querySelector("button").onclick = () => $("modal").close();
+  // The key that opened the dialog can still be held. It must not press anything in it.
+  $("modal").onkeydown = (e) => { if (e.repeat && e.key === "Enter") e.preventDefault(); };
   $("modal").showModal();
+  mainControl()?.focus({ preventScroll: true });
+}
+// A dialog starts where its work starts: at the place it marks itself, the first field or the chosen option, not at Close.
+// On a phone a field would bring up the keyboard each time, so a finger chooses the field itself.
+function mainControl() {
+  const first = $("modal").querySelector("[data-start]") ?? [...$("modal").querySelectorAll("input, select, textarea, button")].slice(1)
+    .find((e) => !e.disabled && e.offsetWidth && (e.type !== "radio" || e.checked));
+  const typed = first?.matches("textarea, input:not([type=radio], [type=checkbox], [type=range])");
+  return typed && matchMedia("(pointer: coarse)").matches ? null : first;
 }
 let side = pref("producerVisible", true);
 function navTo(k) {

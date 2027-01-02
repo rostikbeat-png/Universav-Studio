@@ -30,6 +30,7 @@ All colours come from `src/tokens.css`. Do not write a new colour in another fil
 - `--lit` only the number of a track that is on.
 - `--meter-low` to `--meter-over` the level meters only. Rules of their movement: `src/core/level-meter.ts`. In the mixer the numbers beside a meter say how many dB below 0 it is.
 - `--green` play and the playhead only, also "done". `--danger` record and delete.
+- A dialog starts at its first field, the chosen option or the control with `data-start`, never at Close (`modal()` in `src/ui.js`). Behind it is a plain dark cover without blur.
 - `--round` boxes and dialogs, `--round-small` buttons and inputs.
 
 While the song plays, the piano roll and the beat grid light what sounds now: the notes, their keys and the keys that the user holds (`lightNotes()` in `src/roll.js`). The light is a brighter colour of the track, never green.
