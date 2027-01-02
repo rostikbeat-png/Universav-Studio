@@ -68,7 +68,8 @@
 .frame .keyCol .pkey.black.tonic { color: #8db8ff; }
 .frame .keyCol .pkey:hover { background: #bcd4ff; color: #14161b; }
 .mnote { position: absolute; height: calc(var(--nh) - 2px); margin-top: 1px; min-width: 4px; border-radius: 2px; background: var(--clip); box-shadow: inset 0 0 0 1px var(--clip-line); color: var(--bg); overflow: hidden; cursor: grab; touch-action: none; }
-.mnote span { padding-left: 5px; font-size: 11px; font-weight: 650; line-height: calc(var(--nh) - 2px); pointer-events: none; }
+.mnote span { display: block; padding-left: 5px; font-size: 11px; font-weight: 650; line-height: calc(var(--nh) - 2px); pointer-events: none; }
+.mnote[data-now] { background: color-mix(in oklab, var(--clip) 45%, #fff); opacity: 1 !important; }
 .mnote i { position: absolute; right: 0; top: 0; bottom: 0; width: min(35%, 10px); cursor: ew-resize; }
 .mnote:hover i { background: #ffffff55; }
 .mnote.picked, .vStem.picked { background: #fff; opacity: 1 !important; z-index: 2; box-shadow: 0 0 0 1px var(--ac); }
@@ -82,6 +83,9 @@
 .frame .drumkey { position: sticky; left: 0; z-index: 2; justify-content: flex-start; padding: 0 10px; background: var(--surface); color: var(--ink); font-size: 12px; }
 .frame .pad:nth-child(8n + 6), .frame .pad:nth-child(8n + 7), .frame .pad:nth-child(8n + 8), .frame .pad:nth-child(8n + 9) { background: #1c2027; }
 .frame .drow button.hit { background: color-mix(in oklab, var(--clip) calc(var(--v) * 70% + 30%), var(--clip-body)); border-color: var(--clip); }
+.frame .keyCol .pkey[data-now] { background: var(--clip); color: var(--bg); transition: none; }
+.frame .drumkey[data-now] { background: var(--clip-head); color: var(--ink); transition: none; }
+.frame .pad.hit.now { background: color-mix(in oklab, var(--clip) 45%, #fff); transition: none; }
 .pad.now { box-shadow: inset 0 0 0 2px var(--green); }
 .pad.picked { outline: 2px solid #fff; }
 
@@ -104,6 +108,15 @@
 #app .fader input[type="range"]::-webkit-slider-thumb { width: 18px; height: 12px; margin: 0 0 0 -7px; border-radius: 4px; background: #dfe5f0; }
 .fader .tinyLevel { width: 6px; }
 .channel output { font: 11px Consolas, monospace; color: var(--sub); }
+/* A low dock: the whole channel stays in sight. */
+#body.mix { container: mixer / size; }
+@container mixer (max-height: 212px) {
+  #mix { padding-block: 4px; }
+  .channel { gap: 4px; padding-bottom: 5px; }
+  .channel > b { padding-block: 4px 2px; }
+  .mixOut::before { inset-block: -4px; }
+  .fader { min-height: 44px; }
+}
 
 /* Effects: a chain of cards from left to right */
 studio-effects > .padded { padding: 12px; gap: 12px; }

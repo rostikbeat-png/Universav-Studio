@@ -33,13 +33,13 @@ export function PianoRoll() {
       </div></div>
       <div className="rollGrid">
         <div className="keyCol">{rows.map(({ n, black, root, label }) =>
-          <button key={n} tabIndex={-1} className={'pkey' + (black ? ' black' : '') + (root ? ' tonic' : '')}
+          <button key={n} data-sound={'key-' + n} tabIndex={-1} className={'pkey' + (black ? ' black' : '') + (root ? ' tonic' : '')}
             onClick={() => actions.audition(n)}>{label}</button>)}</div>
         <div id="field" onPointerDown={event => actions.rollDown(event, false)} onContextMenu={event => event.preventDefault()}>
           {rows.map(({ n, lit, root }) => <div key={n} data-pitch={n}
             className={'pitchRow' + (lit ? ' lit' : '') + (root ? ' root' : '')}/>)}
           {visible.map(({ i, name, selected, left, top, width, v, force }) =>
-            <div key={i} data-index={i} className={'mnote' + selected} title={name + ' · ' + force}
+            <div key={i} data-index={i} data-sound={'note-' + i} className={'mnote' + selected} title={name + ' · ' + force}
               style={{ top, left, width, opacity: .57 + .43 * v }}><span>{name}</span><i/></div>)}
           <div id="needle"/>
         </div>

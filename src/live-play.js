@@ -6,6 +6,7 @@ import { commit, rec } from './io.js';
 import { $ } from './music.js';
 import { OCTAVE_KEYS, bars, beatsLeft, clampOctave, createHeldNotes, heardAt, keyPitch, mergeTake, midiEvent, pitch,
   startOctave, takeNote, takeRegions, tapTempo, tapsWith, unit } from './offline-core.ts';
+import { holdKey } from './roll.js';
 import { documentStore, editorNavigation, editorSelection, editorSettings, gridSettings, playbackState,
   remember, sessionState } from './state.js';
 import { fail, notify, tempo } from './ui.js';
@@ -28,11 +29,15 @@ const held = createHeldNotes({
   start(n, v, time) {
     const project = documentStore.project, index = targetIndex();
     if (index < 0) { notify(tr('Виберіть доріжку з нотами, щоб грати')); return null; }
-    return { n, v, time, take, sound: beginNote(project, index, n, v, [project.id, documentStore.revision, index].join()) };
+    // The keys in the dock belong to the selected track.
+    const shown = index === editorSelection.track;
+    if (shown) holdKey(n, 1);
+    return { n, v, time, take, shown, sound: beginNote(project, index, n, v, [project.id, documentStore.revision, index].join()) };
   },
   end(voice, time) {
     if (!voice) return;
     endNote(voice.sound);
+    if (voice.shown) holdKey(voice.n, -1);
     if (!voice.take || voice.take !== take) return;
     const note = takeNote({ n: voice.n, v: voice.v, start: voice.time, end: time }, take.time);
     if (note) take.notes.push(note);

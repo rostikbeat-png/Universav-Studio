@@ -31,6 +31,8 @@ All colours come from `src/tokens.css`. Do not write a new colour in another fil
 - `--green` play and the playhead only, also "done". `--danger` record and delete.
 - `--round` boxes and dialogs, `--round-small` buttons and inputs.
 
+While the song plays, the piano roll and the beat grid light what sounds now: the notes, their keys and the keys that the user holds (`lightNotes()` in `src/roll.js`). The light is a brighter colour of the track, never green.
+
 ## Rules
 
 1. A box is `--surface`, a 1 px `--line` border and `--round`. No shadows inside the page, only below floating windows.

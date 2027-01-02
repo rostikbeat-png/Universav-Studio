@@ -15,6 +15,8 @@ await withStudio(async () => {
     window.css=(e,name)=>getComputedStyle(e)[name];
     window.rows=()=>[...document.querySelectorAll('.trackRow[data-track]')];
     window.wait=ms=>new Promise(r=>setTimeout(r,ms));
+    // Colours change softly. A slow computer needs longer, so wait for the end of every change and not for a time.
+    window.settled=async()=>{await wait(50);await Promise.all(document.getAnimations().filter(a=>a instanceof CSSTransition).map(a=>a.finished.catch(()=>{})))};
     window.show=async x=>{switchTo(x,[],true);tab='studio';panelState='top';refreshProject();await wait(500)};
   })()`);
 
@@ -37,8 +39,8 @@ await withStudio(async () => {
   await check('a clip that does not sound is grey', async () => {
     const r = await E(`(async()=>{
       const look=()=>rows().slice(0,3).map(row=>{const c=row.querySelector('.region');return Math.max(...['color','backgroundColor'].map(k=>{const v=rgb(css(c,k));return Math.max(...v)-Math.min(...v)}))});
-      const before=look();commit('Mute',()=>{p.tracks[0].mute=true;p.tracks[1].notes.forEach(n=>{n.muted=true})});await wait(100);const muted=look();
-      commit('Solo',()=>{p.tracks[0].mute=false;p.tracks[1].solo=true});await wait(100);const solo=look();recall();recall();await wait(100);
+      const before=look();commit('Mute',()=>{p.tracks[0].mute=true;p.tracks[1].notes.forEach(n=>{n.muted=true})});await settled();const muted=look();
+      commit('Solo',()=>{p.tracks[0].mute=false;p.tracks[1].solo=true});await settled();const solo=look();recall();recall();await settled();
       return {before,muted,solo}})()`);
     assert.ok(r.before.every(v => v > 40), 'colour: ' + r.before);
     assert.ok(r.muted[0] < 20 && r.muted[1] < 20 && r.muted[2] > 40, 'a muted track and a muted clip: ' + r.muted);
@@ -95,8 +97,7 @@ await withStudio(async () => {
   await check('the head of a track can be read, its number and S show what sounds', async () => {
     await E(`(async()=>{
       const x=blankProject(4);x.tracks.push(audio('Take',[clip(loud,0)]));x.tracks.forEach(t=>t.rack=[limiter()]);await show(x);
-      // The colours of a button change softly, so wait for them.
-      window.heads=async()=>{await wait(200);return rows().map(row=>{const e=q=>row.querySelector(q),pair=(q,under=q)=>contrast(css(e(q),'color'),css(e(under),'backgroundColor'));
+      window.heads=async()=>{await settled();return rows().map(row=>{const e=q=>row.querySelector(q),pair=(q,under=q)=>contrast(css(e(q),'color'),css(e(under),'backgroundColor'));
         return {quiet:e('.label').classList.contains('quiet'),block:rgb(css(e('.trackPick'),'backgroundColor')),number:rgb(css(e('.laneNumber'),'backgroundColor')).join(),pressed:e('.laneNumber').ariaPressed,
           least:Math.min(pair('.laneTitle','.trackPick'),pair('.trackPick small','.trackPick'),pair('.laneNumber'),pair('.laneSolo'),pair('.fxCapsule'),pair('.valueField'),pair('.valueField','.valueField i'))}})}})()`);
     const before = await E('heads()');
@@ -201,13 +202,13 @@ await withStudio(async () => {
       const x=blankProject(4);x.tracks.forEach(t=>{t.notes=t.inst==='audio'?[clip(loud,0)]:[0,4,8].map(s=>({s,n:t.inst==='drum'?36+s/2:60+s,d:4,v:90/127}))});await show(x);
       const near=(a,b)=>{const [p,q]=[a,b].map(rgb);return Math.max(...p.map((v,i)=>Math.abs(v-q[i])))<4},out=[];
       panelState='both';
-      for(let i=0;i<7;i++){pane='notes';focusTrack(i,0);refreshProject();await wait(200);
+      for(let i=0;i<7;i++){pane='notes';focusTrack(i,0);refreshProject();await wait(150);await settled();
         const row=rows()[i],tone=css(row.querySelector('.region'),'color'),editor=$('editor'),note=editor.querySelector('.mnote'),pad=editor.querySelector('.pad.hit'),wave=editor.querySelector('.clipWave');
         // A note is as strong as its velocity: what is seen is the colour over the black page.
         const seen=note&&rgb(css(note,'backgroundColor')).map(v=>Math.round(v*css(note,'opacity'))).join();
         out.push({name:near(css(editor.querySelector('.dockName'),'color'),tone),part:note?near(css(note,'backgroundColor'),tone):pad?near(css(pad,'borderColor'),tone):near(css(wave,'color'),css(row.querySelector('.trackPick svg'),'color')),
           read:contrast(css(editor.querySelector('.dockName'),'color'),css(editor,'backgroundColor')),text:note?contrast(css(note,'color'),'rgb('+seen+')'):9})}
-      commit('Mix',()=>{p.tracks[1].solo=true;p.tracks[2].lock=true});pane='mix';refreshProject();await wait(300);
+      commit('Mix',()=>{p.tracks[1].solo=true;p.tracks[2].lock=true});pane='mix';refreshProject();await wait(250);await settled();
       const channels=[...document.querySelectorAll('#mix .channel:not(.master)')],head=i=>css(channels[i].querySelector('b'),'backgroundColor');
       return {out,same:channels.map((c,i)=>near(head(i),css(rows()[i].querySelector('.trackPick'),'backgroundColor'))),quiet:channels.map(c=>c.classList.contains('quiet')),grey:Math.max(...rgb(head(0)))-Math.min(...rgb(head(0))),
         least:Math.min(...channels.map((c,i)=>contrast(css(c.querySelector('b'),'color'),head(i)))),inside:channels.every(c=>[...c.children].every(e=>e.getBoundingClientRect().bottom<=c.getBoundingClientRect().bottom+.5))}})()`);
@@ -243,6 +244,45 @@ await withStudio(async () => {
     assert.deepEqual(seen.map(s => s.kept), ['"high"', '"low"', '"medium"'], name);
     assert.equal(new Set(seen.map(s => s.title)).size, 3, 'the button says which height it is: ' + name);
     return all.map(s => s.height).join(', ') + ' px';
+  });
+
+  await check('the letters on notes of the piano roll stand in the middle, also in a low window', async () => {
+    const all = [];
+    for (const [width, height] of [[1440, 950], [1366, 768]]) {
+      await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      all.push(await E(`(async()=>{const x=blankProject(4);x.tracks[3].notes=[{s:0,n:61,d:4,v:.8}];await show(x);panelState='both';pane='notes';focusTrack(3,0);refreshProject();await wait(150);
+        const note=document.querySelector('.mnote'),words=document.createRange();words.selectNodeContents(note.querySelector('span'));const [a,b]=[note,words].map(e=>e.getBoundingClientRect());
+        return [a.height,(b.top+b.bottom-a.top-a.bottom)/2]})()`));
+    }
+    await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 950, deviceScaleFactor: 1, mobile: false });
+    assert.ok(all.every(([, off]) => Math.abs(off) <= 1), 'height of the note and distance from its middle: ' + JSON.stringify(all));
+    return 'notes of ' + all.map(([height]) => height).join(' and ') + ' px';
+  });
+
+  await check('the notes that sound and their keys are lit, also with swing and for keys played by hand', async () => {
+    const r = await E(`(async()=>{
+      // A note, a chord, a note on an odd step that the swing moves, a muted note and a very short one.
+      const x=blankProject(2),notes=[[0,60,3],[4,64,2],[4,67,4],[9,62,2],[10,70,2,true],[13,65,.1]];x.bpm=100;x.swing=.4;x.tracks[3].notes=notes.map(([s,n,d,muted])=>({s,n,d,v:.8,muted}));
+      await show(x);panelState='both';pane='notes';focusTrack(3,0);refreshProject();await wait(200);
+      const names=q=>[...document.querySelectorAll(q+'[data-now]')].map(e=>e.dataset.sound.split('-')[1]).sort().join(),seen=[],lit=()=>names('.mnote')+'|'+names('.pkey');
+      const wanted=step=>{const on=notes.map(([s,n,d,muted],i)=>{const from=s+(s%2?.4:0);return !muted&&step>=from&&step<from+Math.max(1,d)?[i,n]:null}).filter(Boolean);return [0,1].map(k=>on.map(a=>String(a[k])).sort().join()).join('|')};
+      await play(p,0);const wrong=[];
+      for(const end=performance.now()+4000;playing&&cursor<16&&performance.now()<end;){await new Promise(r=>requestAnimationFrame(r));const now=lit();
+        // The page is drawn a moment after the position has changed: .3 of a step is 45 ms here.
+        if(now!==wanted(cursor)&&now!==wanted(cursor-.3))wrong.push(cursor.toFixed(2)+': '+now+' instead of '+wanted(cursor));if(seen.at(-1)!==now)seen.push(now)}
+      stop();const after=lit();
+      p.tracks[3].mute=true;await play(p,0);await wait(300);const muted=lit();stop();p.tracks[3].mute=false;
+      return {wrong,seen,after,muted}})()`);
+    assert.deepEqual([r.wrong, r.after, r.muted], [[], '|', '|'], JSON.stringify(r));
+    assert.deepEqual(r.seen.filter(s => s !== '|'), ['0|60', '1,2|64,67', '2|67', '3|62', '5|65']);
+    const names = () => E(`[...document.querySelectorAll('.pkey[data-now]')].map(e=>e.textContent)`);
+    await E(`document.querySelector('#editor .dockPlay button').click()`);
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'a', code: 'KeyA', text: 'a', windowsVirtualKeyCode: 65 });
+    const held = await names();
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65 });
+    assert.ok(held.length === 1 && /^C\d/.test(held[0]), 'the key that is held: ' + held);
+    assert.deepEqual(await names(), [], 'after it');
+    await E(`document.querySelector('#editor .dockPlay button').click()`);
   });
 
   await check('the two toolbars under the tracks never lie on each other, also with a long name', async () => {
@@ -283,7 +323,7 @@ await withStudio(async () => {
 
   await check('a head fits in every window, and its buttons are large enough for a finger', async () => {
     const sizes = [];
-    for (const [width, height, least] of [[1440, 950, 20], [1366, 768, 20], [1060, 768, 20], [390, 844, 24]]) {
+    for (const [width, height, least] of [[1440, 950, 20], [1366, 768, 20], [1060, 768, 20], [780, 768, 20], [390, 844, 24]]) {
       // A phone draws the scroll bars over the page, so they take no place.
       await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 740 });
       const r = await E(`(async()=>{

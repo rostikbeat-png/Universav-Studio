@@ -159,6 +159,22 @@ for (const scheme of [2,3]) {
   assert.deepEqual(reopened.tracks[3].notes,run('p.tracks[3].notes'));
 }
 console.log('PASS short MIDI import, two approved scheme changes and JSON reopen');
+// On a server the browser keeps the sizes of the page and the metronome. What belongs to a person stays out of it.
+{
+  const settings=async(server,saved)=>{
+    const store=new Map(Object.entries(saved).map(([k,v])=>['us2.'+k,JSON.stringify(v)]));
+    Object.assign(globalThis,{document:{documentElement:{hasAttribute:name=>server&&name==='data-local'}}});
+    Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)}});
+    const state=await import('../src/state.js?'+(server?'server':'offline'));
+    for(const k of ['laneHeight','countIn','favs','favs.ann','config'])state.remember(k,'new');
+    return [state.layoutState.laneHeight,state.playbackState.countIn,state.pref('favs',[]).length,Object.fromEntries([...store].map(([k,v])=>[k.slice(4),JSON.parse(v)]))];
+  };
+  const saved={laneHeight:'low',countIn:2,favs:['a'],config:'old'};
+  assert.deepEqual(await settings(true,saved),['low',2,0,{laneHeight:'new',countIn:'new',favs:['a'],config:'old','favs.ann':'new'}]);
+  assert.deepEqual(await settings(false,saved),['low',2,3,{laneHeight:'new',countIn:'new',favs:'new',config:'old','favs.ann':'new'}]);
+  delete globalThis.document;delete globalThis.localStorage;
+}
+console.log('PASS settings that a browser keeps with and without the server');
 const {normalizeJob}=await import('../server/vst.ts');
 const job={kind:'instrument',notes:[[69,0,1,.65]],duration:2};
 assert.deepEqual(normalizeJob(job),job);

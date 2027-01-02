@@ -5,8 +5,13 @@ const editorSelection = createEditorSelection();
 const editHistory = createEditHistory();
 const editorNavigation = createEditorNavigation();
 const documentStore = createDocumentStore(editHistory);
+// On a server several people can use one browser. It keeps how the page looks and the metronome for everybody, and for
+// each person ("favs.<id>") the sounds with a heart.
+const ofTheScreen = ["laneHeight", "split8", "browser8", "browserWidth8", "producerWidth8", "producerVisible",
+  "clickVolume", "clickAccent", "countIn", "noteGrid"];
+const kept = (k) => k !== "config" && (!hosted || ofTheScreen.includes(k) || k.startsWith("favs."));
 const pref = (k, d) => {
-    if (hosted || k === "config") return d;
+    if (!kept(k)) return d;
     try {
       return JSON.parse(localStorage.getItem("us2." + k)) ?? d;
     } catch {
@@ -14,7 +19,7 @@ const pref = (k, d) => {
     }
   },
   remember = (k, v) => {
-    if (hosted || k === "config") return;
+    if (!kept(k)) return;
     try {
       localStorage.setItem("us2." + k, JSON.stringify(v));
     } catch {}

@@ -7,7 +7,7 @@ import { showMaster } from './mixing.js';
 import { instrumentName } from './dock.js';
 import { $, bank, clamp, colors, copy, fxnames, icons, instruments, kitNames, soundName } from './music.js';
 import { bars, clipPlacement, markCrossfades, projectCycleRange, secAt, unit } from './offline-core.ts';
-import { editor, resetPick, rollA, rollB } from './roll.js';
+import { editor, lightNotes, resetPick, rollA, rollB } from './roll.js';
 import { customCycle } from './session.js';
 import { browserState, documentStore, editHistory, editorNavigation, editorSelection, layoutState, playbackState, remember, sessionState, viewport } from './state.js';
 import { fail, icon, modal, notify, producerToggle, waveSvg } from './ui.js';
@@ -178,6 +178,7 @@ function transportUI(pk = 0, right = pk) {
     needle.hidden = playbackState.cursor < rollA || playbackState.cursor >= rollB;
     moveLine(needle, (s) => ((s - rollA) / (rollB - rollA)) * field, began);
   }
+  lightNotes();
   if ($("drumgrid") && $("drumgrid").dataset.step !== String(step)) {
     $("drumgrid").dataset.step = step;
     document

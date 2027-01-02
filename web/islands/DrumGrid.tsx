@@ -21,7 +21,7 @@ export function DrumGrid() {
   mapped.forEach(n => keys.add(n));
   return <div id="drumgrid">{Array.from(keys, n =>
     <div className="drow" key={n}>
-      <button className="drumkey" onClick={() => actions.audition(n)}>{names[n] || pitches[n]}</button>
+      <button className="drumkey" data-sound={'key-' + n} onClick={() => actions.audition(n)}>{names[n] || pitches[n]}</button>
       {Array.from({ length: 16 }, (_, step) => {
         const i = hits.get(n * 16 + step) ?? -1;
         return <button key={step} onClick={event => actions.togglePad(n, step, i, event.shiftKey)}

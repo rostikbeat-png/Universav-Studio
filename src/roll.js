@@ -1,5 +1,5 @@
 import { refreshProject, refreshViewport } from './workspace.js';
-import { cache, clipBuf, decode, live, playing } from './audio.js';
+import { audible, cache, clipBuf, decode, live, playing } from './audio.js';
 import { setPanel, smallScreen, transportUI } from './desktop.js';
 import { audioPanel, audition, current, fxPanel, guard, lyricsPanel, noteClick } from './editor.js';
 import { language, tr } from './i18n.js';
@@ -63,6 +63,33 @@ function autoScroll() {
 }
 function visibleBarCount() {
   return current().inst === "drum" ? 1 : smallScreen() ? Math.min(2, gridSettings.spanBars) : gridSettings.spanBars;
+}
+// What sounds now is lit: the notes under the playhead, their keys and the keys that the user holds.
+const heldKeys = new Map();
+let lit = [], litNames = "";
+function holdKey(n, by) {
+  const count = (heldKeys.get(n) ?? 0) + by;
+  if (count > 0) heldKeys.set(n, count);
+  else heldKeys.delete(n);
+  lightNotes();
+}
+function lightNotes() {
+  const body = $("body");
+  if (!body?.classList.contains("notes")) return;
+  const x = documentStore.project, t = current(), step = playbackState.cursor, names = new Set();
+  for (const n of heldKeys.keys()) names.add("key-" + n);
+  if (playing && live?.x === x && audible(x, t))
+    for (const [i, { s, d, n, muted }] of t.notes.entries()) {
+      const from = s + (Number.isInteger(s) && s % 2 ? x.swing : 0);
+      // A short hit stays lit for one step, otherwise nobody could see it.
+      if (!muted && step >= from && step < from + Math.max(1, d)) names.add("key-" + n).add("note-" + i);
+    }
+  const now = [...names].join();
+  if (now === litNames && lit.every((e) => e.isConnected)) return;
+  for (const e of lit) delete e.dataset.now;
+  lit = [...names].map((name) => body.querySelector('[data-sound="' + name + '"]')).filter(Boolean);
+  for (const e of lit) e.dataset.now = "";
+  litNames = now;
 }
 function drawRoll() {
   const t = current(), dr = t.inst === "drum", count = visibleBarCount();
@@ -352,6 +379,6 @@ function commitNotes(label, fn) {
   }
 }
 
-export { applyNote, autoScroll, commitNotes, drawRoll, editPick, editor, noteH, noteSettings,
+export { applyNote, autoScroll, commitNotes, drawRoll, editPick, editor, holdKey, lightNotes, noteH, noteSettings,
   pickOnly, quantize, resetPick, rollA, rollB, rollDown, selection, setForce, setLength, showPane,
   togglePad, visibleBarCount };

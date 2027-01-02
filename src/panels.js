@@ -1,4 +1,5 @@
 import { refreshProject } from './workspace.js';
+import { localDesk } from './account.js';
 import { waveCards } from './desktop.js';
 import { current } from './editor.js';
 import { english } from './english.js';
@@ -14,7 +15,16 @@ import { documentStore, editorNavigation, editorSelection, editorSettings, hoste
 import { modal, notify } from './ui.js';
 import { notifyViews } from './view-store.js';
 
-let favs = pref("favs", []);
+// The sounds with a heart. On a server every person has an own list.
+let hearts = { place: null, ids: [] };
+function favourites() {
+  const place = hosted ? "favs." + localDesk.profile()?.id : "favs";
+  if (hearts.place !== place) {
+    const ids = pref(place, []);
+    hearts = { place, ids: Array.isArray(ids) ? ids : [] };
+  }
+  return hearts.ids;
+}
 function library() {
   const head = '<studio-library-head style="display:contents"></studio-library-head><studio-sound-tabs style="display:contents"></studio-sound-tabs>';
   if(soundSource.soundMode==="online"){
@@ -59,6 +69,7 @@ function inSet(e) {
 }
 let soundResults;
 function results(k) {
+  const favs = favourites();
   let a = Object.values(bank).filter(
     (e) =>
       inSet(e) &&
@@ -85,8 +96,9 @@ function results(k) {
   waveCards();
 }
 function favorite(id) {
-  favs = favs.includes(id) ? favs.filter((i) => i !== id) : [...favs, id];
-  remember("favs", favs);
+  const ids = favourites();
+  hearts.ids = ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id];
+  remember(hearts.place, hearts.ids);
   results(libraryFilters.page);
 }
 let dialogSound = "";

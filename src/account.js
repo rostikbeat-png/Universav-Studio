@@ -509,6 +509,7 @@ const localDesk = (() => {
   }
   async function deleteAccount(email, password) {
     await api("account/delete","POST",{email,password});
+    try { localStorage.removeItem("us2.favs." + user.id); } catch {}
     pending.clear();
     clearTimeout(timer);
     clearTimeout(retryTimer);
