@@ -16,7 +16,8 @@ import { browserState, documentStore, editorNavigation, editorSelection, homeSta
 import { fail, notify } from './ui.js';
 
 // View preferences never enter the project or its undo history.
-let browserVisible = pref("browser8", true),
+// The song gets the room at the first start. The library opens from the rail, and the browser keeps that choice.
+let browserVisible = pref("browser8", false),
   browserWidth = pref("browserWidth8", 218),
   producerWidth = pref("producerWidth8", 336),
   previewTicket = 0;

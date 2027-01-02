@@ -50,8 +50,6 @@ main { min-width: 0; min-height: 0; overflow: auto; }
 .saveStatus .dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--green); }
 #save { overflow: hidden; text-overflow: ellipsis; }
 .menuToggle { display: none !important; }
-.frame .importBtn.square { background: var(--accent); color: #fff; }
-.frame .importBtn.square:hover:not(:disabled) { background: #3e6ff0; color: #fff; }
 .readout { height: 34px; background: var(--card); border: 1px solid var(--line); border-radius: var(--round-small); font-weight: 650; }
 .readout > * { height: 100%; display: flex; align-items: center; padding: 0 10px; }
 .readout > * + * { border-left: 1px solid var(--line); }
@@ -275,8 +273,13 @@ select.loopScope:hover { background: var(--hover); }
 
 /* Narrower desks: words go first, then what the keyboard also does */
 @media (max-width: 1500px) { .shareBtn span { display: none; } .shareBtn { padding: 0 9px; } }
-@media (max-width: 1360px) { #masterBtn { display: none !important; } .transport { gap: 8px; } }
+@media (max-width: 1360px) {
+  .transport { gap: 8px; grid-template-columns: minmax(0, 1fr) auto auto; }
+  #peak, .readout .meter, .readout .tempo small { display: none; }
+  .frame #masterBtn { flex: none; width: 34px; justify-content: center; gap: 4px; }
+}
 @media (max-width: 1240px) { .exportBtn span, .chron small, .projectTitle svg { display: none; } .frame .exportBtn { padding: 0 9px; } .chron { width: 62px; } .readout select.tonal { width: 84px; } }
+@media (min-width: 1051px) and (max-width: 1240px) { .transportCore { gap: 5px; } .barRight { gap: 4px; } .frame .transport .square:not(.play) { width: 30px; min-width: 30px; } }
 
 /* Small screens: name row, transport row, timeline. The rail is a menu. */
 studio-producer-prompt { display: none; }
@@ -326,7 +329,7 @@ studio-producer-prompt { display: none; }
   .timelineFoot { inset: auto 8px 8px; }
   .viewTools :is(button.mono, .laneSize) { display: none; }
 }
-@media (max-width: 420px) { .buttons { gap: 0; } .undo .square { width: 28px !important; min-width: 28px !important; } .barRight .shareBtn { display: none; } .readout .meter { display: none; } }
-@media (max-width: 820px) { .transport .lp-row { display: none; } .transport .tempo small { display: none; } .transportCore { gap: 5px; } }
+@media (max-width: 420px) { .buttons { gap: 0; } .undo .square { width: 28px !important; min-width: 28px !important; } .barRight .shareBtn { display: none; } }
+@media (max-width: 820px) { .transport .lp-row { display: none; } .transportCore { gap: 5px; } }
 @media (max-width: 360px) { .chron { display: none; } }
 @media (prefers-reduced-motion: reduce) { .rail, .railItem span { transition: none; } }

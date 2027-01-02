@@ -9,7 +9,8 @@ export async function checkHostedDesk(E,wait) {
   const state=`Promise.all([localDesk.api('projects'),localDesk.api('me').then(u=>u.quota),Promise.resolve(JSON.stringify(p))])`;
   const before=await E(state);
   assert.equal(before[0].length,1);
-  await E(`$('browserToggle').click();$('browserToggle').click();producerToggle();producerToggle();
+  // The library is closed at the first start.
+  await E(`$('browserToggle').click();$('browserToggle').click();$('browserToggle').click();producerToggle();producerToggle();
     $('language').click();$('language').click();document.querySelector('.soundItem button').click()`);
   await wait(`previewNode`);
   await E('stopSound();localDesk.flush()');
@@ -53,6 +54,8 @@ export async function checkDesk(E,send,wait,size) {
   await mouse('mousePressed',ax,ay);await mouse('mouseMoved',ax,vy);await mouse('mouseReleased',ax,vy);
   assert.ok(Math.abs((await E('split'))-splitStart)<.02);
   assert.equal(await E('JSON.stringify([p,editHistory.past,documentStore.revision,cursor])'),beforeSplit,'view-only resize');
+  assert.ok(await E("!$('browser')"),'the library is closed at the first start');
+  await click('#browserToggle');
   for(const selector of ['.leftGrip','.grip:not(.leftGrip)']) {
     const [x,y]=await point(selector);
     await mouse('mousePressed',x,y);await mouse('mouseMoved',x+40,y);await mouse('mouseReleased',x+40,y);

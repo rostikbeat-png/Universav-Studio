@@ -10,7 +10,7 @@ On 1 January 2027 the owner asked for tracks built like in Ableton Live: the who
 | --- | --- | --- | --- |
 | Rail | left, 56 px | Library, notes, analysis, mixer, Mix & Master, master FX, below: help, language, account | `web/islands/StudioRail.tsx` |
 | Bar | top, 56 px | Back, project name, save state, undo, redo. Middle: upload, new MIDI clip, tempo, meter, key, rewind, play, record, loop, grid, metronome, split, mute. Right: share, export, producer | `web/islands/Transport.tsx` |
-| Library | left column, opens from the rail | Sounds, instruments, own files | `src/desk.js` |
+| Library | left column, closed at the first start, opens from the rail | Sounds, instruments, own files | `src/desk.js` |
 | Timeline | centre | Sections, ruler, tracks in three heights (the button by the zoom), clips | `web/islands/Timeline*.tsx`, `TrackLabel.tsx` |
 | Dock | below the timeline, only while something is selected | Notes or beat grid with the instrument, waveform, track FX, mixer, master FX, lyrics | `src/editor.js`, `src/roll.js` |
 | Producer | right column | Chat | `web/islands/ProducerChat.tsx` |
