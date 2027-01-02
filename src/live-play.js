@@ -89,8 +89,8 @@ function setKeys(on) {
   notifyViews();
 }
 // Loads the sounds of the track before the first key, otherwise that note would be late.
-function prepareTrack() {
-  const t = documentStore.project?.tracks[targetIndex()];
+function prepareTrack(index = targetIndex()) {
+  const t = documentStore.project?.tracks[index];
   if (!plays(t)) return;
   for (const id of [t.inst === 'sample' ? t.sample : null, ...Object.values(t.map)])
     if (id && !cache[id]) decode(id).then(b => (cache[id] = b)).catch(fail);
@@ -185,7 +185,7 @@ async function recordNotes(track) {
   const step = unit(project), base = heardAt(context(), live.when + live.bus.delay);
   take = { project, id: project.id, index, notes: [], recorder: { state: 'recording', notes: true, stop: finishTake },
     time: { base, step, from, end, cycle: loop ? first : null, grid: playbackState.noteGrid ? gridSettings.snap : 0, swing: project.swing } };
-  live.take = { track: index, notes: take.notes };
+  live.takes = [{ track: index, notes: take.notes }];
   countDown(base, step, beats);
   return take.recorder;
 }
@@ -293,7 +293,7 @@ if (typeof window !== 'undefined') {
 }
 
 const livePlay = { keysView, setKeys, moveOctave, midiView, connectMidi, chooseMidi, clickView, setClick,
-  setCountIn, setNoteGrid, tapBeat, noteTarget, recordNotes, transportStopped, countDown,
+  setCountIn, setNoteGrid, tapBeat, noteTarget, recordNotes, transportStopped, countDown, prepareTrack, typing,
   sounding: () => held.size };
 
 export { livePlay };

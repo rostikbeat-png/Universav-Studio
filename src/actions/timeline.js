@@ -11,8 +11,10 @@ import { bars, clipFades, containsBar, projectSecs, secAt, unit } from '../offli
 import { resetPick } from '../roll.js';
 import { clipAction, customCycle, cycleDialog, journal } from '../session.js';
 import { sharing } from '../sharing.js';
+import { timelineDrawn } from '../stage.js';
 import { documentStore, editorNavigation, editorSelection, editorSettings, homeState, layoutState,
   playbackState, sessionState, viewport } from '../state.js';
+import { ghostView } from '../trial.js';
 import { clipPicture, fail, focusTrack } from '../ui.js';
 
 const timelineControls = {
@@ -34,7 +36,9 @@ const timelineControls = {
   },
   timelineTracks: () => ({
     lanes:documentStore.project.tracks.map(timelineLane), zoom: viewport.zoom, mode:homeState.clipMode, total:bars(documentStore.project), curve:layoutState.curve, bar: editorNavigation.bar, clipIndex:editorSelection.clip, recording:rec?.state === 'recording',
+    ghost:ghostView(),
   }),
+  timelineDrawn,
   focusLane: (index, at, clip) => focusTrack(index, at, clip),
   // A click on a clip opens it in the dock.
   openClip(index, at, clip) {

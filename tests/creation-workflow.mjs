@@ -8,7 +8,7 @@ export async function checkCreation(E, wait) {
   await E("coProducer.selectModel('')");
   const state = "Promise.all([localDesk.api('projects'),localDesk.api('me').then(u=>u.quota),Promise.resolve(JSON.stringify(p))])";
   const before = await E(state), wish = 'ambient 80 BPM D minor 24 bars; low intro atmosphere; high main bass; calm outro chords';
-  assert.equal(await E("$('chatCost').textContent"), '0 кр.');
+  assert.equal(await E("$('chatCost')"), null, 'no price without a model');
   await E("window.composeOriginal09=compose;window.composeCalls09=0;compose=x=>{composeCalls09++;x.name='CoProducer silent fixture 09'}");
   const oldId = await E('localDesk.active().id'), oldData = await E("localDesk.api('projects/" + oldId + "')");
   const plan = async () => { await say(E, wish); await wait("$('planRules')&&!$('planRules').disabled"); };

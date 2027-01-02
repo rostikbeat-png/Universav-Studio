@@ -16,6 +16,19 @@ export interface Lane {
   sounds: string[];
 }
 
+// An option of a part while it is heard. `track` can be the one after the last: the part would get a new track.
+export interface Ghost {
+  track: number;
+  start: number;
+  bars: number;
+  name: string;
+  title: string;
+  icon: TrackIcon;
+  color: string;
+  drum: boolean;
+  notes: Track['notes'];
+}
+
 export interface TimelineView {
   lanes: Lane[];
   zoom: number;
@@ -26,6 +39,7 @@ export interface TimelineView {
   curve: AutomationParam | '';
   bar: number;
   clipIndex: number;
+  ghost: Ghost | null;
 }
 
 export interface TimelineActions {
@@ -36,6 +50,9 @@ export interface TimelineActions {
   dropSound(index: number, bar: number, id: string): void;
   timelineWave(note: Track['notes'][number], index: number, pixels: number): Promise<WavePicture | null>;
   timelineTracks(): TimelineView;
+  // The tracks of this view are in the page now.
+  // null: the picture of the start page was drawn.
+  timelineDrawn(view: TimelineView | null): void;
   focusLane(index: number, bar?: number, clip?: number): void;
   openClip(index: number, bar: number, clip: number): void;
   toggleCurve(): void;

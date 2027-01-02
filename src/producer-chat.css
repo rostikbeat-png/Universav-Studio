@@ -23,7 +23,8 @@
 
 .pc-log { flex: 1; min-height: 80px; overflow-y: auto; overscroll-behavior: contain; padding: 12px; display: flex; flex-direction: column; gap: 14px; }
 .pc-log > * { flex: none; }
-.pc-welcome { display: flex; flex-direction: column; gap: 8px; margin: auto 0; padding: 8px 2px; }
+/* Right above the field, where the answer is written. */
+.pc-welcome { display: flex; flex-direction: column; gap: 8px; margin: auto 0 0; padding: 8px 2px 0; }
 .pc-welcome svg { color: var(--ac); }
 .pc-welcome b { font-size: 15px; }
 .pc-welcome p { color: var(--sub); }
@@ -69,7 +70,10 @@
 .pc .pc-hear { width: 100%; grid-template-columns: minmax(0, 1fr); }
 .pc-hear b { display: flex; align-items: center; gap: 6px; }
 .pc-hear b svg { color: var(--ac); }
-.pc-notes { height: 38px; color: var(--clip); }
+.pc-notes { position: relative; height: 38px; overflow: hidden; color: var(--clip); }
+.pc-option.on { border-color: var(--clip); background: var(--clip-body); }
+.pc .pc-option.on small { color: var(--ink); }
+#trialLine { position: absolute; inset: 0; border-left: 2px solid var(--green); }
 .pc-notes svg { width: 100%; height: 100%; }
 .pc .pc-add { align-self: center; color: var(--ac); border-color: var(--navy-line); }
 .pc-sections { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }

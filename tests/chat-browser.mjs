@@ -45,10 +45,15 @@ async function offline() {
     await open();
     await is("[$('aside').querySelector('h3').textContent,$('aside').querySelectorAll('i>i,b>b').length,$('aside').innerHTML.includes('d=\"undefined\"')]", ['Продюсер', 0, false]);
     await is("[...$('chatPlace').options].map(o=>o.textContent)", ['Уся пісня', '4 · ' + await E('p.tracks[3].name'), 'Куплет · такти 5–12', 'Такт 5']);
-    await is("$('chatLog').querySelectorAll('.pc-chips button').length", 6);
+    // Four wishes right above the field. The chosen track is empty, drums and bass play already, so the chords come next.
+    await is("[...$('chatLog').querySelectorAll('.pc-chips button')].map(e=>e.textContent)", ['Додай мелодію', 'Додай акорди', 'Збалансуй доріжки', 'Виміряй гучність']);
+    await E('focusTrack(1,0)');
+    await is("[...$('chatLog').querySelectorAll('.pc-chips button')].slice(0,2).map(e=>e.textContent)", ['Напиши інший бас', 'Зроби бас гучнішим']);
+    await is("$('chatForm').getBoundingClientRect().top-document.querySelector('.pc-welcome').getBoundingClientRect().bottom<20", true);
+    await E('focusTrack(3,4)');
     await is("(()=>{const at=()=>document.querySelector('.workspace').classList.contains('flip'),a=at();press('Змінити бік');const b=at();press('Змінити бік');return [a,b,at()]})()", [false, true, false]);
     await is("(()=>{press('Згорнути');const hidden=!$('aside').offsetWidth;producerToggle();return [hidden,$('aside').offsetWidth>200]})()", [true, true]);
-    await is("[[...$('chatModel').options].filter(o=>!o.disabled).map(o=>o.value),$('chatCost').textContent]", [[''], '0 кр.'], 'no model works offline');
+    await is("[[...$('chatModel').options].filter(o=>!o.disabled).map(o=>o.value),$('chatCost')]", [[''], null], 'no model works offline, and what costs nothing has no price');
   });
 
   await check('an exact command: a card, listening before and after, one step, one undo', async () => {
@@ -121,7 +126,7 @@ async function offline() {
     await say('додай барабани');
     await is("[options().length,now()===old,steps(),card('parts')===document.activeElement]", [3, true, 0, true]);
     await is("options().map(o=>o.querySelectorAll('svg path').length>0)", [true, true, true]);
-    await E("listenFake();press('Слухати без партії');options().forEach(o=>o.querySelector('.pc-hear').click())");
+    await E("listenFake();press('Слухати пісню без неї');options().forEach(o=>o.querySelector('.pc-hear').click())");
     await is("[heard.map(([x,a,b])=>[a,b]),heard[0][0]===old,now()===old]", [Array(4).fill([64, 512]), true, true]);
     await is("heard.slice(1).every(([x])=>{x=JSON.parse(x);return x.tracks[0].notes.length&&x.tracks[1].notes.length===2})", true);
     const spot = await E("(()=>{heard=[];const r=options()[2].getBoundingClientRect();return [r.x+30,r.y+20]})()");
@@ -251,7 +256,7 @@ await is(row(1), ['done', 'done', 'todo', 'todo', 'todo', 'todo'], 'what is in t
     await click('planCancel');
     await is('[now()===old,lines("skipped")]', [true, ['Новий біт']]);
     await say('Створи щось як у відомого виконавця, type beat');
-    await is("[turn(),/не знають виконавців/.test(failed())]", ['failed', true]);
+    await is("[turn(),/не знає виконавців/.test(failed())]", ['failed', true]);
     await say('Створи ambient 80 BPM D minor 24 bars');
     await E("$('planRules').click()");
     await wait("p.bpm===80&&turns().length===1&&/Створено «/.test(told())");
@@ -368,7 +373,7 @@ async function hosted() {
     await is('[calls.length,turn()]', [0, 'wait']);
     await shot('chat-consent.png');
     await click('consentNo');
-    await is("[calls.length,/нічого не надіслано/.test(reply()),chips(),$('chatRevoke')]", [0, true, ['Спробувати за правилами'], null]);
+    await is("[calls.length,/нічого не надіслано/.test(reply()),chips(),$('chatRevoke')]", [0, true, ['Спробувати без ШІ'], null]);
     await say('зроби бас теплішим');
     await is("[calls.length,!!card('consent')]", [0, true], 'asked again after a refusal');
     await click('consentYes', "card('edit')");
@@ -391,7 +396,7 @@ async function hosted() {
     assert.match(await E("$('chatConsent').textContent"), /Groq: ноти незаблокованих MIDI-доріжок.*номери й ролі.*Без назв, імен, текстів пісень та аудіо/);
     await is("calls.map(c=>c[0])", ['assistant'], 'no notes before the consent');
     await click('consentRules', "card('parts')");
-    await is("[calls.length,/правила студії/.test(card('parts').textContent),producerConsent.has('" + groq + "','parts')]", [1, true, false]);
+    await is("[calls.length,/без ШІ/.test(card('parts').textContent),producerConsent.has('" + groq + "','parts')]", [1, true, false]);
     await click('partSkip');
   });
 
@@ -639,7 +644,7 @@ async function hosted() {
     await click('editApply');
     await is("[p.tracks[1].vol,calls.map(c=>c[0])]", [.5, ['mix', 'mix/approve']]);
     await say('додай акорди', "card('parts')");
-    await is("[calls.length,/правила студії/.test(card('parts').textContent)]", [2, true], 'this model writes no notes, so the rules do');
+    await is("[calls.length,/без ШІ/.test(card('parts').textContent)]", [2, true], 'this model writes no notes, so the rules do');
     await click('partSkip');
     await open(qwen, []);
     await say('тихіше');

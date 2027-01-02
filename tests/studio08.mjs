@@ -139,23 +139,21 @@ async function reload(send,wait) {
 export async function checkAuth(E,send,wait,size) {
   assert.equal(await E('document.documentElement.lang'),'uk');
   await E(`$('mode').click();$('access').elements.name.value='Студія';$('language').click()`);
-  await wait(`$('googleHint').textContent.includes('redirect URL') && !$('apple')`);
-  assert.ok(await E(`$('access').elements.name.value==='Студія' && $('mode').textContent.includes('Sign in') &&
-    $('google').textContent==='Continue with Google'`),'registration form switch');
+  await wait(`$('mode').textContent.includes('Sign in')`);
+  assert.ok(await E(`$('access').elements.name.value==='Студія' && $('mode').textContent.includes('Sign in')`),'registration form switch');
   await size(320,640);
   const languageGeometry=await E(`(()=>{const r=$('language').getBoundingClientRect(),s=document.querySelector('.hm-access').getBoundingClientRect(),row=$('language').parentElement.getBoundingClientRect();return {right:r.right,width:r.width,innerWidth,left:r.left,top:r.top,bottom:r.bottom,text:$('language').textContent,section:{left:s.left,right:s.right,width:s.width},row:{left:row.left,right:row.right,width:row.width}}})()`);
   assert.ok(languageGeometry.right<=languageGeometry.innerWidth,JSON.stringify(languageGeometry));
   await size(1440,950);
   await E('window.previousDocument=true');
   await reload(send,wait);
-  await wait(`$('googleHint')?.textContent.includes('redirect URL')`);
   assert.equal(await E('document.title'),'Universal Studio 0.18 · Local');
   assert.equal(await E(`document.querySelector('.hm-access h2').textContent`),'Sign in to Studio');
 }
 
 export async function checkEditor(E,send,wait) {
   assert.ok(await E(`$('play').title.includes('Play') && $('save').textContent==='Saved locally' &&
-    $('chatModel').options[0].text.includes('Studio rules') && document.querySelector('.tabs').innerText.includes('Piano roll')`),'English editor');
+    $('chatModel').options[0].text.includes('without AI') && document.querySelector('.tabs').innerText.includes('Piano roll')`),'English editor');
   await E(`window.previousDocument=true`);
   await reload(send,wait);
   await wait(`document.querySelector('.hm-open')`);
@@ -268,7 +266,7 @@ export async function checkOffline(E,send,wait,size) {
     document.querySelector('.trackPick').title==='Студія <img>' && !document.querySelector('#app img') &&
     $('chatInput').value==='Приспів <img>' && p.lyrics[0]==='Зберегти'`),'user content');
   await E(`exportsPanel()`);
-  assert.match(await E(`$('modal').innerText`),/Check mix/);
+  assert.match(await E(`$('modal').innerText`),/Measure loudness/);
   await E(`$('modal').close();navTo('library')`);
   assert.ok(await E(`$('main').innerText.includes('Sound library') && $('list').innerText.includes('Kick')`));
 }

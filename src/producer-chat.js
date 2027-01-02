@@ -4,7 +4,7 @@ import { coProducer } from './coproducer.js';
 import { language, tr } from './i18n.js';
 import { recall } from './io.js';
 import { openProject } from './panels.js';
-import { assistantSnapshot, mixSnapshot, nextSteps, readWish, talkChanges, talkMoved, validateMix } from './offline-core.ts';
+import { assistantSnapshot, firstWishes, mixSnapshot, nextSteps, readWish, talkChanges, talkMoved, validateMix } from './offline-core.ts';
 import { producerActions } from './producer-actions.js';
 import { producerBeat } from './producer-beat.js';
 import { producerConsent } from './producer-consent.js';
@@ -13,7 +13,7 @@ import { producerJobs } from './producer-jobs.js';
 import { producerParts } from './producer-parts.js';
 import { producerSounds } from './producer-sounds.js';
 import { producerTalk } from './producer-talk.js';
-import { documentStore, editHistory, hosted, sessionState } from './state.js';
+import { documentStore, editHistory, editorSelection, hosted, sessionState } from './state.js';
 import { fail } from './ui.js';
 
 // The chat with the producer: one prompt, one turn at a time and a queue. A turn finds out what the user wants, by the
@@ -251,13 +251,13 @@ const producerChat = (() => {
     try {plan=producerJobs.localPlan(y.text,y.target);}
     catch(e) {
       const helper=freeModel();
-      y.say(e.message+"\n"+(helper?t("Правила студії знають лише прості слова. Модель ШІ зрозуміє вільне побажання або запитання, це коштує 1 кредит.","The studio rules know simple words only. An AI model understands a free wish or a question, it costs 1 credit."):
+      y.say(e.message+"\n"+(helper?t("Без ШІ студія знає лише прості слова. Модель ШІ зрозуміє вільне побажання або запитання, це коштує 1 кредит.","Without AI the studio knows simple words only. An AI model understands a free wish or a question, it costs 1 credit."):
         hosted?t("Для вільних побажань і запитань потрібна модель ШІ, а зараз жодна не доступна.","Free wishes and questions need an AI model, and none is available now."):
           t("Для вільних побажань і запитань потрібна модель ШІ: вона працює лише в серверній студії після входу.","Free wishes and questions need an AI model: it works only in the server studio after signing in.")));
-      y.next([...(helper?[{label:t("Запитати модель ","Ask the model ")+coProducer.modelName(helper),model:helper,text:y.text}]:[]),{label:t("Що вміють правила?","What can the rules do?"),plan:[{op:"rules"}]}]);
+      y.next([...(helper?[{label:t("Запитати модель ","Ask the model ")+coProducer.modelName(helper),model:helper,text:y.text}]:[]),{label:t("Що можна без ШІ?","What works without AI?"),plan:[{op:"rules"}]}]);
       return;
     }
-    return producerJobs.replacement(y,plan,t("Правки за правилами студії","Edits by the studio rules"));
+    return producerJobs.replacement(y,plan,t("Правки без ШІ","Edits without AI"));
   }
   const freeModel=()=>coProducer.engineView().groups.flatMap(g=>g.items).find(m=>m.enabled&&coProducer.modelAvailable(m.id,"assistant")&&!coProducer.paid(m.id))?.id;
 
@@ -332,8 +332,8 @@ const producerChat = (() => {
     await mix.run();
   }
   function declined(y) {
-    y.say(t("Без дозволу нічого не надіслано. Правила студії працюють без мережі: виберіть їх у списку під полем.","Nothing was sent without your permission. The studio rules work without the network: choose them in the list below the prompt."));
-    y.next([{label:t("Спробувати за правилами","Try it with the rules"),model:"rules",text:y.text}]);
+    y.say(t("Без дозволу нічого не надіслано. Можна й без дозволу: виберіть «Швидко, без ШІ» у списку під полем.","Nothing was sent without your permission. It also works without a permission: choose “Quick, without AI” in the list below the prompt."));
+    y.next([{label:t("Спробувати без ШІ","Try it without AI"),model:"rules",text:y.text}]);
   }
 
   // ---- what the panel calls ----
@@ -433,9 +433,9 @@ const producerChat = (() => {
   }
   function examples() {
     const {project}=documentStore, filled=project.tracks.some(lane=>lane.notes.length);
-    return filled?[t("Збалансуй доріжки","Balance the tracks"),t("Додай бас","Add bass"),t("Додай мелодію","Add a melody"),t("Зроби барабани живішими","Make the drums livelier"),t("Виміряй гучність","Measure the loudness"),t("Що є в цій пісні?","What is in this song?")]:
+    return filled?firstWishes(project,editorSelection.track).map(([uk,en])=>t(uk,en)):
       [t("Створи темний трап, 140 BPM, ля мінор","Create dark trap, 140 BPM, A minor"),t("Зроби спокійний lo-fi біт","Make a calm lo-fi beat"),t("Побудуймо пісню крок за кроком","Build the song step by step"),
-        t("Напиши барабани","Write drums"),t("Знайди звук: теплий бас","Find a sound: warm bass"),t("Імпортуй аудіо","Import audio")];
+        t("Напиши барабани","Write drums")];
   }
   const tips=()=>[
     t("Виберіть доріжку або кліп: чат працюватиме саме з ним.","Select a track or a clip: the chat works with it."),

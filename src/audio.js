@@ -786,7 +786,8 @@ function stop(reset = true, ring = 0) {
   } else if (reset) host.playback.cursor = host.resetPosition();
   host.onStop();
 }
-async function play(x = host.project(), from = host.playback.cursor, to = bars(x) * 16, cycle = null, audition = false, countIn = 0) {
+// `round`: the part goes round also when the loop of the transport is off, and its first pass has a click.
+async function play(x = host.project(), from = host.playback.cursor, to = bars(x) * 16, cycle = null, audition = false, countIn = 0, round = false) {
   stop(false);
   // Capture before sample loading so cancellation also restores a paused position.
   if (audition) previewCursor = host.playback.cursor;
@@ -809,7 +810,7 @@ async function play(x = host.project(), from = host.playback.cursor, to = bars(x
     scheduled = from,
     first = true,
     U = unit(x),
-    wrap = cycle !== null && host.playback.loop,
+    wrap = cycle !== null && (round || host.playback.loop),
     origin = from;
   // The position after `raw` steps: it waits for the first sound, and a loop goes back to its start.
   const place = (raw) => {
@@ -820,7 +821,7 @@ async function play(x = host.project(), from = host.playback.cursor, to = bars(x
   // effects that look ahead and the way through the device.
   const heard = () => heardAt(c, when + bus.delay), passed = () => performance.now() / 1000 - heard(), begin = steadyMoment();
   playing = true;
-  live = { bus, meter, split: lr, x, cycle, when, invalidateNotes: index.invalidate,
+  live = { bus, meter, split: lr, x, cycle, when, invalidateNotes: index.invalidate, near: index.candidates,
     position: () => Math.min(to, place(origin + passed() / U)),
     // For a display that moves on its own: the way in steps, the milliseconds of a step and the moment when the first
     // sound is heard, on the clock of the page.
@@ -851,11 +852,11 @@ async function play(x = host.project(), from = host.playback.cursor, to = bars(x
         end - offset,
         when + (scheduled - origin) * U,
         first,
-        host.playback.metro && (host.playback.click ?? true),
+        (host.playback.metro || round && !lap) && (host.playback.click ?? true),
         to,
         index,
       );
-      if (live.take) scheduleTake(c, x, bus, live.take, scheduled - offset, end - offset, when + (scheduled - origin) * U, lap);
+      for (const take of live.takes ?? []) scheduleTake(c, x, bus, take, scheduled - offset, end - offset, when + (scheduled - origin) * U, lap);
       scheduled = end;
       first = false;
       if (end === edge) {

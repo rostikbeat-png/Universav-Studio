@@ -112,7 +112,7 @@ async function checkHelp() {
         await E("refreshProject()");
         await wait("helpSubscriptions>=0");
         await E("helpSubscriptionsBaseline=helpSubscriptions;document.querySelector('.helpBtn').click()");
-        await wait("document.querySelectorAll('studio-help-dialog .ac-keys kbd').length===11");
+        await wait("document.querySelectorAll('studio-help-dialog .ac-keys kbd').length===12");
         assert.ok(await E(`$('modal').open && $('modal').querySelector('h2').textContent===tr('Робота у студії')
           && $('modal').querySelector('.ac-help').innerText.includes(language==='en'?'Toggle clip mute':'Вимкнути або увімкнути кліп')
           && $('modal').querySelector('.ac-help > small').innerText.includes(hosted?'SQLite':tr('Автономно · сховище браузера'))`));
@@ -150,15 +150,17 @@ try {
   }
   await send('Page.navigate',{url:origin+'/'});
   await wait(`document.querySelector('#mode')`);
-  await wait(`$('googleHint').textContent.includes('OAuth')`);
-  assert.ok(await E(`$('google').disabled && $('google').offsetWidth>0 && !$('apple') && !$('appleHint')`));
-  await checkStartPage(E,size);
+  assert.equal(await E('studio.actions.googleEnabled()'),false);
+  await new Promise(r=>setTimeout(r,200));
+  assert.ok(await E(`$('access') && !$('google') && !$('googleHint') && !$('apple') && !$('appleHint')`),'nothing about Google where it is not set up');
+  await checkStartPage(E,wait,size);
   await checkAuth(E,send,wait,size);
   const password = randomBytes(20).toString('hex');
   const login = `$('access').elements.email.value='a@studio.invalid';
     $('access').elements.password.value='${password}';$('access').requestSubmit()`;
-  await E(`$('mode').click();$('access').elements.name.value='Tester';${login}`);
+  await E(`$('demoPlay').click();$('mode').click();$('access').elements.name.value='Tester';${login}`);
   await wait(`document.querySelector('#newLocal')`);
+  assert.equal(await E('playing'),false,'the beat of the start page ends with the page');
   await checkHelp();
   await send('Page.navigate',{url:'about:blank'});
   await wait(`location.href === 'about:blank'`);

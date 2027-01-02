@@ -9,12 +9,17 @@ const card = "document.querySelector('.hm-card[data-id]')";
 const cyrillic = text => /[А-Яа-яІіЇїЄєҐґ]/.test(text);
 
 // The page of a visitor: what the studio is, the form, the drawing, both languages.
-export async function checkStartPage(E, size) {
+export async function checkStartPage(E, wait, size) {
   const is = checker(E);
   await is("[document.querySelector('.hm-pitch h1').textContent,document.querySelectorAll('.hm-pitch li').length,document.querySelectorAll('.hm-parts h2').length]",
     ['Музична студія у браузері', 4, 4]);
   await is("[document.querySelector('.hm-studio').getAttribute('role'),document.querySelector('.hm-studio').getAttribute('aria-label').length>20]", ['img', true]);
-  await is("[...document.querySelectorAll('.hm-start a')].map(a=>a.getAttribute('href'))", ['/offline'], 'no links to pages that do not exist');
+  await is("[...document.querySelectorAll('.hm-start a')].map(a=>a.getAttribute('href'))", ['/offline', '/offline#wish-0', '/offline#wish-1', '/offline#wish-2', '/offline#wish-3', '/offline#beat'], 'no links to pages that do not exist');
+  // The picture plays before the sign-in: the sounds are in the page itself.
+  await E("$('demoPlay').click()");
+  await wait("playing && live && document.querySelectorAll('.hm-studio [data-now]').length>1");
+  await E("$('demoPlay').click()");
+  await is("[playing,document.querySelectorAll('.hm-studio [data-now]').length]", [false, 0]);
   await is("[language,$('language').textContent,$('language').title]", ['uk', 'EN', 'Перейти на англійську · English']);
   await E("$('access').elements.email.value='typed@studio.invalid';$('language').focus();$('language').click()");
   await is("[language,$('language').textContent,document.activeElement===$('language'),$('access').elements.email.value]",
@@ -53,7 +58,7 @@ export async function checkPeople(E, send, wait, size) {
   // A new visitor asked for a project, so the templates open after the registration.
   await E(`$('begin').click();enter('ann@studio.invalid','${secret}','Ann')`);
   await wait("$('modal').open && document.querySelector('[data-template=house]')");
-  await is("[...document.querySelectorAll('[data-template]')].map(b=>b.dataset.template)", ['blank', 'hiphop', 'trap', 'lofi', 'house', 'ambient', 'song']);
+  await is("[...document.querySelectorAll('[data-template]')].map(b=>b.dataset.template)", ['hiphop', 'trap', 'lofi', 'house', 'ambient', 'song', 'producer', 'blank']);
   await E("window.drawn=studio.actions.templatesView().find(t=>t.id==='house').lanes.join();document.querySelector('[data-template=house]').click()");
   await wait("$('arr')");
   await is("[p.name,p.tracks.some(t=>t.notes.length>0)]", ['House трек', true], 'a template is a real project');
@@ -125,6 +130,11 @@ export async function checkPeople(E, send, wait, size) {
   await is('p.bpm', 99);
   await E(`window.confirm=()=>true;studio.actions.leaveProject('${house}')`);
   await wait("localDesk.rows().every(r=>!r.shared)");
+  await signOut();
+  // On the public site a wish waits for the sign-in. A model may read it there, so the user sends it.
+  await E(`studio.actions.signInFor('wish-1');enter('ben@studio.invalid','${secret}')`);
+  await wait("$('arr') && $('chatInput')?.value==='Темний треп у ре мінорі на 16 тактів'");
+  await is("[document.activeElement===$('chatInput'),document.querySelectorAll('.pc-user').length,p.tracks.every(t=>!t.notes.length),sessionStorage.length]", [true, 0, true, 0]);
   await signOut();
 
   // The account of Ann

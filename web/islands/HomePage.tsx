@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { HomeSection, ProjectCard, TrashRow } from '../home';
-import { ArrangementMap } from '../ArrangementMap';
+import { ArrangementMap, type MapLane } from '../ArrangementMap';
 import { Menu, type MenuItem } from '../Menu';
 import { studio } from '../studio';
 import { IconButton, StudioIcon } from '../StudioIcon';
@@ -27,7 +27,8 @@ function Card({ row, hosted }: { row: ProjectCard; hosted: boolean }) {
   const play = row.playing ? tr("Зупинити") : tr("Прослухати");
   return <article className={row.current ? 'hm-card current' : 'hm-card'} data-id={row.id}>
     <button className="hm-open" onClick={() => void actions.projectAction(row.id, 'open')}>
-      <span className="hm-picture">{row.lanes.some(([, marks]) => marks.includes('1')) ? <ArrangementMap lanes={row.lanes} /> : <small>{tr("Ще немає нот")}</small>}</span>
+      <span className="hm-picture">{row.lanes.some(([, marks]) => marks.includes('1')) ? <ArrangementMap lanes={row.lanes} /> : <small>{tr("Ще немає нот")}</small>}
+        {row.heard && <i id="trialLine" />}</span>
       <b className="hm-name">{row.name}</b>
       <span className="hm-facts">{row.key && <i>{row.key}</i>}<i>{row.meter}</i><i>{row.bpm} BPM</i><i>{row.duration}</i></span>
       <small className="hm-date">{row.updated}</small>
@@ -46,16 +47,21 @@ function Card({ row, hosted }: { row: ProjectCard; hosted: boolean }) {
   </article>;
 }
 
-function NewCard() {
-  return <div className="hm-card hm-new">
-    <button id="newLocal" onClick={() => void actions.newProject()}>
-      <span className="hm-picture"><StudioIcon name="plus" size={30} /></span>
-      <b className="hm-name">{tr("Новий проєкт")}</b><small>{tr("Порожній, одразу у студії")}</small>
-    </button>
-    <button id="templates" className="hm-second" onClick={actions.showTemplates}>
-      <StudioIcon name="list-music" size={16} />{tr("Почати з шаблону")}
-    </button>
-  </div>;
+// Three ways to begin. On the first visit they are large and have pictures, later they are the first card of the shelf.
+function Doors({ sample }: { sample: MapLane[] | null }) {
+  const doors = [
+    { id: 'templates', icon: 'list-music', title: tr("Почати з біта"), text: tr("Послухайте кілька бітів і відкрийте той, що сподобався"),
+      open: actions.showTemplates, picture: sample && <ArrangementMap lanes={sample} /> },
+    { id: 'tellProducer', icon: 'sparkles', title: tr("Розказати продюсеру"), text: tr("Опишіть ідею словами, він запропонує варіанти"),
+      open: () => void actions.tellProducer(), picture: <span className="hm-bubble">{tr("Темний треп, 140 BPM")}</span> },
+    { id: 'newLocal', icon: 'plus', title: tr("Новий проєкт"), text: tr("Почати з порожніх доріжок"),
+      open: () => void actions.newProject(), picture: <StudioIcon name="plus" size={30} /> },
+  ] as const;
+  return <div className={sample ? 'hm-doors hm-first' : 'hm-card hm-doors'}>{doors.map(({ id, icon, title, text, open, picture }) =>
+    <button key={id} id={id} className="hm-door" onClick={open}>
+      {sample ? <span className="hm-picture">{picture}</span> : <StudioIcon name={icon} size={18} />}
+      <b className="hm-name">{title}</b><small>{text}</small>
+    </button>)}</div>;
 }
 
 function TrashButton({ id, purge }: { id: string; purge: boolean }) {
@@ -123,7 +129,7 @@ export function HomePage() {
       {tr("Не вдалося оновити список. Попередні дані збережено. Натисни Оновити.")}</p>}
     {section === 'trash' ? <Trash rows={view.trash} state={view.trashState} hosted={view.hosted} />
       : <div id="shelf" className={view.compact ? 'hm-shelf hm-rows' : 'hm-shelf'} aria-busy={view.listState === 'loading'}>
-        {section === 'mine' && <NewCard />}
+        {section === 'mine' && <Doors sample={view.sample} />}
         {rows.map(row => <Card key={row.id} row={row} hosted={view.hosted} />)}
       </div>}
     {section !== 'trash' && !rows.length && (search.trim() ? <p className="hm-empty">{tr("Нічого не знайдено")}</p>

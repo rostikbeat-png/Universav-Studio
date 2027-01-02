@@ -132,7 +132,7 @@ const coProducer = (() => {
   function engineView() {
     const ai=info(), quota=hosted?localDesk.profile().quota:null;
     return {
-      current:model, hosted, groups:modelOptions(ai), about:model?modelNote(model,ai)?.about||"":t("Правила працюють на цьому комп’ютері, нічого не надсилають і не коштують кредитів.","The rules work on this computer, send nothing and cost no credits."),
+      current:model, hosted, groups:modelOptions(ai), about:model?modelNote(model,ai)?.about||"":t("Працює на цьому комп’ютері, нічого не надсилає і не коштує кредитів. Розуміє прості слова.","Works on this computer, sends nothing and costs no credits. It understands plain words."),
       unavailable:!!model&&!modelAvailable(model,"any",ai), reason:ai.reason?freeStatusText(ai.reason):"", notice,
       quota:quota&&{remaining:quota.remaining,daily:quota.daily},
       shared:Number.isInteger(ai.sharedRemaining)&&Number.isInteger(ai.sharedLimit)?{remaining:ai.sharedRemaining,limit:ai.sharedLimit}:null,
@@ -161,8 +161,8 @@ const coProducer = (() => {
     if (modelAvailable(saved,"any")) model = saved;
     else {
       const name = groupOf(saved)?.models.find(m=>m.id===saved)?.name || [...gptModels,...mixModels].find(id=>id===saved);
-      if (name) notice = t("Модель «"+name+"», яку ви обирали минулого разу, зараз недоступна. Працюють правила студії. Оберіть іншу модель у списку.",
-        "The model “"+name+"” you chose last time is not available now. The studio rules are active. Choose another model from the list.");
+      if (name) notice = t("Модель «"+name+"», яку ви обирали минулого разу, зараз недоступна. Вибрано «Швидко, без ШІ». Оберіть іншу модель у списку.",
+        "The model “"+name+"” you chose last time is not available now. “Quick, without AI” is chosen. Choose another model from the list.");
     }
   }
   // The rules must understand every setting. A model reads the text itself, so for it a setting from the text
@@ -205,7 +205,7 @@ const coProducer = (() => {
     const cfg = promptParams(input);
     // They know no artists, so a style without a genre needs a model.
     if (!cfg.genre && /(?:^|\s)(?:у|в) стил|(?:^|\s)як (?:у|в) |style of|sounds? like|type beat/i.test(input))
-      throw Error(t("Правила студії не знають виконавців. Назвіть жанр або оберіть у списку модель ШІ: вона зрозуміє.","The studio rules do not know artists. Name a genre or choose an AI model in the list: it will understand."));
+      throw Error(t("Без ШІ студія не знає виконавців. Назвіть жанр або оберіть у списку модель ШІ: вона зрозуміє.","Without AI the studio does not know artists. Name a genre or choose an AI model in the list: it will understand."));
     const genre = cfg.genre || fallbackGenre(input), index = originalGenres.indexOf(genre);
     const key = (cfg.key || (index===6?"C major":"D minor")).split(" ");
     const focus = ["ambient","cinematic strings","lo-fi"].includes(genre)?"atmosphere":

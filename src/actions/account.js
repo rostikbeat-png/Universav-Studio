@@ -1,10 +1,11 @@
 import { localDesk } from '../account.js';
-import { exportEverything, homeView, playTemplate, projectAction, saveProjectName, searchProjects, showSection,
-  showTemplates, sortProjects, startProject, switchProjectView, templatesView, trashAction, useTemplate } from '../home.js';
-import { toggleLanguage } from '../i18n.js';
+import { demoView, exportEverything, homeView, playDemo, playTemplate, projectAction, saveProjectName, searchProjects, showSection,
+  showTemplates, sortProjects, startProject, switchProjectView, tellProducer, templatesView, trashAction, useTemplate } from '../home.js';
+import { toggleLanguage, tr } from '../i18n.js';
 import { recall, save } from '../io.js';
 import { $, blankProject } from '../music.js';
 import { duplicate, snapshot } from '../panels.js';
+import { startWishes } from '../templates.js';
 import { openStems } from '../session.js';
 import { changeShare, leaveProject, shareView, sharing } from '../sharing.js';
 import { documentStore, editHistory, homeState, hosted } from '../state.js';
@@ -14,6 +15,9 @@ const accountControls = {
   // Signing in
   authView: () => localDesk.authView(),
   authMode: register => localDesk.authMode(register),
+  demoView: () => demoView(),
+  playDemo: () => playDemo(),
+  startWishes: () => startWishes.map(wish => tr(wish)),
   signInFor: next => localDesk.wish(next),
   signIn: values => localDesk.signIn(values),
   googleEnabled: async () => !!(await localDesk.api("auth/providers")).google,
@@ -50,9 +54,10 @@ const accountControls = {
   renamingName: () => homeState.renaming.name,
   saveProjectName: name => saveProjectName(name).catch(fail),
   newProject: async () => startProject(blankProject())?.catch(fail),
+  tellProducer: () => tellProducer().catch(fail),
   showTemplates: () => showTemplates(),
   templatesView: () => templatesView(),
-  playTemplate: id => playTemplate(id),
+  playTemplate: id => playTemplate(id).catch(fail),
   useTemplate: async id => useTemplate(id)?.catch(fail),
   returnToEditor: () => navTo("studio"),
   openStems: () => openStems(),

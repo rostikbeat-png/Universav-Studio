@@ -55,8 +55,12 @@ const server = `
     return json({error:'unexpected '+path},404);
   };`;
 const helpers = `
-  window.heard=[];previewPart=(x,a,b)=>heard.push([x.tracks.map(t=>t.notes.length),a,b]);
-  window.kinds=()=>[...document.querySelectorAll('.beatSteps li')].map(e=>e.className);0`;
+  window.heard=[];window.realPreview=previewPart;window.fakePreview=(x,a,b)=>heard.push([x.tracks.map(t=>t.notes.length),a,b]);previewPart=fakePreview;
+  window.rows=()=>[...document.querySelectorAll('.beatMap > div:not(.beatMapLine)')];
+  window.maps=()=>rows().map(e=>e.querySelectorAll('svg path').length?1:0);
+  // The three requests as the small picture shows them, two rows each. The list of steps says the same when it is there.
+  window.kinds=()=>{const at=rows().map(e=>e.className),steps=[[0,5],[1,2],[3,4]].map(([a,b])=>at[a]===at[b]?at[a]:at[a]+' and '+at[b]),
+    list=[...document.querySelectorAll('.beatSteps li')].map(e=>e.className);return list.length&&list.join()!==steps.join()?{steps,list}:steps};0`;
 
 const dir = mkdtempSync(resolve('tests/chrome-'));
 try {
@@ -100,7 +104,7 @@ try {
 
     await check('the plan offers both ways, and the consent says what leaves the computer', async () => {
       await open();
-      await is("[$('planModel').textContent,$('planRules').textContent]", ['Модель напише ноти · 3 кр.', 'Створити за правилами · 0 кр.']);
+      await is("[$('planModel').textContent,$('planRules').textContent]", ['Модель напише ноти · 3 кр.', 'Швидка версія без ШІ']);
       await shot('beat-plan.png');
       await E("$('planModel').click()");
       await wait("$('chatConsent')");
@@ -123,12 +127,27 @@ try {
           ['beat,consent,model,prompt', router, 'external-free-beat-v2', 'зроби біт у стилі Travis Scott 64 bars', step, roles, true]));
       await is("new Set(calls.slice(1).map(c=>c[1].request)).size", 3);
       await is("[kinds(),quota.remaining]", [['done', 'done', 'done'], 4]);
+      await is("maps()", [1, 1, 1, 1, 1, 1], 'every part has its notes in the small picture');
+      await is("(()=>{const a=$('chatLog').getBoundingClientRect();return [document.querySelector('.beatMap'),$('beatListen')].map(e=>{const r=e.getBoundingClientRect();return r.top>=a.top&&r.bottom<=a.bottom})})()",
+        [true, true], 'a finished beat is shown from its first line');
+      const moves = "getComputedStyle(document.querySelector('.beatMap svg').parentElement).animationName";
+      await is(moves, 'beat-in', 'new notes draw themselves in');
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+      await is(moves, 'none', 'not for those who asked for less motion');
+      await send('Emulation.setEmulatedMedia', { features: [] });
       await is("[...document.querySelectorAll('.beatSounds')].map(e=>e.textContent)",
         ['Звуки: Набір бум-беп · Кабаса і тамбурин', 'Звуки: Різ-бас · Піаніно', 'Звуки: Флейта · М’який пад']);
       await shot('beat-ready.png');
       await same();
       await E("$('beatListen').click();[...document.querySelectorAll('.beatListen button')].at(-1).click()");
       await is("[heard.map(h=>[h[1],h[2]]),heard.every(h=>h[0].slice(0,6).every(n=>n>0))]", [[[0, 512], [448, 512]], true]);
+      // With real sound: a line runs over the small picture, here from bar 29 of 32. The open song is not what is heard, so it stays dark.
+      await E("previewPart=realPreview;[...document.querySelectorAll('.beatListen button')].filter(b=>/29$/.test(b.textContent))[0].click()");
+      await wait("playing&&live&&$('trialLine')?.style.transform");
+      await is(`(()=>{const line=$('trialLine'),at=new DOMMatrix(getComputedStyle(line).transform).m41/line.offsetWidth;
+        return [at>=.87&&at<1,Math.abs(at-live.position()/512)<.03,document.querySelectorAll('.region[data-now],.ghostClip').length]})()`, [true, true, 0]);
+      await E("stop();previewPart=fakePreview;0");
+      await is("$('trialLine')", null, 'the line goes away with the sound');
       await E("$('beatSave').click()");
       await wait("/Створено «/.test(told())");
       await is("[saved.length-before[2],saved.at(-1).bpm,saved.at(-1).tracks[0].notes.map(n=>[n.s,n.n]).slice(0,2),p.bpm,p.name!=='My song',calls.length]", [1, 142, [[64, 36], [128, 36]], 142, true, 4]);
@@ -159,6 +178,8 @@ try {
       await wait('calls.length===4');
       await wait("$('beatCountdown')");
       await is("[kinds(),$('beatListen').textContent]", [['done', 'waiting', 'todo'], "Послухати, що вже є"]);
+      // The rows are in the order of the tracks: drums and percussion are written first.
+      await is("maps()", [1, 0, 0, 0, 0, 1], 'only what the model has written is drawn');
       await E("heard.length=0;$('beatListen').click()");
       await is("[heard[0][0][0]>0,heard[0][0].slice(1,5)]", [true, [0, 0, 0, 0]], 'only what is written');
       await E("$('beatPause').click()");
@@ -193,7 +214,33 @@ try {
       await E("reply={};$('beatSave').click()");
       await wait("/Створено «/.test(told())");
       await is("[saved.at(-1).tracks[0].notes[0].s,saved.length-before[2]]", [66, 1]);
-      assert.match(await E("saved.at(-1).log.at(-1)"), /За правилами студії: Мелодія \+ Атмосфера$/);
+      assert.match(await E("saved.at(-1).log.at(-1)"), /Без ШІ: Мелодія \+ Атмосфера$/);
+    });
+
+    await check('a beat that is finished in a closed chat waits with its first line, messages above it stay in place', async () => {
+      const held = "gate=null;reply.beat=async(body,json)=>{if(body.beat.step===2)await new Promise(r=>gate=r);quota.remaining--;return json({model:body.model,parts:parts(body.beat.step)})};0";
+      const seen = "(()=>{const a=$('chatLog').getBoundingClientRect();return [document.querySelector('.beatMap'),$('beatListen')].map(e=>{const r=e.getBoundingClientRect();return r.height>0&&r.top>=a.top&&r.bottom<=a.bottom})})()";
+      await open();
+      await E(held);
+      await begin();
+      await wait('gate');
+      await E("press('Згорнути')");
+      await is("$('aside').offsetWidth", 0);
+      await E('gate()');
+      await wait("$('beatSave')");
+      await E('producerToggle()');
+      await is(seen, [true, true], 'after the panel is opened');
+      await open();
+      await E(held);
+      await begin();
+      await wait('gate');
+      // The card is far below what the user reads.
+      await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 560, deviceScaleFactor: 1, mobile: false });
+      await E("$('chatLog').scrollTop=0;new Promise(r=>setTimeout(r,200))");
+      await E('gate()');
+      await wait("$('beatSave')");
+      await is("[$('chatLog').scrollTop,$('beatCard').getBoundingClientRect().top>$('chatLog').getBoundingClientRect().bottom]", [0, true]);
+      await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 950, deviceScaleFactor: 1, mobile: false });
     });
 
     await check('facts from Wikipedia: the name of the plan, only after the consent, never a reason to fail', async () => {

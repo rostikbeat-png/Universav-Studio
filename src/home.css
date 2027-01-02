@@ -1,8 +1,8 @@
 /* The start page, the projects and their dialogs. Colours come from tokens.css. */
 
-.hm-bar { height:var(--bar-height); padding:0 24px; justify-content:space-between; gap:12px; background:var(--bg); border-bottom:1px solid var(--line); flex:none }
+.hm-bar { flex-wrap:nowrap; height:var(--bar-height); padding:0 24px; justify-content:space-between; gap:12px; background:var(--bg); border-bottom:1px solid var(--line); flex:none }
 .hm-brand { display:flex; align-items:center; gap:10px; min-width:0 }
-.hm-brand span { display:grid; place-items:center; width:32px; height:32px; border-radius:var(--round-small); background:var(--navy); border:1px solid var(--navy-line); color:var(--ac) }
+.hm-brand span { flex:none; display:grid; place-items:center; width:32px; height:32px; border-radius:var(--round-small); background:var(--navy); border:1px solid var(--navy-line); color:var(--ac) }
 .hm-brand strong { font-size:15px; font-weight:650; letter-spacing:-.3px; white-space:nowrap }
 .hm-barTools { display:flex; align-items:center; gap:6px; min-width:0 }
 .hm-barTools button { min-height:34px; font-size:13px }
@@ -13,10 +13,10 @@
 .hm-account b { font-weight:600; max-width:160px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 
 /* Controls of these pages. #app outweighs the older rules of the editor. */
-#app :is(.hm-page,.hm-start) :is(button,select,input):not(:where(.hm-open,#newLocal,.language)) { border-radius:var(--round-small); font-size:13px }
+#app :is(.hm-page,.hm-start) :is(button,select,input):not(:where(.hm-open,.hm-door,.language)) { border-radius:var(--round-small); font-size:13px }
 #app :is(.hm-page,.hm-start) :is(select,input) { background:var(--field); border:1px solid var(--line); min-height:36px }
-#app :is(.hm-page,.hm-start) button:not(:where(.primary,.ghost,.hm-open,#newLocal,.square,.on)) { background:var(--card); border:1px solid var(--line) }
-#app :is(.hm-page,.hm-start) button:not(:where(.primary,.hm-open,#newLocal)):hover:enabled { background:var(--hover); border-color:var(--edge) }
+#app :is(.hm-page,.hm-start) button:not(:where(.primary,.ghost,.hm-open,.hm-door,.square,.on)) { background:var(--card); border:1px solid var(--line) }
+#app :is(.hm-page,.hm-start) button:not(:where(.primary,.hm-open,.hm-door)):hover:enabled { background:var(--hover); border-color:var(--edge) }
 #app :is(.hm-page,.hm-start) .primary, .hm-rename .primary, #modal .hm-rename .primary { background:var(--accent); border:1px solid var(--accent); color:#fff; font-weight:650 }
 #app :is(.hm-page,.hm-start) .primary:hover:enabled, #modal .hm-rename .primary:hover { background:color-mix(in srgb,var(--accent) 86%,#fff) }
 #app .hm-page button.danger { color:var(--danger) }
@@ -58,23 +58,41 @@
 #app .hm-controls .square, #modal .hm-controls .square { width:34px; min-width:34px; height:34px; min-height:34px; padding:0; border-radius:var(--round-small); color:var(--ink); background:var(--raised); border:1px solid var(--edge) }
 #app .hm-controls .square:hover, #modal .hm-controls .square:hover { background:var(--hover) }
 #app .hm-controls .square.on, #modal .hm-controls .square.on { background:var(--navy); border-color:var(--navy-line); color:var(--ac) }
+/* Not always: a picture with a place of its own would lie over the focus ring of its button. */
+.hm-picture:has(#trialLine) { position:relative }
 .hm-picture small { color:var(--muted) }
 .hm-new .hm-picture { color:var(--ac) }
 .hm-new small { grid-column:1/-1 }
-.hm-second { margin:0 10px 10px }
+/* Three ways to begin: rows of the first card, or three cards of a page that has no projects yet. */
+.hm-door { display:grid; text-align:left; white-space:normal; border-radius:0 }
+.hm-door:active { transform:none }
+.hm-card > .hm-door { flex:1; grid-template-columns:auto minmax(0,1fr); gap:1px 12px; align-content:center; justify-items:start; padding:10px 14px; background:transparent; border:0; border-top:1px solid var(--line) }
+.hm-card > .hm-door:first-child { border-top:0 }
+.hm-card > .hm-door svg { grid-row:1/3; align-self:center; color:var(--ac) }
+.hm-door .hm-name { grid-column:auto }
+.hm-door small { line-height:1.4 }
+.hm-door:hover:enabled { background:var(--card) }
+.hm-first { grid-column:1/-1; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px }
+.hm-first .hm-door { grid-template-columns:minmax(0,1fr); align-content:start; gap:4px; padding:0 18px 20px; background:var(--surface); border:1px solid var(--line); border-radius:var(--round); overflow:hidden }
+.hm-first .hm-door:hover { border-color:var(--edge) }
+.hm-first .hm-picture { height:168px; margin:0 -18px 12px; color:var(--ac) }
+.hm-first .hm-name { font-size:17px; white-space:normal }
+.hm-first small { font-size:13px }
+.hm-bubble { padding:10px 16px; border:1px solid var(--navy-line); border-radius:12px 12px 3px 12px; background:var(--navy); color:var(--ink); font-size:14px; font-weight:600 }
 
 .hm-shelf.hm-rows { grid-template-columns:1fr; gap:6px }
 .hm-shelf.hm-rows .hm-card { flex-direction:row; align-items:center; border-radius:var(--round-small) }
 .hm-shelf.hm-rows .hm-picture { grid-column:1; grid-row:1/3; width:120px; height:44px; margin:0; border:1px solid var(--line); border-radius:6px; overflow:hidden }
-.hm-shelf.hm-rows .hm-map { padding:4px }
-.hm-shelf.hm-rows .hm-new svg { height:20px }
-.hm-shelf.hm-rows :is(.hm-open,#newLocal) { grid-template-columns:120px minmax(0,1fr) auto; gap:2px 14px; padding:7px 10px; align-items:center; border-radius:0 }
-.hm-shelf.hm-rows :is(.hm-name,.hm-new small) { grid-column:2 }
+.hm-shelf.hm-rows .hm-map { padding:4px 0 }
+.hm-shelf.hm-rows .hm-open { grid-template-columns:120px minmax(0,1fr) auto; gap:2px 14px; padding:7px 10px; align-items:center; border-radius:0 }
+.hm-shelf.hm-rows .hm-open .hm-name { grid-column:2 }
+.hm-shelf.hm-rows .hm-door { align-self:stretch; border-top:0 }
+.hm-shelf.hm-rows .hm-door small { display:none }
+.hm-shelf.hm-rows .hm-door svg { grid-row:1 }
 .hm-shelf.hm-rows .hm-facts { grid-column:2 }
 .hm-shelf.hm-rows .hm-date { grid-column:3; grid-row:1/3 }
 .hm-shelf.hm-rows .hm-state { padding:0 8px; flex:none; max-width:34% }
 .hm-shelf.hm-rows .hm-controls { position:static; padding-right:8px }
-.hm-shelf.hm-rows .hm-second { margin:0 8px; flex:none }
 
 .hm-menu { position:fixed; inset:auto; margin:0; min-width:212px; padding:5px; background:var(--raised); color:var(--ink); border:1px solid var(--edge); border-radius:12px; box-shadow:0 12px 34px #000a }
 .hm-menu button, #app .hm-page .hm-menu button:enabled { display:flex; justify-content:flex-start; width:100%; min-height:34px; gap:10px; padding:6px 10px; background:transparent; border:0; font-size:13px; font-weight:500 }
@@ -105,10 +123,14 @@
 .hm-hero { display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:56px; align-items:center }
 .hm-pitch h1 { font-size:clamp(30px,4.4vw,50px); line-height:1.08; letter-spacing:-.035em; font-weight:680; margin:0 0 16px; text-wrap:balance }
 .hm-pitch > p { max-width:500px; font-size:16px; line-height:1.55; color:var(--sub); margin:0 0 24px }
-#app .hm-pitch .primary { min-height:44px; padding:10px 22px; font-size:15px }
+.hm-begin { display:flex; flex-wrap:wrap; align-items:center; gap:10px }
+#app .hm-pitch .hm-begin > * { min-height:44px; padding:10px 22px; font-size:15px }
+.hm-begin .offlineEntry { display:grid; place-items:center; border:1px solid var(--edge); border-radius:var(--round-small); background:var(--card); color:var(--ink); font-weight:600; text-decoration:none }
+.hm-begin .offlineEntry:hover { background:var(--hover) }
 .hm-pitch h2 { font-size:13px; font-weight:600; letter-spacing:0; color:var(--sub); margin:36px 0 10px }
 .hm-pitch ul { list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:8px }
-.hm-pitch li { padding:8px 13px; border:1px solid var(--navy-line); border-radius:12px 12px 12px 3px; background:var(--navy); font-size:13px }
+#app .hm-pitch li > * { display:block; min-height:0; padding:8px 13px; border:1px solid var(--navy-line); border-radius:12px 12px 12px 3px; background:var(--navy); color:var(--ink); font-size:13px; font-weight:500; line-height:1.4; text-decoration:none }
+#app .hm-pitch li > :hover { border-color:var(--ac) }
 .hm-access { display:flex; flex-direction:column; gap:10px; padding:22px; background:var(--surface); border:1px solid var(--line); border-radius:var(--round) }
 .hm-access h2 { font-size:18px; letter-spacing:-.3px }
 .hm-access form { display:flex; flex-direction:column; gap:12px }
@@ -117,9 +139,17 @@
 #app .hm-access button.primary { color:#fff }
 #app .hm-access button.ghost { color:var(--ac); min-height:34px; font-size:13px }
 .hm-access small { line-height:1.5 }
-.hm-access .offlineEntry { text-align:center; font-size:13px; font-weight:600; text-decoration:none; padding:6px }
-.hm-access .offlineEntry:hover { text-decoration:underline }
-.hm-frame { border:1px solid var(--edge); border-radius:var(--round); overflow:hidden; background:var(--bg) }
+.hm-demo { margin:0 }
+.hm-demo figcaption { display:flex; flex-wrap:wrap; justify-content:center; gap:4px 14px; margin-top:12px; text-align:center; font-size:13px; color:var(--sub) }
+.hm-demo figcaption a { font-weight:600 }
+.hm-frame { position:relative; border:1px solid var(--edge); border-radius:var(--round); overflow:hidden; background:var(--bg) }
+.hm-stage { position:relative }
+#app #demoPlay { position:absolute; z-index:1; top:7px; inset-inline:0; width:max-content; min-height:38px; margin:0 auto; padding:0 20px; border-radius:19px; background:var(--green); border-color:var(--green); color:var(--bg); font-size:14px; font-weight:700 }
+#app #demoPlay:hover { background:color-mix(in srgb,var(--green) 86%,#fff) }
+/* The place of the playhead: the eight bars of the timeline and of the notes below, without the bar between them. */
+.hm-line { position:absolute; left:17.708%; width:55%; top:14.444%; bottom:0; pointer-events:none;
+  clip-path:polygon(-9px 0,101% 0,101% 59.3%,-9px 59.3%,-9px 66.3%,101% 66.3%,101% 100%,-9px 100%) }
+.hm-line .strike { position:absolute; left:-3px; width:6px; margin:0; top:calc((1 + 55*var(--i))/462*100%); height:calc(53/462*100%) }
 .hm-parts { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:28px }
 .hm-parts svg { color:var(--ac) }
 .hm-parts h2 { font-size:15px; letter-spacing:-.2px; margin:12px 0 6px }
@@ -135,9 +165,7 @@
 .hm-studio .s-sub { fill:var(--sub) }
 .hm-studio .s-small { font-size:11px }
 .hm-studio .s-white { fill:#fff }
-.hm-studio .s-play { fill:var(--green) }
 .hm-studio .s-dark { fill:var(--bg) }
-.hm-studio .s-rec { fill:var(--danger) }
 .hm-studio .s-accent { fill:var(--accent) }
 .hm-studio .s-section, .hm-studio .s-user { fill:var(--navy); stroke:var(--navy-line) }
 .hm-studio .s-box { fill:var(--surface); stroke:var(--line) }
@@ -151,10 +179,14 @@
 .hm-studio .s-clip { fill:var(--clip-body); stroke:var(--clip-line) }
 .hm-studio .s-on { fill:none; stroke:var(--ink); stroke-width:2 }
 .hm-studio .s-head { fill:var(--clip-head) }
+.hm-studio [data-now] .s-clip { fill:var(--clip-lit) }
+.hm-studio [data-now] .s-head { fill:var(--head-lit) }
+.hm-studio .s-note[data-now] { fill:color-mix(in oklab,var(--clip) 45%,#fff) }
+.hm-studio .s-knob { fill:none; stroke:var(--edge); stroke-width:3.5; stroke-linecap:round }
+.hm-studio .s-turn { stroke:var(--ac) }
+.hm-studio .s-bar { opacity:1; stroke:var(--edge) }
 .hm-studio .s-notes { fill:none; stroke:var(--clip); stroke-width:3 }
-.hm-studio .s-wave { fill:none; stroke:var(--clip); stroke-width:2 }
 .hm-studio .s-note { fill:var(--clip) }
-.hm-studio .s-now { stroke:var(--green); stroke-width:2 }
 .hm-studio .s-key { fill:#cfd4dd }
 .hm-studio .s-black { fill:var(--raised) }
 .hm-studio .s-arrow { fill:none; stroke:#fff; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
@@ -162,6 +194,7 @@
 @media (max-width:980px) {
   .hm-hero { grid-template-columns:minmax(0,1fr); gap:32px }
   .hm-access { width:min(440px,100%) }
+  .hm-frame { padding-top:54px }
   .hm-parts { grid-template-columns:repeat(2,minmax(0,1fr)) }
 }
 @media (max-width:640px) {
@@ -175,17 +208,22 @@
   .hm-start main { padding:28px 16px 48px; gap:36px }
   .hm-access { width:100%; padding:18px 16px }
   .hm-parts { grid-template-columns:1fr; gap:22px }
-  /* The drawing keeps its size: the part with the tracks is shown. */
-  .hm-studio { width:760px; margin-left:0 }
+  /* The eight bars of the drawing fill the screen: without its rail on the left and the producer on the right. */
+  .hm-stage { width:146%; margin-left:-7% }
   .hm-shelf.hm-rows .hm-card { flex-wrap:wrap }
-  .hm-shelf.hm-rows :is(.hm-open,#newLocal) { grid-template-columns:72px minmax(0,1fr); flex:1 1 200px }
+  .hm-shelf.hm-rows .hm-open { grid-template-columns:72px minmax(0,1fr); flex:1 1 200px }
+  .hm-first { grid-template-columns:1fr }
+  .hm-first .hm-picture { height:104px }
   .hm-shelf.hm-rows .hm-picture { width:72px }
   .hm-shelf.hm-rows .hm-date { grid-column:2; grid-row:auto }
   .hm-shelf.hm-rows .hm-state { order:3; flex-basis:100%; max-width:none; padding:0 10px 8px }
-  .hm-shelf.hm-rows .hm-second { margin:0 8px 8px; flex:1 1 100% }
+  .hm-shelf.hm-rows .hm-door { flex:1 1 100% }
   .hm-trashRow > div { flex-basis:100% }
 }
+/* The logo alone: the line about the data needs the place. */
+@media (max-width:420px) { .homeHeader .hm-brand strong { display:none } }
 @media (pointer:coarse) {
+  #app .hm-pitch li > * { padding:12px 14px }
   .hm-menu button { min-height:42px }
   #app .hm-controls .square, #modal .hm-controls .square { width:40px; min-width:40px; height:40px; min-height:40px }
   .hm-controls { top:74px }

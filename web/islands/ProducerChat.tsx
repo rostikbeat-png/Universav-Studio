@@ -60,26 +60,36 @@ function Queue({ view }: { view: ChatView }) {
 
 export function ProducerChat() {
   const view = actions.chatView();
-  const box = useRef<HTMLElement>(null), log = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLElement>(null), log = useRef<HTMLDivElement>(null), beat = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState(false);
   // The place in the messages survives a new element: the shell of the page is sometimes built again.
   useLayoutEffect(() => {
     const node = log.current!, saved = actions.chatScrolled();
     node.scrollTop = !saved || saved.end ? node.scrollHeight : saved.top;
   });
+  // A long card begins at its first line.
+  const show = (card: HTMLElement) => card.scrollIntoView({ block: card.offsetHeight > log.current!.clientHeight ? 'start' : 'nearest' });
   useEffect(() => {
     if (!view.focus) return;
     actions.chatFocused();
     const card = box.current?.querySelector<HTMLElement>(`[data-card="${view.focus}"]`), now = document.activeElement;
     // Somebody who writes the next wish keeps the prompt.
     if (card && (now === document.body || box.current!.contains(now)) && !(now instanceof HTMLTextAreaElement && now.value)) card.focus({ preventScroll: true });
-    // A long card begins at its first line.
-    card?.scrollIntoView({ block: card.offsetHeight > log.current!.clientHeight ? 'start' : 'nearest' });
+    if (card) show(card);
   }, [view.focus]);
+  const state = view.beat?.state ?? 'none', stage = ['none', 'ready', 'stopped'].includes(state) ? state : 'work';
   const scroll = () => {
     const node = log.current!;
-    actions.chatScroll({ top: node.scrollTop, end: node.scrollHeight - node.scrollTop - node.clientHeight < 40 });
+    actions.chatScroll({ top: node.scrollTop, end: node.scrollHeight - node.scrollTop - node.clientHeight < 40, beat: stage });
   };
+  // A beat comes into view when its work starts, stops or is finished, unless the user reads something far above it.
+  // In a closed panel that waits until it is opened.
+  useEffect(() => {
+    const node = log.current!, card = beat.current, was = actions.chatScrolled()?.beat ?? 'none';
+    if (was === stage || !node.clientHeight) return;
+    if (card && (was === 'none' || card.getBoundingClientRect().top < node.getBoundingClientRect().bottom)) show(card);
+    scroll();
+  });
   const keys = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || view.state === 'idle' && !view.queue.length) return;
     e.preventDefault();
@@ -111,7 +121,7 @@ export function ProducerChat() {
       {view.trouble && <div className="pc-error" role="alert">{view.trouble} <button type="button" onClick={actions.chatReload}>{tr("Завантажити ще раз")}</button></div>}
       {!view.messages.length && !view.loading && <Welcome view={view} />}
       <ChatMessages messages={view.messages} />
-      {view.beat && <div className="pc-card"><ProducerBeat beat={view.beat} /></div>}
+      {view.beat && <div className="pc-card" ref={beat}><ProducerBeat beat={view.beat} /></div>}
     </div>
     <Queue view={view} />
     <ChatPrompt view={view} />

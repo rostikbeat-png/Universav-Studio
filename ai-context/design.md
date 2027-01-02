@@ -35,6 +35,24 @@ All colours come from `src/tokens.css`. Do not write a new colour in another fil
 
 While the song plays, the piano roll and the beat grid light what sounds now: the notes, their keys and the keys that the user holds (`lightNotes()` in `src/roll.js`). The light is a brighter colour of the track, never green.
 
+In the timeline a clip is brighter while the playhead is inside it, a note strikes the playhead in the colour of its track (louder is brighter), the icon of the track swells, and Play beats with the kick (`src/stage.js`). These lights are written in the frames that the playhead needs anyway: an animation of its own for every note made a large song a third more expensive to draw. With `prefers-reduced-motion` only the clips are lit.
+
+An option of the producer stands in the timeline as a ghost while it is heard: pale, dashed, with the word "Trying", so nobody takes it for a part of the song. A new part opens from left to right once, after "Add".
+
+Everything that plays shows where it is: a green line runs over the option of a part, over the map of a beat, over the card of a project or a template, and over the picture of the start page. The element is always `#trialLine` in the picture.
+
+The picture of the start page (`StudioPicture.tsx`) is drawn from the notes of a real beat, and Play on it plays those notes. Never draw notes there that are not in the song: the line under the picture promises it.
+
+## The first minutes
+
+- The start page lets a visitor in without an account: a button beside "Create a project", four wishes and the beat of the picture are links to `/offline`. A link names a wish by its number, never by its text. On the public site there is no offline page: the wishes ask to sign in, and the chosen one waits in the field of the producer.
+- What is not set up is not shown. The button of Google and its explanation are on the page only when they work; on the public site always, because nobody can come in there without them.
+- There are three ways to begin, always in this order: from a beat, with the producer, empty. Without projects they are three large cards, later the first card of the shelf; the dialog with the templates ends with the last two.
+- An empty project can be played at once: six pads over the timeline, by mouse, finger or the keys 1–6. Every touch fits the key. The pads disappear with the first note of the song and do not come back after "Hide".
+- A template plays under a resting mouse after 350 ms, like an option of the producer (`web/useHoverPlay.ts`). A finger and the keyboard have the button.
+
+A beat that a model writes has a small map in its card: a row in the colour of every part. The notes of an answer draw themselves in once, a line runs over the map while the beat is heard. While the model writes, the map is all that the card shows of the work; the list with the sounds and "Write again" comes when the work is finished or stopped. The card comes into view with its first line when the work starts, stops or is finished.
+
 ## Rules
 
 1. A box is `--surface`, a 1 px `--line` border and `--round`. No shadows inside the page, only below floating windows.
@@ -42,5 +60,5 @@ While the song plays, the piano roll and the beat grid light what sounds now: th
 3. Text 13 px, second text 12 px, never below 11 px. Names in sentence case. No capitals except units.
 4. Status is one grey line that says what happens now. An error says what happened and what to do. Never pretend that something worked.
 5. Every control works with the keyboard, has a name for screen readers and a visible focus. Animations stop with `prefers-reduced-motion`.
-6. The interface shows English. Every text has an entry in `src/english.js`.
+6. The interface shows English. Every text has an entry in `src/english.js`. Words are those of a musician: what works without a model is "without AI", never "rules", and a price stands only on what costs credits.
 7. A new part of the page has its own CSS file with one prefix for its classes. Do not add rules for the parts of others.

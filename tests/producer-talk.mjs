@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { nextSteps, talkChanges, talkContext, talkFits, talkLimits, talkMoved, talkPart, talkResult } from '../src/core/producer-talk.ts';
+import { readWish } from '../src/core/producer-wish.ts';
+import { firstWishes, nextSteps, talkChanges, talkContext, talkFits, talkLimits, talkMoved, talkPart, talkResult } from '../src/core/producer-talk.ts';
 import { createEditHistory } from '../src/core/edit-history.ts';
 import { talkPlaceExists, validTalk } from '../server/talk-protocol.ts';
 import { actionSchema, actionSnapshot } from '../server/action-protocol.ts';
@@ -155,5 +156,25 @@ assert.deepEqual(steps([drums, bass, chords, lead], { canMix: false }), ['measur
 assert.deepEqual(steps([{ ...drums, mute: true }, bass]), ['chords', 'mix'], 'a muted track is still a part of the song');
 assert.deepEqual(steps([{ ...drums, notes: [{ n: 36, s: 0, d: 1, v: 1, muted: true }] }]), ['drums'], 'silent notes are not');
 assert.equal(talkResult.test('applied: track 1 (drums) gain 80->65; +3 more'), true);
+
+// The first wishes: about the chosen track, then what the song needs. The studio understands them without a model.
+const wishesFor = (tracks, index) => firstWishes({ ...song, tracks }, index);
+const english = (tracks, index) => wishesFor(tracks, index).map(([, en]) => en), take = { ...lane(7, 'audio'), notes: [{ n: 60, s: 0, d: 16, v: 1, src: 'x' }] };
+assert.deepEqual(english([drums, bass], 1), ['Write another bass', 'Make the bass louder', 'Add chords', 'Balance the tracks']);
+assert.deepEqual(english([drums, lane(1, 'synth', 0)], 1), ['Add bass', 'Measure the loudness', 'What is in this song?'], 'no wish comes twice');
+assert.deepEqual(english([drums, take], 1).slice(0, 2), ['Make track 2 louder', 'Add reverb to track 2']);
+assert.deepEqual(english([{ ...drums, lock: true }, bass], 0), ['Add chords', 'Balance the tracks', 'Measure the loudness', 'What is in this song?'], 'a locked track');
+const kinds = [drums, bass, chords, lead, lane(4), lane(5, 'drum'), take];
+for (const notes of [true, false]) for (const [i, t] of kinds.entries()) {
+  const tracks = notes ? kinds : kinds.map((lane, j) => j === i ? { ...lane, notes: [] } : lane);
+  for (const pair of wishesFor(tracks, i)) for (const text of pair) {
+    const found = readWish(text, song.sections);
+    assert.equal(found.length, 1, text);
+    const { roles, role, track, amount } = found[0];
+    if (track) assert.equal(track, i + 1, text);
+    if (/^(?:Write|Make|Напиши|Перепиши|Зроби)/.test(text) && t !== take) assert.ok([role, ...(roles ?? [])].includes(['drums', 'bass', 'chords', 'lead', 'atmosphere', 'percussion'][i]), text);
+    if (amount !== undefined) assert.equal(amount, 25, text);
+  }
+}
 
 console.log('PASS conversation: the last requests in a small size, fixed words without names, the strict check, undo and redo, the next step');

@@ -1,5 +1,5 @@
 import { refreshProject } from './workspace.js';
-import { b64, bytes, previewPart, releaseSounds } from './audio.js';
+import { b64, bytes, releaseSounds, stop } from './audio.js';
 import { coProducer } from './coproducer.js';
 import { drawProducer } from './desktop.js';
 import { locale, tr } from './i18n.js';
@@ -7,7 +7,7 @@ import { adoptVersion, closeProject, conflictName, creationCurrent, download, ed
   projectFile, rec, refreshIdentity, requireCreationSource, showSaveNotice, status, switchTo } from './io.js';
 import { $, bank, blankProject, fingerprint, idsOf, uid } from './music.js';
 import { bars, projectAssetIds, qwenModels } from './offline-core.ts';
-import { projectPanel as hub, showTemplates, unusedName } from './home.js';
+import { projectPanel as hub, showTemplates, tellProducer, unusedName, wishOf } from './home.js';
 import { txt } from './session.js';
 import { documentStore, editorNavigation, editorSelection, hosted, sessionState } from './state.js';
 import { fail, modal, navTo, notify } from './ui.js';
@@ -193,6 +193,8 @@ const localDesk = (() => {
     outcome = "";
     rows = await api("projects");
     resetAtMidnight();
+    // The beat of the start page.
+    stop();
     documentStore.close(blankProject());
     releaseSounds();
     editorSelection.track = 3;
@@ -200,6 +202,7 @@ const localDesk = (() => {
     sessionState.saveState = "Чернетка · до першої зміни";
     refreshProject();
     if (next === "new") showTemplates();
+    if (wishOf(next)) await tellProducer(wishOf(next));
     if (next === "delete") {
       await openAccount("data");
       if (arrived !== "#auth-ok") $("err").textContent = tr("Вхід через Google не завершено. Спробуйте ще раз.");
@@ -407,10 +410,7 @@ const localDesk = (() => {
     }
     return file;
   }
-  async function preview(id) {
-    const x = active()?.id === id ? documentStore.project : (await load(id)).x;
-    previewPart(x,0,Math.min(64,bars(x)*16));
-  }
+  const song = async id => active()?.id === id ? documentStore.project : (await load(id)).x;
   const readyState = role => role === "listener" ? "Лише для слухання" : "Збережено · локально";
   async function open(id) {
     if(switching||rec?.state==="recording")return;
@@ -602,7 +602,7 @@ const localDesk = (() => {
   }
   setInterval(checkRevision,4500);
   return {auth,authMode,authView:()=>authView,wish,signIn,start,credits,storage,accountView,openAccount,renameUser,endSessions,changePassword,
-    deleteAccount,homeNotices,unsaved,schedule,flush,refresh,open,newProject,preview,rename,trash,copyProject,forget,logout,analyze,
+    deleteAccount,homeNotices,unsaved,schedule,flush,refresh,open,newProject,song,rename,trash,copyProject,forget,logout,analyze,
     report:()=>report,rescue,active,readOnly,api,soundBytes,fits,exportFile,rows:()=>rows,reloadRows,checkRevision,saveOriginal,
     profile:()=>user};
 })();

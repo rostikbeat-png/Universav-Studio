@@ -36,7 +36,9 @@ export type ChatCard = { id: string; open: boolean; live: boolean } & (
   | { kind: 'consent'; service: string; about: string; text: string; rules: boolean }
   | { kind: 'edit'; title: string; changes: Change[]; notDone: string[]; items: Pair[]; warnings: string[]; canListen: boolean; stale: boolean }
   | {
-    kind: 'parts'; title: string; replaced: number; rules: boolean; model: string; phrase: number; color: string; drum: boolean; target: string;
+    kind: 'parts'; title: string; replaced: number; rules: boolean; model: string; phrase: number;
+    // The option that is heard now, or -1.
+    heard: number; color: string; drum: boolean; target: string;
     items: { name: string; notes: Note[]; low: string; high: string }[]; cost: number; stale: boolean;
   }
   | { kind: 'plan'; arrangement: ArrangementPlan; model: string; notes: { credits: number; disabled: boolean; article: string; note: string } | null; stale: boolean }
@@ -64,6 +66,9 @@ export interface ProducerMessage {
   retry: boolean;
 }
 export type ChatMessage = UserMessage | ProducerMessage;
+
+// Where the user is in the messages. `beat`: what the chat has shown of a beat that a model writes, none, work, stopped or ready.
+export interface ChatPlace { top: number; end: boolean; beat: string }
 
 export interface ChatView {
   key: string;
@@ -115,8 +120,8 @@ export interface ProducerActions {
   chatRevoke(): void;
   chatEarlier(): void;
   chatReload(): void;
-  chatScroll(value: { top: number; end: boolean }): void;
-  chatScrolled(): { top: number; end: boolean } | null;
+  chatScroll(value: ChatPlace): void;
+  chatScrolled(): ChatPlace | null;
   chatFocused(): void;
   openChat(text: string): void;
   stopListening(): void;
@@ -145,6 +150,7 @@ export interface ArrangementPlan {
 }
 
 // A beat whose notes a model writes. It is in memory only until the user saves it.
+type BeatStep = 'done' | 'writing' | 'waiting' | 'todo' | 'rules';
 export interface BeatView {
   state: 'reading' | 'waiting' | 'writing' | 'stopped' | 'ready' | 'saving';
   busy: boolean;
@@ -155,7 +161,9 @@ export interface BeatView {
   // The time of the next request, 0 when nothing is awaited.
   until: number;
   stopping: boolean;
-  steps: { label: string; kind: 'done' | 'writing' | 'waiting' | 'todo' | 'rules'; note: string; sounds: string }[];
+  steps: { label: string; kind: BeatStep; note: string; sounds: string }[];
+  // The beat in small. `answer` counts the answers of the model for a part, `heard`: this beat plays now.
+  map: { bars: number; heard: boolean; rows: { label: string; kind: BeatStep; note: string; answer: number; color: string; drum: boolean; notes: Note[] }[] };
   // What Wikipedia says about the artist, or why there is nothing.
   about: { title: string; text: string; url: string } | null;
   alone: string;

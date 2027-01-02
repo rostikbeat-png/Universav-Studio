@@ -3,10 +3,11 @@ import { previewPart, stop } from './audio.js';
 import { coProducer } from './coproducer.js';
 import { language, tr } from './i18n.js';
 import { creationStamp, saveGeneratedProject } from './io.js';
-import { copy, fx, kit, limiter } from './music.js';
+import { colors, copy, fx, kit, limiter } from './music.js';
 import { aiTasks, applyBeat, applyBeatSounds, beatFacts, beatSounds, beatSteps, freeEngines,
   partRoles, validateBeat } from './offline-core.ts';
 import { hosted } from './state.js';
+import { heardOption, tryOn } from './trial.js';
 import { notify } from './ui.js';
 
 // A whole beat by a model. After an approved plan the model writes six parts in three requests, one after another.
@@ -14,7 +15,7 @@ import { notify } from './ui.js';
 const producerBeat = (() => {
   const t=(uk,en)=>language==="en"?en:uk;
   // state: reading (Wikipedia), waiting (for the limit of a minute), writing, stopped, ready, saving.
-  let beat=null, timer=null, wake=null, done=null;
+  let beat=null, timer=null, wake=null, done=null, drawn=null;
   const busy=()=>!!beat&&["reading","waiting","writing","saving"].includes(beat.state);
   const refresh=()=>{for(const el of document.querySelectorAll("studio-producer,studio-producer-prompt"))el.refresh();};
   const engineOf=id=>freeEngines.find(e=>e.models.some(m=>m.id===id));
@@ -48,7 +49,7 @@ const producerBeat = (() => {
   function start({plan,brief,model,base,name="",onDone}) {
     if(beat||!coProducer.modelAvailable(model,"beat")||credits()<beatSteps.length)return false;
     done=onDone;
-    beat={plan,brief,model,base,user:localDesk.profile().id,parts:[],filled:false,error:"",state:"writing",step:0,until:0,name:name.trim(),about:null};
+    beat={plan,brief,model,base,user:localDesk.profile().id,parts:[],filled:false,error:"",state:"writing",step:0,until:0,name:name.trim(),about:null,answers:beatSteps.map(()=>0)};
     begin();
     return true;
   }
@@ -83,6 +84,7 @@ const producerBeat = (() => {
           const result=await localDesk.api("beat","POST",{model:y.model,consent:aiTasks.beat.consent.external,prompt:y.brief,request:crypto.randomUUID(),beat:request});
           if(result.model!==y.model)throw Error(tr("Модель не збігається"));
           y.parts=[...request.written,...validateBeat({parts:result.parts},request).parts];
+          y.answers[step]++;
           i++;tries=1;
         } catch(e) {
           // The limit of a minute: the service says when to come again, and the refused request costs nothing.
@@ -121,7 +123,18 @@ const producerBeat = (() => {
   }
   function listen(from=0,rules=false) {
     if(!beat||beat.state==="saving"||!beat.parts.length)return;
-    previewPart(rules?copy(beat.base):song(),from*16,beat.plan.bars*16);
+    const x=rules?copy(beat.base):song();
+    previewPart(x,from*16,beat.plan.bars*16);
+    // The line runs over the map only when the map is what is heard.
+    if(!rules)tryOn({x,options:beat,index:0,track:-1,start:0,phrase:beat.plan.bars,other:true});
+  }
+  // The whole beat in small: a row of notes for every part. The notes of a new answer draw themselves in.
+  function map(steps) {
+    if(drawn?.parts!==beat.parts||drawn.filled!==beat.filled)drawn={parts:beat.parts,filled:beat.filled,tracks:beat.parts.length?song().tracks:[]};
+    return {bars:beat.plan.bars,heard:heardOption(beat)>=0,rows:partRoles.map((role,i)=>{
+      const step=beatSteps.findIndex(roles=>roles.includes(role));
+      return {label:coProducer.focusLabels()[role],kind:steps[step].kind,note:steps[step].note,answer:beat.answers[step],color:colors[i],drum:["drums","percussion"].includes(role),notes:drawn.tracks[i]?.notes??[]};
+    })};
   }
   async function save() {
     const y=beat;
@@ -130,7 +143,7 @@ const producerBeat = (() => {
     Object.assign(y,{state:"saving",error:""});refresh();
     try {
       const x=song(), rules=missing(), name=coProducer.modelName(y.model);
-      x.log.push(t("Ноти написала модель ","Notes written by the model ")+name+(rules.length?t(". За правилами студії: ",". By the studio rules: ")+rules.map(label).join(", "):""));
+      x.log.push(t("Ноти написала модель ","Notes written by the model ")+name+(rules.length?t(". Без ШІ: ",". Without AI: ")+rules.map(label).join(", "):""));
       const result=await saveGeneratedProject(x,creationStamp());
       end(result);
     } catch(e){y.state="ready";y.error=tr(e.message);refresh();}
@@ -141,7 +154,7 @@ const producerBeat = (() => {
   }
   function end(result) {
     const tell=done;
-    beat=done=null;
+    beat=done=drawn=null;
     tell?.(result);
     refresh();
   }
@@ -149,7 +162,7 @@ const producerBeat = (() => {
     if(!beat)return null;
     const {plan,model,state,step,parts,filled,error,stopping,until}=beat, left=credits(), rest=missing();
     const names={done:t("написала модель","by the model"),writing:t("модель пише…","the model is writing…"),waiting:t("наступна","next"),
-      todo:t("ще не написано","not written yet"),rules:t("правила студії","studio rules")};
+      todo:t("ще не написано","not written yet"),rules:t("без ШІ","without AI")};
     const status={
       reading:t("Читаю Вікіпедію: ","Reading Wikipedia: ")+beat.name+"…",
       waiting:t("Чекаю, доки сервіс дозволить наступний запит. Можна працювати в студії, але не закривайте вкладку.","Waiting until the service allows the next request. You can work in the studio, but keep this tab open."),
@@ -158,14 +171,15 @@ const producerBeat = (() => {
       stopped:parts.length?t("Зупинено. Написане лишається, можна продовжити.","Stopped. What is written stays, you can go on."):t("Зупинено. Нічого ще не написано.","Stopped. Nothing is written yet."),
       ready:t("Біт готовий. Послухайте його. Збережеться він лише після вашого рішення.","The beat is ready. Listen to it. It is saved only when you decide so."),
     };
+    const steps=beatSteps.map((_,i)=>{
+      const now=(state==="waiting"||state==="writing")&&i===step, kind=now?state:written(i)?"done":filled?"rules":"todo";
+      return {label:label(i),kind,note:names[kind],sounds:written(i)?sounds(i):""};
+    });
     return {
       state, busy:busy(), model:coProducer.modelName(model), arrangement:coProducer.describeOriginal(plan),
       status:stopping&&state==="writing"?t("Зупинюся після цієї відповіді: запит уже надіслано.","Stopping after this answer: the request is already sent."):status[state],
       error, until:state==="waiting"&&!stopping?until:0, stopping:!!stopping,
-      steps:beatSteps.map((_,i)=>{
-        const now=(state==="waiting"||state==="writing")&&i===step, kind=now?state:written(i)?"done":filled?"rules":"todo";
-        return {label:label(i),kind,note:names[kind],sounds:written(i)?sounds(i):""};
-      }),
+      steps, map:map(steps),
       about:beat.about&&{...beat.about,url:"https://en.wikipedia.org/wiki/"+encodeURIComponent(beat.about.title.replaceAll(" ","_"))},
       alone:beat.name&&!beat.about&&state!=="reading"?beat.lost?t("Довідку не отримано: ","No facts received: ")+beat.lost+t(" Модель спирається на те, що знає сама."," The model uses only what it knows."):
         t("У Вікіпедії немає придатного тексту про «","Wikipedia has no suitable text about “")+beat.name+t("». Модель спирається на те, що знає сама.","”. The model uses only what it knows."):"",

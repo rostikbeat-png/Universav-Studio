@@ -52,18 +52,22 @@
   --bar-height: 56px;
 }
 /* The tones of one track, made from its colour --c: notes and waves, the body of a clip, its name, the dark line around it, the head of the track.
-   The places that show one track: its row, the dock, its channel in the mixer, the parts that the producer offers, the drawing of the studio. */
-:where(.trackRow[data-track], #editor, .channel, .pc-options, .s-track) {
+   The places that show one track: its row, the dock, its channel in the mixer, the pads of an empty project, the parts that the producer offers, the beat that a model writes, the drawing of the studio. */
+:where(.trackRow[data-track], .ghostRow, #editor, .channel, .tp-key, .tp-lane, .pc-options, .beatMap > div, .s-track) {
   --clip: color-mix(in oklab, var(--c) 82%, #fff);
   --clip-body: color-mix(in oklab, var(--c) 36%, #000);
+  --clip-lit: color-mix(in oklab, var(--c) 44%, #000);
+  --head-lit: color-mix(in oklab, var(--c) 60%, #000);
   --clip-head: color-mix(in oklab, var(--c) 56%, #000);
   --clip-line: color-mix(in oklab, var(--c) 18%, #000);
   --head: color-mix(in oklab, var(--c) 45%, #000);
 }
 /* The same with one lightness for all tracks. Browsers before 2024 do not know it. */
 @supports (color: oklch(from red l c h)) {
-  :where(.trackRow[data-track], #editor, .channel, .pc-options, .s-track) {
+  :where(.trackRow[data-track], .ghostRow, #editor, .channel, .tp-key, .tp-lane, .pc-options, .beatMap > div, .s-track) {
     --clip-body: oklch(from var(--c) .3 calc(c * .56) h);
+    --clip-lit: oklch(from var(--c) .38 calc(c * .68) h);
+    --head-lit: oklch(from var(--c) .51 calc(c * .82) h);
     --clip-head: oklch(from var(--c) .45 calc(c * .72) h);
     --clip-line: oklch(from var(--c) .17 calc(c * .3) h);
     --head: oklch(from var(--c) .36 calc(c * .62) h);

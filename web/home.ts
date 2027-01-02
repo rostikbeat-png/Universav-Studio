@@ -10,12 +10,19 @@ interface Facts { key: string; meter: string; bpm: number; duration: string }
 
 export interface ProjectCard extends Facts {
   id: string; name: string; tracks: number; updated: string; lanes: MapLane[];
-  current: boolean; unsaved: boolean; playing: boolean;
+  // `playing` from the click on, `heard` when the line runs over the picture.
+  current: boolean; unsaved: boolean; playing: boolean; heard: boolean;
   shared: boolean; role: Role; ownerName: string; members: number;
 }
 export interface TemplateCard extends Facts {
-  id: string; title: string; generated: boolean; playing: boolean; lanes: MapLane[];
+  id: string; title: string; generated: boolean; playing: boolean; heard: boolean; lanes: MapLane[];
   bars: number; sections: { start: number; bars: number }[];
+}
+// Eight bars of the beat of the start page. Positions are steps from the first of them, which is step `start` of the song.
+export interface DemoView {
+  name: string; bpm: number; key: string; start: number; playing: boolean;
+  sections: { name: string; start: number; steps: number }[];
+  lanes: { kind: number; drum: boolean; notes: { s: number; n: number; d: number }[] }[];
 }
 export interface TrashRow { id: string; name: string; removed: string; expires: string }
 export interface Session { current: boolean; started: string; google: boolean; device: string }
@@ -25,8 +32,11 @@ type Progress = (text: string, done: number, total: number) => void;
 export interface HomeActions {
   authView(): { publicSite: boolean; register: boolean; outcome: string };
   authMode(register: boolean): void;
-  // What to open after the sign-in: a dialog of the page, or nothing.
-  signInFor(next?: 'new' | 'delete'): void;
+  demoView(): DemoView;
+  playDemo(): void;
+  startWishes(): string[];
+  // What to open after the sign-in: a dialog of the page, the producer with a wish of the start page, or nothing.
+  signInFor(next?: 'new' | 'delete' | `wish-${number}`): void;
   signIn(values: { email: string; password: string; name?: string }): Promise<void>;
   googleEnabled(): Promise<boolean>;
   googleSignIn(): Promise<string>;
@@ -59,6 +69,8 @@ export interface HomeActions {
     mine: number; shared: number; hasEditor: boolean; rows: ProjectCard[];
     trash: TrashRow[]; trashState: 'loading' | 'ready' | 'error';
     listState: 'loading' | 'ready' | 'error'; pending: { id: string; name: string }[]; storage: string;
+    // Only when the user has no projects yet: the tracks of a beat, for the picture of the first door.
+    sample: MapLane[] | null;
   };
   searchProjects(value: string): void;
   sortProjects(value: string): void;
@@ -71,9 +83,11 @@ export interface HomeActions {
   renamingName(): string;
   saveProjectName(name: string): Promise<void>;
   newProject(): Promise<void>;
+  // A new empty project with the producer beside it.
+  tellProducer(): Promise<void>;
   showTemplates(): void;
   templatesView(): TemplateCard[];
-  playTemplate(id: string): void;
+  playTemplate(id: string): Promise<void>;
   useTemplate(id: string): Promise<void>;
   returnToEditor(): void;
   openStems(): void;

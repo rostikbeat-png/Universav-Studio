@@ -9,7 +9,7 @@ const { actions, tr } = studio;
 function Models({ engine }: { engine: ChatView['engine'] }) {
   return <select id="chatModel" value={engine.current} aria-label={tr("Хто відповідає")} title={tr("Хто відповідає")}
     onChange={e => actions.chatModel(e.currentTarget.value)}>
-    <option value="">{tr("Правила студії (без мережі) · 0 кр.")}</option>
+    <option value="">{tr("Швидко, без ШІ")}</option>
     {engine.groups.map(group => <optgroup label={group.label} key={group.label}>
       {group.items.map(item => <option key={item.id} value={item.id} disabled={!item.enabled}>
         {item.label + (item.enabled || item.locked ? '' : ' · ' + tr("недоступно"))}
@@ -60,7 +60,7 @@ export function ChatPrompt({ view }: { view: ChatView }) {
       onInput={e => { actions.chatDraft(e.currentTarget.value); grow(e.currentTarget); }} />
     <div className="pc-row">
       <Models engine={engine} />
-      <small id="chatCost">{view.cost ? tr("1 кр.") : '0 ' + tr("кр.")}</small>
+      {view.cost > 0 && <small id="chatCost">{tr("1 кр.")}</small>}
       {(state !== 'idle' || view.queue.length > 0) && <IconButton id="chatStop" name="stop" label={tr("Зупинити")} onClick={actions.chatStop} />}
       <button id="chatSend" className="primary square" title={state === 'work' ? tr("Поставити в чергу") : tr("Надіслати")}
         aria-label={state === 'work' ? tr("Поставити в чергу") : tr("Надіслати")}><StudioIcon name="send" size={16} /></button>

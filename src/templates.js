@@ -30,4 +30,16 @@ function newDrafts() {
   return drafts;
 }
 
-export { drafts, newDrafts };
+// Wishes of the start page. The producer understands them without a model, in both languages.
+const startWishes = ['Lo-fi біт, 82 BPM', 'Темний треп у ре мінорі на 16 тактів', 'House трек, 124 BPM', 'Спокійний ембієнт, 80 BPM'];
+
+// The beat of the start page. The same seed gives the same notes every time: the page plays and draws four bars of the
+// verse and four of the chorus, and a link there opens all of it.
+const demoPart = [4, 12];
+function demoBeat() {
+  const x = create(0, 2027);
+  x.name = tr('Нічний ескіз');
+  return x;
+}
+
+export { demoBeat, demoPart, drafts, newDrafts, startWishes };

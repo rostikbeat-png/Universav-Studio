@@ -40,6 +40,8 @@ const edits = says('(?:цю|цей|цього|цій|мою|мій)(?!\\p{L})|\\
 const fresh = says('створи|згенер|нов(?:ий|у) |create|generate|new ');
 const asks = says('що таке|що означає|навіщо|поясни|розкажи про|what is|what does|what are|explain|why ');
 
+const trackNumber = /(?:доріж\p{L}*|track)\s*#?\s*(\d{1,2})(?!\p{N})/iu;
+
 // The usual amount of an effect, in percent.
 const effects: readonly [string, RegExp, number][] = [
   ['verb', says('ревер|reverb'), 25], ['delay', says('диле[йюяї]|деле[йюяї]|ехо(?!\\p{L})|delay|echo'), 25], ['comp', says('компрес|compress'), 40],
@@ -54,7 +56,8 @@ function readEffect(text: string, roles: WishRole[]): ProducerJob[] {
     says('менш|зменш|слабш|less|weaker').test(text) ? 'less' as const : says('більш|збільш|сильніш|more|stronger').test(text) ? 'more' as const : 'add' as const;
   const between = text.slice(0, at).split(/(?<!\p{L})(?:додай|постав|накинь|увімкни|зроби|хочу|дай|add|put|make|give|want)(?!\p{L})/iu).at(-1)!;
   if (change === 'add' && wishRoles.some(([, words]) => words.test(between))) return [];
-  const amount = +(/(?<!\p{N})(\d{1,3})(?!\p{N})/u.exec(text.slice(at))?.[1] ?? 0);
+  // The number of a track is not an amount.
+  const amount = +(/(?<!\p{N})(\d{1,3})(?!\p{N})/u.exec(text.slice(at).replace(trackNumber, ''))?.[1] ?? 0);
   return [{ op: 'effect', effect: found[0], change, amount: amount <= 100 && amount || found[2], roles, ...only(namedPlace(text)) }];
 }
 
@@ -94,7 +97,7 @@ const wishSections: readonly [WishSections[number]['id'], RegExp][] = [
 // The bars, the first section of the named kind or nothing. From 0: the song has no such section.
 function namedPlace(text: string, sections: WishSections = []) {
   const bars = /(?:такт\p{L}*|bars?)\s*(\d{1,3})(?:\s*(?:[-–—]|до|по|to)\s*(\d{1,3}))?/iu.exec(text);
-  const track = /(?:доріж\p{L}*|track)\s*#?\s*(\d{1,2})(?!\p{N})/iu.exec(text);
+  const track = trackNumber.exec(text);
   const kind = bars ? undefined : wishSections.find(([, words]) => words.test(text))?.[0], section = sections.find(z => z.id === kind && !z.plain);
   return { ...(bars ? { from: +bars[1], to: +(bars[2] ?? bars[1]) } : section ? { from: section.start + 1, to: section.start + section.bars } : kind ? { from: 0, to: 0 } : {}), ...(track ? { track: +track[1] } : {}) };
 }

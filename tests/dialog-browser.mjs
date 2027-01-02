@@ -5,7 +5,7 @@ import { E, check, send, withStudio } from './sound-page.mjs';
 // The type of the control or, for a button, its words in the language of the page.
 const dialogs = {
   'rename()': 'text', 'trackOptions(3)': 'text', 'editSections()': 'text', 'cycleDialog()': 'number', 'journal()': 'textarea', 'exportsPanel()': 'radio',
-  'addTrack()': 'select-one', 'studio.actions.openInstruments()': { words: 'Синт-плак' }, 'showTemplates()': { words: 'Порожній проєкт' }, 'mixMaster.open()': { words: 'Партії' }, "studio.actions.openAutomation(3,'vol')": { words: 'Гучність' },
+  'addTrack()': 'select-one', 'studio.actions.openInstruments()': { words: 'Синт-плак' }, 'showTemplates()': { words: 'Хіп-хоп біт' }, 'mixMaster.open()': { words: 'Партії' }, "studio.actions.openAutomation(3,'vol')": { words: 'Гучність' },
 };
 await withStudio(async () => {
   await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });

@@ -1,17 +1,19 @@
 import { refreshProject } from './workspace.js';
 import { localDesk } from './account.js';
 import { archiveCodec } from './archive.js';
-import { playing, previewPart, releaseSounds, stop } from './audio.js';
+import { previewPart, releaseSounds, stop } from './audio.js';
 import { stopSound } from './desk.js';
 import { timerLabel } from './desktop.js';
 import { locale, tr } from './i18n.js';
 import { changeRow, download, offlineFailures, projectFile, projectRows, storageText, switchTo, syncOffline } from './io.js';
-import { $, blankProject, copy, uid } from './music.js';
+import { $, blankProject, copy, sectionNames, uid } from './music.js';
 import { bars, keys } from './offline-core.ts';
+import { producerChat } from './producer-chat.js';
 import { producerHistory } from './producer-history.js';
 import { documentStore, homeState, hosted, sessionState } from './state.js';
-import { fail, modal, notify } from './ui.js';
-import { drafts, newDrafts } from './templates.js';
+import { fail, modal, notify, producerToggle } from './ui.js';
+import { demoBeat, demoPart, drafts, newDrafts, startWishes } from './templates.js';
+import { heardOption, tryOn } from './trial.js';
 
 // The home page: projects, projects shared with the user, trash. web/islands/HomePage.tsx draws it.
 const lifetime = 30 * 86400000;
@@ -59,7 +61,7 @@ function projectCard(r) {
     current: documentStore.active && (hosted ? localDesk.active()?.id : documentStore.project.id) === r.id,
     unsaved: hosted ? localDesk.unsaved(r.id) : offlineFailures.has(r.id),
     shared: !!r.shared, role: r.shared ? r.role : 'owner', ownerName: r.ownerName ?? '', members: r.members ?? 0,
-    playing: listening.id === r.id,
+    playing: playingCard(r.id), heard: heardOption(shelf) === r.id,
   };
 }
 function sorted(rows) {
@@ -80,6 +82,8 @@ function homeView() {
     trashState: hosted ? homeState.binState : 'ready',
     ...(hosted ? localDesk.homeNotices() : { listState: 'ready', pending: [] }),
     storage: hosted ? '' : storageText(),
+    // The first visit: a real beat stands on the door that leads to the templates.
+    sample: section === 'mine' && !mine.length && !term ? lanes(demo ??= demoBeat()) : null,
   };
 }
 function searchProjects(value) { homeState.search = value; repaint(); }
@@ -100,35 +104,84 @@ async function showSection(section) {
   } finally { repaint(); }
 }
 
-// The card shows a stop button until the preview ends by itself or something else stops it.
-const listening = { id: null, heard: false, since: 0, timer: 0 };
-function stopListening() {
-  if (listening.id === null) return;
-  clearInterval(listening.timer);
-  listening.id = null;
-  stop();
+// A card of a project or a template plays the first bars of its song, and a line runs over its picture. The card shows a
+// stop button from the first click, while the song is still on its way, until the sound ends or something else stops it.
+const shelf = {};
+let wanted = null;
+const playingCard = id => wanted === id || heardOption(shelf) === id;
+function want(id) {
+  wanted = id;
   repaint();
   document.querySelector('studio-new-project')?.refresh();
 }
-function listen(id, start) {
+function stopListening() {
+  if (wanted !== null) want(null);
+  if (heardOption(shelf) !== -1) stop();
+}
+async function listen(id, load) {
+  if (playingCard(id)) return stopListening();
   stopListening();
   stopSound();
-  Object.assign(listening, { id, heard: false, since: Date.now(), timer: setInterval(() => {
-    if (playing) listening.heard = true;
-    else if (listening.heard || Date.now() - listening.since > 30000) stopListening();
-  }, 250) });
-  repaint();
-  return start();
+  want(id);
+  try {
+    const x = await load();
+    // Another card, or the same one again, was pressed while the song was loading.
+    if (wanted !== id) return;
+    const length = bars(x);
+    previewPart(x, 0, Math.min(64, length * 16));
+    wanted = null;
+    tryOn({ x, options: shelf, index: id, track: -1, start: 0, phrase: length, other: true });
+  } catch (e) {
+    if (wanted === id) want(null);
+    throw e;
+  }
 }
-const opening = x => previewPart(x, 0, Math.min(64, bars(x) * 16));
+
+// The beat of the start page. It is heard and drawn from the same notes.
+let demo;
+function demoView() {
+  demo ??= demoBeat();
+  const [first, end] = demoPart, start = first * 16, { bpm } = demo, inside = s => s >= start && s < end * 16;
+  return {
+    name: tr('Нічний ескіз'), bpm, key: facts(demo, 1, bpm).key, start, playing: heardOption(demo) === 0,
+    sections: demo.sections.filter(z => z.start < end && z.start + z.bars > first).map(z => {
+      const from = Math.max(first, z.start), to = Math.min(end, z.start + z.bars);
+      return { name: sectionNames[z.id], start: (from - first) * 16, steps: (to - from) * 16 };
+    }),
+    lanes: demo.tracks.slice(0, 5).map(t => ({ kind: t.kind, drum: t.inst === 'drum',
+      notes: t.notes.filter(({ s }) => inside(s)).map(({ s, n, d }) => ({ s: s - start, n, d })) })),
+  };
+}
+function playDemo() {
+  if (heardOption(demo) === 0) return stop();
+  const [first, end] = demoPart;
+  previewPart(demo, first * 16, end * 16);
+  tryOn({ x: demo, options: demo, index: 0, track: -1, start: first, phrase: end - first });
+}
+// A wish of the start page by its number: "wish-2" in a link or kept during the sign-in. Never a text from an address.
+const wishOf = name => startWishes[/^#?wish-([0-3])$/.exec(name ?? '')?.[1]];
+// A new empty project with the producer beside it. On the server a model may read the wish, so the user sends it.
+async function tellProducer(wish) {
+  if ($('modal').open) $('modal').close();
+  await startProject(blankProject());
+  if (!$('aside')?.offsetWidth) producerToggle();
+  if (wish && !hosted) return producerChat.send(tr(wish));
+  if (wish) producerChat.prompt(tr(wish));
+  $('chatInput')?.focus();
+}
+// A link of the start page opens the studio without an account at what the visitor chose there.
+function arrive() {
+  const { hash } = location, wish = wishOf(hash);
+  if (hash !== '#beat' && !wish) return;
+  history.replaceState(null, '', location.pathname);
+  return wish ? tellProducer(wish) : startProject(demoBeat());
+}
 
 async function projectAction(id, op, value) {
   const r = rowOf(id);
   if (!r) return;
   if (op === 'preview') {
-    if (listening.id === id) return stopListening();
-    try { return await listen(id, () => hosted ? localDesk.preview(id) : opening(r.x)); }
-    catch (e) { stopListening(); throw e; }
+    return listen(id, () => hosted ? localDesk.song(id) : r.x);
   }
   stopListening();
   if (op === 'open') return hosted ? localDesk.open(id) : openListed(id);
@@ -216,14 +269,10 @@ function showTemplates() {
 function templatesView() {
   return drafts.map(({ id, title, style, x }) => ({
     id, title: tr(title), generated: style !== undefined, lanes: lanes(x), sections: x.sections.map(z => ({ start: z.start, bars: z.bars })),
-    bars: bars(x), ...facts(x, bars(x), x.bpm), playing: listening.id === id,
+    bars: bars(x), ...facts(x, bars(x), x.bpm), playing: playingCard(id), heard: heardOption(shelf) === id,
   }));
 }
-function playTemplate(id) {
-  if (listening.id === id) return stopListening();
-  listen(id, () => opening(drafts.find(d => d.id === id).x));
-  document.querySelector('studio-new-project')?.refresh();
-}
+const playTemplate = id => listen(id, () => drafts.find(d => d.id === id).x);
 function useTemplate(id) {
   const x = id === 'blank' ? blankProject() : drafts.find(d => d.id === id).x;
   $('modal').close();
@@ -257,6 +306,6 @@ async function exportEverything(progress) {
   return rows.length;
 }
 
-export { exportEverything, homeMasthead, homeView, openListed, playTemplate, projectAction, projectCard, projectPanel,
+export { arrive, demoView, exportEverything, homeMasthead, homeView, openListed, playDemo, playTemplate, projectAction, projectCard, projectPanel,
   saveProjectName, searchProjects, showSection, showTemplates, sortProjects, startProject, stopListening,
-  switchProjectView, templatesView, trashAction, unusedName, useTemplate };
+  switchProjectView, tellProducer, templatesView, trashAction, unusedName, useTemplate, wishOf };

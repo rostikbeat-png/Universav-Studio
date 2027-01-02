@@ -1,20 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { studio } from '../studio';
 import { LanguageButton } from '../LanguageButton';
 import { StudioIcon } from '../StudioIcon';
 import { Brand } from './HomeBar';
-import { StudioPicture } from './StudioPicture';
+import { PictureLine, StudioPicture } from './StudioPicture';
 
 const { actions, tr } = studio;
 
-const wishes = [
-  "Lo-fi біт, 82 BPM, теплий бас і тихі ударні",
-  "Темний треп у ре мінорі на 16 тактів",
-  "Зроби другий куплет спокійнішим",
-  "Додай у приспів мелодію, що відповідає вокалу",
-];
 const parts = [
-  ['sparkles', "Продюсер у чаті", "Опишіть ідею або попросіть змінити частину. Спершу ви слухаєте варіант, потім приймаєте його. Моделі ШІ працюють, якщо їх увімкнув власник сервера. Правила студії працюють завжди."],
+  ['sparkles', "Продюсер у чаті", "Опишіть ідею або попросіть змінити частину. Спершу ви слухаєте варіант, потім приймаєте його. Моделі ШІ працюють, якщо їх увімкнув власник сервера. Без ШІ студія працює завжди."],
   ['studio', "Студія", "Доріжки, кліпи, ноти, сітка ударних, ефекти, мікшер і мастеринг в одному вікні. Кожну ноту можна змінити вручну."],
   ['mic', "Власні записи", "Запишіть голос із мікрофона або додайте аудіофайл. Запис зберігається разом із проєктом."],
   ['export', "Експорт", "WAV 16, 24 або 32 біт, окремі доріжки в ZIP, MIDI та файл проєкту зі звуками."],
@@ -30,8 +24,9 @@ function initialError(outcome: string) {
 
 // The page of a visitor who is not signed in. The form is a part of it, not a separate page.
 export function StartPage() {
-  function begin(register: boolean) {
-    actions.signInFor(register ? 'new' : undefined);
+  const { publicSite } = actions.authView();
+  function begin(register: boolean, wish?: number) {
+    actions.signInFor(wish !== undefined ? `wish-${wish}` : register ? 'new' : undefined);
     actions.authMode(register);
     const form = document.getElementById('access') as HTMLFormElement;
     form.scrollIntoView({ block: 'center' });
@@ -47,17 +42,36 @@ export function StartPage() {
         <div className="hm-pitch">
           <h1>{tr("Музична студія у браузері")}</h1>
           <p>{tr("Опишіть ідею словами, отримайте ноти на доріжках і доведіть трек до готового файлу.")}</p>
-          <button id="begin" className="primary" onClick={() => begin(true)}>{tr("Створити проєкт")}</button>
-          <h2>{tr("Що можна попросити в продюсера")}</h2>
-          <ul>{wishes.map(wish => <li key={wish}>{tr(wish)}</li>)}</ul>
+          <div className="hm-begin">
+            <button id="begin" className="primary" onClick={() => begin(true)}>{tr("Створити проєкт")}</button>
+            {!publicSite && <a className="offlineEntry" href="/offline">{tr("Спробувати без акаунта")}</a>}
+          </div>
+          <h2>{tr("Або почніть із побажання")}</h2>
+          <ul>{actions.startWishes().map((wish, i) => <li key={i}>
+            {publicSite ? <button onClick={() => begin(true, i)}>{wish}</button> : <a href={'/offline#wish-' + i}>{wish}</a>}</li>)}</ul>
         </div>
         <SignInForm />
       </section>
-      <div className="hm-frame"><StudioPicture /></div>
+      <Demo />
       <section className="hm-parts">{parts.map(([icon, title, text]) => <div key={title}>
         <StudioIcon name={icon} size={18} /><h2>{tr(title)}</h2><p>{tr(text)}</p></div>)}</section>
     </main>
   </div>;
+}
+
+// The picture of the studio plays: a real beat, the notes of the drawing and a playhead over them.
+function Demo() {
+  const demo = actions.demoView(), { publicSite } = actions.authView();
+  useLayoutEffect(() => actions.timelineDrawn(null));
+  return <figure className="hm-demo">
+    <div className="hm-frame">
+      <button id="demoPlay" onClick={actions.playDemo}><StudioIcon name={demo.playing ? 'stop' : 'play'} size={15} />
+        {demo.playing ? tr("Зупинити") : tr("Послухати біт")}</button>
+      <div className="hm-stage"><StudioPicture demo={demo} /><PictureLine demo={demo} /></div>
+    </div>
+    <figcaption>{tr("Цей біт склала студія без ШІ. На малюнку ті самі ноти, що звучать.")}
+      {!publicSite && <a href="/offline#beat">{tr("Відкрити цей біт у студії")}</a>}</figcaption>
+  </figure>;
 }
 
 function SignInForm() {
@@ -116,16 +130,18 @@ function SignInForm() {
       onClick={() => actions.authMode(!register)}>
       {register ? tr("Уже є профіль? Увійти") : tr("Зареєструватися")}
     </button>
-    <button id="google" disabled={google !== 'enabled' || busy} aria-describedby="googleHint"
-      onClick={openGoogle}>{tr("Продовжити з Google")}</button>
-    <small id="googleHint">{{
-      checking: tr("Перевірка налаштувань…"),
-      enabled: tr("Перший вхід створить профіль. Потрібен інтернет."),
-      disabled: tr("Не налаштовано OAuth-клієнт Google або адресу повернення."),
-      error: tr("Сервіс входу недоступний."),
-    }[google]}</small>
+    {/* Only the public site cannot do without it, so only there a visitor reads why it does not work. */}
+    {(publicSite || google === 'enabled') && <>
+      <button id="google" disabled={google !== 'enabled' || busy} aria-describedby="googleHint"
+        onClick={openGoogle}>{tr("Продовжити з Google")}</button>
+      <small id="googleHint">{{
+        checking: tr("Перевірка налаштувань…"),
+        enabled: tr("Перший вхід створить профіль. Потрібен інтернет."),
+        disabled: tr("Не налаштовано OAuth-клієнт Google або адресу повернення."),
+        error: tr("Сервіс входу недоступний."),
+      }[google]}</small>
+    </>}
     {publicSite && <small>{tr("На публічному сайті нові профілі створюються через підтверджений акаунт Google. Доступ до ШІ визначає адміністратор. Безкоштовні рушії 0.18 працюють лише локально.")}</small>}
     <small>{tr("Проєкти зберігаються на сервері студії. Відновлення пароля недоступне.")}</small>
-    {!publicSite && <a className="offlineEntry" href="/offline">{tr("Відкрити без акаунта")}</a>}
   </section>;
 }

@@ -116,3 +116,24 @@ export function nextSteps(project: TalkSong, { mixed, canMix }: { mixed: boolean
   if (played.size > 1) steps.push({ id: mixed || !canMix ? 'measure' : 'mix' });
   return steps;
 }
+
+type Wish = readonly [uk: string, en: string];
+const partWishes: Record<string, { add: Wish; own: readonly Wish[] }> = {
+  drums: { add: ['Додай барабани', 'Add drums'], own: [['Зроби барабани живішими', 'Make the drums livelier'], ['Зроби барабани гучнішими', 'Make the drums louder']] },
+  bass: { add: ['Додай бас', 'Add bass'], own: [['Напиши інший бас', 'Write another bass'], ['Зроби бас гучнішим', 'Make the bass louder']] },
+  chords: { add: ['Додай акорди', 'Add chords'], own: [['Напиши інші акорди', 'Write other chords'], ['Додай ревер на акорди', 'Add reverb to the chords']] },
+  lead: { add: ['Додай мелодію', 'Add a melody'], own: [['Перепиши мелодію', 'Write another melody'], ['Додай ехо на мелодію', 'Add echo to the melody']] },
+  atmosphere: { add: ['Додай атмосферу', 'Add atmosphere'], own: [['Напиши іншу атмосферу', 'Write another atmosphere'], ['Зроби атмосферу тихішою', 'Make the atmosphere quieter']] },
+  percussion: { add: ['Додай перкусію', 'Add percussion'], own: [['Напиши іншу перкусію', 'Write other percussion'], ['Зроби перкусію тихішою', 'Make the percussion quieter']] },
+};
+// Four wishes to begin with, in both languages: about the chosen track, then what the song needs. The studio understands
+// every one of them without a model, readWish() knows these words.
+export function firstWishes(project: TalkSong, index: number): Wish[] {
+  const lane = project.tracks[index], role = trackRole(lane), number = index + 1;
+  const own: readonly Wish[] = lane.lock || !lane.notes.length ? [] : role in partWishes ? partWishes[role].own :
+    [[`Зроби доріжку ${number} гучнішою`, `Make track ${number} louder`], [`Додай ревер на доріжку ${number}`, `Add reverb to track ${number}`]];
+  const add = !lane.lock && !lane.notes.length && role in partWishes ? [partWishes[role].add] : [];
+  const steps = nextSteps(project, { mixed: false, canMix: true }).map((step): Wish => step.id === 'part' ? partWishes[step.role].add : ['Збалансуй доріжки', 'Balance the tracks']);
+  const list: Wish[] = [...add, ...own, ...steps, ['Виміряй гучність', 'Measure the loudness'], ['Що є в цій пісні?', 'What is in this song?']];
+  return list.filter(([uk], i) => list.findIndex(w => w[0] === uk) === i).slice(0, 4);
+}

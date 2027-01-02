@@ -1,4 +1,16 @@
+import type { HandPad } from '../src/core/hand-pads.ts';
+
 export interface LiveActions {
+  // The pads of an empty project, null when they have no place. `notes` is what was played and is not in the song yet,
+  // `heard` while the loop goes round. Times are seconds of the page clock.
+  padsView(): { bars: number; count: number; heard: boolean;
+    pads: { id: HandPad; color: string; ready: boolean; on: boolean; notes: { s: number; d: number }[] }[] } | null;
+  preparePads(): void;
+  pressPad(id: HandPad, time?: number): void;
+  releasePad(id: HandPad, time?: number): void;
+  keepPads(): void;
+  clearPads(): void;
+  hidePads(): void;
   // `first` is the note of the first key. `track` is empty when no track with an instrument is selected.
   playKeysView(): { on: boolean; first: string; track: string };
   setPlayKeys(on: boolean): void;

@@ -56,6 +56,7 @@ function watch(bar) {
   });
   sight.observe(bar);
 }
+const inSight = (bar) => !away.has(bar);
 // One level in one or two places. The bar is always full size and only a part of it is seen: the page is not laid out again.
 function showLevel(key, level, now, bars, across) {
   let meter = meters.get(key);
@@ -81,4 +82,4 @@ function mixPanel() {
   showPane('<studio-mixer style="display:contents"></studio-mixer>');
 }
 
-export { measure, mixPanel, showMaster, showMixer };
+export { inSight, measure, mixPanel, showMaster, showMixer };

@@ -76,7 +76,7 @@ export function ExportDialog() {
     <div className="ac-line">
       <button id="exportFile" className="primary" disabled={busy || tracks?.length === 0}
         onClick={() => void work(() => actions.exportFiles({ kind, tracks, bits, name }, progress, () => alive.current), true)}>{tr("Завантажити")}</button>
-      <button id="checkMix" disabled={busy} onClick={() => void work(() => actions.checkMix(progress, () => alive.current), false)}>{tr("Перевірити мікс")}</button>
+      <button id="checkMix" disabled={busy} onClick={() => void work(() => actions.checkMix(progress, () => alive.current), false)}>{tr("Виміряти гучність")}</button>
     </div>
     <div role="status" className="ac-progress">{step ? <><span>{step.text}</span><progress value={step.total > 1 ? step.done : undefined} max={step.total} /></>
       : saved && tr("Файл передано браузеру для завантаження.")}</div>

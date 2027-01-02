@@ -50,7 +50,7 @@ export async function checkCoProducerTools(E, wait) {
   await say(E, 'add track constructor');
   await wait("done()&&failed().includes('Unknown instrument type')");
   await say(E, 'blah blah'); await wait('done()');
-  await E("press('What can the rules do?')");
+  await E("press('What works without AI?')");
   await wait("done()&&/tempo 124.*2 volume 80.*3 fx reverb 30/.test(reply())");
   if (await E('language') !== language) await E('toggleLanguage()');
   // A changed project is refused even when the revision is unchanged.

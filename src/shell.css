@@ -237,6 +237,8 @@ select.loopScope:hover { background: var(--hover); }
 .strip button.region { position: absolute; top: 0; bottom: 0; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; min-width: 4px; min-height: 0; padding: 0;
   border: 0; border-radius: 0; box-shadow: inset 1px 0 var(--clip-line), inset -1px 0 var(--clip-line); overflow: hidden; text-align: left; cursor: grab; }
 .strip button.region, .strip button.region:hover:not(:disabled) { background: var(--clip-body); color: var(--clip); }
+/* The playhead is inside. */
+.strip button.region[data-now]:not(.off) { --clip: color-mix(in oklab, var(--c) 55%, #fff); --clip-body: var(--clip-lit); --clip-head: var(--head-lit); }
 /* Where a clip fades in over the end of another one, both waves and both curves are seen. */
 .strip button.region.cross, .strip button.region.cross:hover:not(:disabled) { background: linear-gradient(90deg, transparent var(--cross), var(--clip-body) 0); }
 .strip button.region:hover > .clipHead { background: color-mix(in oklab, var(--clip-head) 86%, #fff); }
@@ -249,12 +251,37 @@ select.loopScope:hover { background: var(--hover); }
 .region > svg { flex: 1; width: 100%; min-height: 0; height: auto; pointer-events: none; }
 .clipHead { flex: none; height: 17px; padding: 0 6px; border-bottom: 1px solid var(--clip-line); background: var(--clip-head); color: var(--ink); font-size: 11px; font-weight: 540; line-height: 16px; white-space: nowrap; overflow: hidden; pointer-events: none; }
 .frame button.arm { position: absolute; left: 10px; top: calc(50% - 17px); height: 34px; border: 1px dashed var(--edge); }
+/* What the producer offers, while it is heard: pale and dashed, the song does not have it. */
+.ghostClip { position: absolute; inset-block: 0; z-index: 2; display: flex; flex-direction: column; overflow: hidden; border: 1px dashed var(--clip); background: color-mix(in oklab, var(--clip-body) 55%, var(--bg)); color: var(--clip); pointer-events: none; }
+.ghostClip > .clipHead { background: none; border-bottom: 1px dashed var(--clip-head); }
+.ghostClip > svg { flex: 1; width: 100%; min-height: 0; opacity: .8; }
+.ghostRow > .label { display: grid; grid-template-columns: 15px minmax(0, 1fr); align-content: start; gap: 1px 5px; padding: 7px 8px 0 10px; box-shadow: inset 3px 0 var(--c); color: var(--ink); font-size: 12.5px; font-weight: 650; line-height: 17px; }
+.ghostRow svg { color: var(--c); }
+.ghostRow small { grid-column: 1 / 3; color: var(--sub); font-size: 11px; font-weight: 500; }
 /* The curve of a control under the selected track. */
 .curveRow { height: 84px; }
 .curveRow > .label { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-content: center; gap: 4px 8px; padding: 6px 8px 6px 12px; }
 .curveRow select { min-width: 0; }
 /* The playhead slides under the names of the tracks. */
-#playline { position: absolute; top: 0; bottom: 0; z-index: 3; width: 2px; margin-left: -1px; background: var(--green); box-shadow: 0 0 0 1px #0009; pointer-events: none; }
+#playline { position: absolute; top: 0; bottom: 0; z-index: 3; width: 2px; margin-left: -1px; padding-top: 54px; background: var(--green); box-shadow: 0 0 0 1px #0009; pointer-events: none; }
+#playline > * { display: block; }
+/* The pads of an empty project: play, see it go round, keep it. */
+.tp { flex: none; display: flex; align-items: stretch; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.tp-keys { flex: none; display: grid; grid-template-columns: repeat(6, 72px); gap: 6px; }
+.frame .tp-key { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; height: 62px; min-width: 0; padding: 7px 9px; border: 1px solid var(--clip-head); border-radius: var(--round-small); background: var(--clip-body); color: var(--ink); touch-action: none; user-select: none; }
+.frame .tp-key:hover:enabled { background: var(--clip-lit); }
+.frame .tp-key.on, .frame .tp-key.on:hover { background: var(--clip); border-color: var(--clip); color: var(--bg); transform: scale(.96); }
+.tp-key b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 650; }
+.tp-key small { color: inherit; opacity: .8; font-size: 11px; }
+.tp-map { position: relative; flex: 1; min-width: 90px; display: grid; grid-template-rows: repeat(6, 1fr); border: 1px solid var(--line); border-radius: var(--round-small); overflow: hidden;
+  background: linear-gradient(90deg, #ffffff26 1px, transparent 1px) 0 0 / calc(100% / var(--bars)) 100%, linear-gradient(90deg, #ffffff12 1px, transparent 1px) 0 0 / calc(100% / var(--bars) / 4) 100%, var(--field); }
+.tp-lane { position: relative; }
+.tp-lane i { position: absolute; top: 1px; bottom: 1px; min-width: 3px; border-radius: 2px; background: var(--clip); }
+.tp-line { position: absolute; inset: 0; }
+.tp-end { flex: none; display: flex; align-items: center; gap: 6px; }
+.tp-end small { max-width: 190px; color: var(--sub); line-height: 1.35; }
+/* A note strikes the playhead: for a moment it burns in the colour of the track. */
+.strike { height: var(--lane); margin: 0 -2px; background: color-mix(in oklab, var(--c) 70%, #fff); box-shadow: 0 0 10px 1px var(--c); opacity: 0; }
 #playhead { position: absolute; left: 0; top: 0; z-index: 3; width: 13px; height: 11px; margin-left: -6px; background: var(--green); clip-path: polygon(0 0, 100% 0, 50% 100%); pointer-events: none; }
 
 /* Floating tools of the timeline: one row, where the name of the clip gives way first. */
@@ -270,6 +297,11 @@ select.loopScope:hover { background: var(--hover); }
 @container (max-width: 860px) { .viewTools .detailsCount { display: none; } }
 @container (max-width: 690px) { .clipBarName { display: none; } }
 @container (max-width: 640px) { .timelineFoot { left: 12px; } }
+@container (max-width: 860px) { .tp { flex-wrap: wrap; } .tp-keys { flex: 1 1 100%; grid-template-columns: repeat(6, minmax(0, 1fr)); } .tp-map { height: 46px; } .tp-end small { max-width: 240px; } }
+/* A phone with the notes open has no place for them too. */
+@container (max-width: 640px) { .desk:not([data-mode="top"]) .tp { display: none; } }
+@container (max-width: 480px) { .tp { padding: 8px; } .tp-keys { gap: 4px; } .frame .tp-key { padding: 7px 5px; } .tp-key b { font-size: 11px; letter-spacing: -.2px; } }
+@media (max-height: 560px) { .tp { display: none; } }
 
 /* Narrower desks: words go first, then what the keyboard also does */
 @media (max-width: 1500px) { .shareBtn span { display: none; } .shareBtn { padding: 0 9px; } }

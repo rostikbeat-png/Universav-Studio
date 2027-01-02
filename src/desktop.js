@@ -9,6 +9,7 @@ import { $, bank, clamp, colors, copy, fxnames, icons, instruments, kitNames, so
 import { bars, clipPlacement, markCrossfades, projectCycleRange, secAt, unit } from './offline-core.ts';
 import { editor, lightNotes, resetPick, rollA, rollB } from './roll.js';
 import { customCycle } from './session.js';
+import { showStage } from './stage.js';
 import { browserState, documentStore, editHistory, editorNavigation, editorSelection, layoutState, playbackState, remember, sessionState, viewport } from './state.js';
 import { fail, icon, modal, notify, producerToggle, waveSvg } from './ui.js';
 
@@ -143,11 +144,13 @@ function moveLine(line, at, began) {
 // Runs for every new level of the sound during playback. It reads all sizes before the first change: a size read after
 // a change makes the browser lay out the page once more.
 function transportUI(pk = 0, right = pk) {
-  if (!$("play")) return;
+  const began = playing && live ? live.began() : null;
+  // The pages without a bar play too: a line runs over the card of the project.
+  if (!$("play")) return showStage(began);
   const line = $("playline"), scroller = line && $("arr"), needle = $("needle"),
     ribbon = line && $("ribbon").offsetWidth, label = line && $("label0").offsetWidth,
     seen = line && scroller.clientWidth, shift = line && scroller.scrollLeft,
-    field = needle && $("field").getBoundingClientRect().width, began = playing && live ? live.began() : null;
+    field = needle && $("field").getBoundingClientRect().width;
   if ($("play").dataset.run !== String(playing)) {
     $("play").dataset.run = playing;
     $("play").setAttribute("aria-pressed", String(playing));
@@ -179,6 +182,7 @@ function transportUI(pk = 0, right = pk) {
     moveLine(needle, (s) => ((s - rollA) / (rollB - rollA)) * field, began);
   }
   lightNotes();
+  showStage(began);
   if ($("drumgrid") && $("drumgrid").dataset.step !== String(step)) {
     $("drumgrid").dataset.step = step;
     document

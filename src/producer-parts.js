@@ -6,7 +6,9 @@ import { language, tr } from './i18n.js';
 import { commit, rec } from './io.js';
 import { clamp, colors, copy, create, range, sectionLabel, seed, uniq } from './music.js';
 import { applyPartOption, bars, partBars, partRoles, pick, pitch, rand, validatePartRequest, validateParts } from './offline-core.ts';
+import { drawIn } from './stage.js';
 import { documentStore, editorNavigation, editorSelection, editorSettings, hosted } from './state.js';
+import { heardOption, tryOn } from './trial.js';
 
 // A part of the song in three options. The options come from a model through the server or from the
 // built-in generator. The project changes only in choose(), with one commit. What was asked and which options are
@@ -19,6 +21,7 @@ const producerParts = (() => {
   const roleLabel=role=>coProducer.focusLabels()[role];
   const feelLabel=feel=>({simple:t("Простий","Simple"),groovy:t("Грувовий","Groovy"),busy:t("Насичений","Busy"),
     calm:t("Спокійний","Calm"),tense:t("Напружений","Tense"),bright:t("Світлий","Bright")})[feel];
+  const phraseOf=r=>Math.min(PHRASE,r.to-r.from+1);
   const span=r=>r.from===r.to?tr("Такт ")+r.from:tr("Такти ")+r.from+"–"+r.to;
   const stale=()=>t("Проєкт змінився. Ці варіанти вже не діють, підготуйте нові.","The project changed. These options no longer apply, prepare new ones.");
   // For the song step by step: sections in pieces of at most 16 bars.
@@ -167,8 +170,9 @@ const producerParts = (() => {
   function listen(y,index) {
     if(!valid(y))return false;
     const {request:r,plan,newTrack}=y, x=copy(documentStore.project);
-    if(index!==null)applyPartOption(x,r,plan.options[index],newTrack&&copy(newTrack));
+    const track=index===null?-1:applyPartOption(x,r,plan.options[index],newTrack&&copy(newTrack));
     previewPart(x,(r.from-1)*16,r.to*16);
+    tryOn({x,options:y,index:index??-1,track,start:r.from-1,bars:r.to-r.from+1,phrase:phraseOf(r),name:index===null?"":feelLabel(plan.options[index].feel)});
     return true;
   }
   // Returns the track that has the part now, one-based, and the character of the chosen option.
@@ -189,13 +193,14 @@ const producerParts = (() => {
       written=[...written,{role:r.role,track,from:r.from,to:r.to}];
     });
     if(documentStore.revision!==before+1)throw Error(t("Партію не застосовано.","Part was not applied."));
+    drawIn(editorSelection.track,r.from-1,r.to);
     return {track:editorSelection.track+1,feel:option.feel};
   }
   // What the cards of the options show.
   function view(y) {
     const {request:r,plan,remote,replaced}=y;
     return {
-      title:roleLabel(r.role)+" · "+span(r), replaced, rules:!remote, model:remote?coProducer.modelName(remote.model):"", phrase:Math.min(PHRASE,r.to-r.from+1),
+      title:roleLabel(r.role)+" · "+span(r), replaced, rules:!remote, model:remote?coProducer.modelName(remote.model):"", phrase:phraseOf(r),heard:heardOption(y),
       color:colors[partRoles.indexOf(r.role)], drum:["drums","percussion"].includes(r.role),
       target:r.track==="new"?tr("Нова доріжка"):r.track+" · "+(documentStore.project.tracks[r.track-1]?.name??""),
       // Two options may have the same feel.

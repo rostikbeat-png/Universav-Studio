@@ -250,8 +250,8 @@ const producerJobs = (() => {
     describe(y) {y.say(describe());},
     explain(y,job) {y.say(explainTerm(job.term,language));},
     rules(y) {
-      y.say(t("Правила студії працюють без мережі й без кредитів. Вони розуміють прості слова: новий біт із жанром і темпом, партію, баланс, звук, розділення запису, експорт. Точні команди: «темп 124», «2 гучність 80», «3 ефект reverb 30».",
-        "The studio rules work without the network and without credits. They understand plain words: a new beat with a genre and a tempo, a part, balance, a sound, splitting a recording, export. Exact commands: “tempo 124”, “2 volume 80”, “3 fx reverb 30”."));
+      y.say(t("Без ШІ студія працює на цьому комп’ютері й не бере кредитів. Вона розуміє прості слова: новий біт із жанром і темпом, партію, баланс, звук, розділення запису, експорт. Точні команди: «темп 124», «2 гучність 80», «3 ефект reverb 30».",
+        "Without AI the studio works on this computer and takes no credits. It understands plain words: a new beat with a genre and a tempo, a part, balance, a sound, splitting a recording, export. Exact commands: “tempo 124”, “2 volume 80”, “3 fx reverb 30”."));
     },
     async variant(y,job) {
       const names={scheme:t("Інша схема секцій","Another structure"),sounds:t("Інші звуки","Other sounds"),notes:t("Інші ноти баса й мелодії","Other notes of the bass and the melody")};

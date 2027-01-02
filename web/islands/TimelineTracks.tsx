@@ -4,7 +4,7 @@ import { studio } from '../studio';
 import { IconButton, StudioIcon } from '../StudioIcon';
 import type { AutomationParam } from '../automation';
 import { AutomationLane } from './AutomationLane';
-import type { Lane, TimelineView } from '../timeline';
+import type { Ghost, Lane, TimelineView } from '../timeline';
 import { TrackLabel } from './TrackLabel';
 import { position } from './TimelineRuler';
 import type { WavePicture } from '../../src/core/wave-shape.ts';
@@ -165,8 +165,23 @@ function CurveRow({ index, param, name }: { index: number; param: AutomationPara
   </div>;
 }
 
+// What the producer offers, while it is heard. The card in the chat tells the same to a screen reader.
+function GhostClip({ ghost: { start, bars, name, notes, drum }, total }: { ghost: Ghost; total: number }) {
+  return <div className="ghostClip" aria-hidden="true" style={position(start, bars, total)}>
+    <span className="clipHead">{tr("Приміряю") + ' · ' + name}</span>
+    <MidiPreview notes={notes} start={start * 16} end={(start + bars) * 16} drum={drum}/>
+  </div>;
+}
+function GhostRow({ ghost, total }: { ghost: Ghost; total: number }) {
+  return <div className="trackRow ghostRow" aria-hidden="true" style={{ '--c': ghost.color } as CSSProperties}>
+    <div className="label"><StudioIcon name={ghost.icon} size={15}/><span>{ghost.title}</span><small>{tr("Приміряю")}</small></div>
+    <div className="strip"><GhostClip ghost={ghost} total={total}/></div>
+  </div>;
+}
+
 export function TimelineTracks({ view }: { view: TimelineView }) {
-  return view.lanes.map((lane, index) =>
+  const { ghost } = view;
+  return <>{view.lanes.map((lane, index) =>
     <Fragment key={index}><div data-track={index} className="trackRow" style={{ '--c': lane.color } as CSSProperties}>
       <TrackLabel lane={lane} index={index} recording={view.recording} curve={lane.selected && !!view.curve}/>
       <div className={lane.selected ? 'strip selected' : 'strip'}
@@ -184,7 +199,9 @@ export function TimelineTracks({ view }: { view: TimelineView }) {
           if (e.target === e.currentTarget && lane.track.inst !== 'audio') actions.emptyRegion();
         }}>
         <Clips lane={lane} index={index} view={view}/>
+        {ghost?.track === index && <GhostClip ghost={ghost} total={view.total}/>}
       </div>
     </div>
-    {lane.selected && view.curve && <CurveRow index={index} param={view.curve} name={lane.track.name}/>}</Fragment>);
+    {lane.selected && view.curve && <CurveRow index={index} param={view.curve} name={lane.track.name}/>}</Fragment>)}
+    {ghost?.track === view.lanes.length && <GhostRow ghost={ghost} total={view.total}/>}</>;
 }

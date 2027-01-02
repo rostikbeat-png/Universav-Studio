@@ -42,6 +42,8 @@ jobs('прибери реверб з мелодії', fx('verb', 'off', 25, 'lea
 jobs('add more distortion to the bass', fx('drive', 'more', 25, 'bass'));
 jobs('додай мелодію з ревербом', { op: 'part', role: 'lead', mode: 'add' });
 jobs('зроби бас тихішим', { op: 'level', up: false, roles: ['bass'] });
+jobs('add reverb to track 7', { ...fx('verb', 'add', 25), track: 7 });
+jobs('додай ревер 40 на доріжку 7', { ...fx('verb', 'add', 40), track: 7 });
 jobs('make everything louder', { op: 'level', up: true, roles: [] });
 assert.equal(readWish('знайди звук: теплий бас')[0].wish, 'теплий бас');
 // The rules do not guess: these need a model or another part of the studio.

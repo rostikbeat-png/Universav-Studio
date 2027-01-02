@@ -258,7 +258,7 @@ export async function checkHostedTrash(E, wait) {
   assert.deepEqual(await E(bin), deleted.slice(1));
   await E("showSection('mine')");
   await wait(row);
-  assert.equal(await E("document.querySelector('.hm-name').textContent===tr('Новий проєкт')&&document.querySelector('.hm-open .hm-name').textContent"), deleted[0]);
+  assert.equal(await E("document.querySelector('.hm-name').textContent===tr('Почати з біта')&&document.querySelector('.hm-open .hm-name').textContent"), deleted[0]);
   await E("document.querySelector('[data-do=trash]').click()");
   await wait(`!${row}`);
   await E("showSection('trash')");
