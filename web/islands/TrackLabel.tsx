@@ -62,6 +62,6 @@ export function TrackLabel({ lane, index, recording, curve }: { lane: Lane; inde
       <button className="laneRemove" title={removeTitle} aria-label={removeTitle}
         onClick={() => actions.removeLane(index)}><StudioIcon name="trash" size={14}/></button>
     </div>
-    <div className="tinyLevel"><i id={'meter' + index}/></div>
+    <div className="tinyLevel"><i id={'meter' + index}/><u/></div>
   </div>;
 }

@@ -4,9 +4,15 @@ import { nativeChange } from '../nativeChange';
 import { ValueField } from '../Knob';
 import { TrackSwitches, panMoves, panText } from './TrackLabel';
 import { studio, useStudioSelector } from '../studio';
+import { meterPlace } from '../../src/core/level-meter.ts';
 import type { Track } from '../../src/core/project.d.ts';
 
 const { actions, tr } = studio;
+
+// The numbers beside a meter stand where the meter shows that many dB below 0.
+const meterNumbers = <div className="meterScale mono" aria-hidden="true">
+  {[0, 6, 12, 24, 48].map(below => <span key={below} style={{ top: (1 - meterPlace(10 ** (-below / 20))) * 100 + '%' }}>{below}</span>)}
+</div>;
 
 const working = ({ rack }: { rack: { on?: boolean }[] }) => rack.filter(effect => effect.on).length;
 
@@ -44,7 +50,8 @@ function Channel({ index, track, volume, effects, color, quiet }: {
           onInput={event => {
             if (level.current) level.current.textContent = actions.decibels(event.currentTarget.valueAsNumber);
           }} />
-        <div className="tinyLevel"><i id={'mixLevel' + index} /></div>
+        <div className="tinyLevel"><i id={'mixLevel' + index} /><u /></div>
+        {meterNumbers}
       </div>
       {/* A drag writes this text directly, so React must not own it. */}
       <output className="mono" ref={node => {

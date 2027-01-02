@@ -55,8 +55,8 @@ export function Transport() {
     <div className="barRight">
       <button id="masterBtn" title={tr("Відкрити мікшер")} onClick={actions.showMixer}>
         <span id="peak">−∞ dB</span>
-        <span className="masterMeter"><i id="level" /></span>
-        <span className="masterMeter"><i id="levelR" /></span>
+        <span className="masterMeter"><i id="level" /><u /></span>
+        <span className="masterMeter"><i id="levelR" /><u /></span>
       </button>
       <button className="shareBtn" title={tr("Поділитися")} aria-label={tr("Поділитися")} onClick={actions.shareProject}><StudioIcon name="arrow-up-right" size={16} /><span>{tr("Поділитися")}</span></button>
       <button className="primary exportBtn" title={tr("Експорт")} aria-label={tr("Експорт")} onClick={actions.openExport}>

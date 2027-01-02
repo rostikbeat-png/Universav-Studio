@@ -285,6 +285,45 @@ await withStudio(async () => {
     await E(`document.querySelector('#editor .dockPlay button').click()`);
   });
 
+  await check('meters show the sound at once, fall evenly, keep the highest level and come to rest', async () => {
+    const r = await E(`(async()=>{
+      // One second of a tone: -6 dB on the first track, above 0 dB on the second. The last track sounds longer and is out of sight.
+      const x=song([audio('Half',[clip(loud,0)]),audio('Over',[clip(loud,0)])]),first=0;x.tracks=[...x.tracks.slice(-2),...x.tracks.slice(0,-2),audio('Far',[0,8,16,24].map(s=>clip(loud,s)))];
+      x.tracks[0].vol=.5/.9;x.tracks[1].vol=1.3;x.tracks.at(-1).vol=.5/.9;await show(x);panelState='both';pane='mix';refreshProject();await wait(200);
+      const hidden=e=>parseFloat(getComputedStyle(e).clipPath.slice(6)),place=e=>1-hidden(e)/100,mark=e=>{const m=new DOMMatrix(getComputedStyle(e.nextElementSibling).transform);return 1-m.m42/e.offsetHeight};
+      const look=i=>{const a=$('meter'+i),b=$('mixLevel'+i);return [place(a),place(b),mark(b),b.nextElementSibling.classList.contains('over')]};
+      const before=look(first);await play(p,0);
+      for(let i=0;i<80&&cursor<5;i++)await wait(10);
+      const during=look(first),over=look(first+1);
+      // The tone ends at step 8. Look at the fall twice, .2 s apart by the clock of the page.
+      for(let i=0;i<150&&cursor<10;i++)await wait(10);
+      const one=[performance.now(),...look(first)];await wait(200);const two=[performance.now(),...look(first)];
+      const far=x.tracks.length-1,unseen=look(far);$('meter'+far).scrollIntoView();await wait(150);const found=look(far).slice(0,2);$('arr').scrollTop=0;await wait(100);
+      const levels=[...document.querySelectorAll('#level,#levelR')].map(e=>getComputedStyle(e).clipPath);
+      stop();let rest=null;const ended=performance.now();
+      while(rest===null&&performance.now()-ended<6000){await wait(50);if(p.tracks.every((_,i)=>look(i).slice(0,3).every(v=>v<.01)&&!look(i)[3]))rest=performance.now()-ended}
+      // The last part of a percent takes one or two frames more. After that nothing is written.
+      await wait(100);let writes=0;const o=new MutationObserver(l=>{writes+=l.length});o.observe(document.body,{subtree:true,attributes:true});await wait(200);o.disconnect();
+      // Leave the studio while the meters are still falling.
+      const errors=[],note=e=>{errors.push(e.message)};addEventListener('error',note);
+      await play(p,0);for(let i=0;i<80&&cursor<5;i++)await wait(10);const loudest=look(first)[0];stop();navTo('projects');await wait(300);
+      const left=!$('play');navTo('studio');await wait(300);removeEventListener('error',note);
+      return {errors,loudest,left,before,during,over,rate:(one[1]-two[1])/((two[0]-one[0])/1000),kept:[one[3],two[3]],unseen,found,levels,rest,writes}})()`);
+    const text = JSON.stringify(r), near = (value, wanted, by) => assert.ok(Math.abs(value - wanted) < by, value + ' instead of ' + wanted + ': ' + text);
+    for (const value of r.before.slice(0, 3)) near(value, 0, .01);
+    for (const value of r.during.slice(0, 3)) near(value, 1 - 6.02 / 54, .02);
+    assert.deepEqual([r.during[3], r.over[3]], [false, true], 'only the loud track is over 0 dB: ' + text);
+    near(r.rate, 30 / 54, .12);
+    for (const value of r.unseen.slice(0, 3)) near(value, 0, .01);
+    near(r.found[0], 1 - 6.02 / 54, .02);
+    near(r.found[1], 0, .01);
+    assert.equal(r.kept[0], r.kept[1], 'the mark stays: ' + text);
+    assert.ok(r.levels.every(v => /^inset\(0(px)? /.test(v)), text);
+    assert.ok(r.rest !== null && r.rest < 4500 && r.writes === 0, text);
+    assert.deepEqual([r.errors, r.left, r.loudest > .5], [[], true, true], 'the home page opens while the meters fall: ' + text);
+    return 'at rest ' + (r.rest / 1000).toFixed(1) + ' s after the stop';
+  });
+
   await check('the two toolbars under the tracks never lie on each other, also with a long name', async () => {
     const gaps = [];
     await E(`(async()=>{const x=blankProject(128);x.tracks[1].name='The longest name of a track';x.tracks[1].notes=[{s:0,n:60,d:4,v:.8}];await show(x);focusTrack(1,0)})()`);
@@ -339,6 +378,16 @@ await withStudio(async () => {
       const mixer = await E(`(async()=>{panelState='both';pane='mix';refreshProject();await wait(200);const body=$('body').getBoundingClientRect(),last=document.querySelectorAll('#mix :is(.channel,.mixOut) :is(button,.valueField)');
         return [$('body').scrollHeight-$('body').clientHeight,[...last].filter(e=>e.getBoundingClientRect().bottom>body.bottom).map(e=>e.className)]})()`);
       assert.deepEqual(mixer, [0, []], width + ' px: the mixer');
+      // Every number beside a meter stands at its level, and they do not touch each other or anything else.
+      const scale = await E(`[...document.querySelectorAll('#mix .channel')].flatMap(c=>{const out=[],meter=c.querySelector('.tinyLevel').getBoundingClientRect(),
+        seen=[...c.querySelectorAll('.meterScale span')].filter(e=>e.offsetWidth),boxes=seen.map(e=>e.getBoundingClientRect()),others=[...c.querySelectorAll('button,.valueField,.tinyLevel,output,input[type=range]')].map(e=>e.getBoundingClientRect());
+        if(seen.length<4||seen[0].textContent!=='0')out.push('numbers: '+seen.map(e=>e.textContent));
+        boxes.forEach((b,i)=>{const n=seen[i].textContent,y=(b.top+b.bottom)/2,off=y-meter.top-meter.height*n/54;
+          if(Math.abs(off)>1)out.push(n+' is '+off.toFixed(1)+' px off');if(i&&y-(boxes[i-1].top+boxes[i-1].bottom)/2<9.5)out.push(n+' touches the number above');
+          // The digits are 8 px high. At least 2 px are free around them.
+          if(others.some(o=>b.left<o.right&&o.left<b.right&&y-6<o.bottom&&o.top<y+6))out.push(n+' lies on something')});
+        return out})`);
+      assert.deepEqual(scale, [], width + ' px: the numbers of the meters');
       sizes.push(r.width);
     }
     return 'heads of ' + sizes.join(', ') + ' px';

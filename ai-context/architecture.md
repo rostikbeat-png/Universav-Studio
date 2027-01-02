@@ -39,6 +39,7 @@ Node 24 is the CI baseline. Run `npm ci` for TypeScript and Node development typ
 | `core/auto-mix.ts`, `core/tone-match.ts` | Rules of the automatic mix (role of a track, fader, pan, equalizer, compressor, space) and the tone match of the master with a genre curve or a reference. |
 | `core/limiter.ts` | Look-ahead peak limiter from standard Web Audio nodes. No AudioWorklet, because the server CSP allows no script URLs. |
 | `core/audio-timing.ts` | Delays of the mix in sample frames, removal of the delay from a render, the position of the first beat inside a recorded file, the moment when a sound is heard, and the averaged start of playback. |
+| `core/level-meter.ts` | Movement of a level meter: the scale, the even fall, the mark of the highest level, overload. |
 | `core/automation.ts` | Automation curves: value at a position, checks, moving with sections, the straight lines that playback schedules. |
 | `core/effects.ts` | Ids, ranges and extra numbers of rack effects, checks of the fields, links of sidechains (`tidyLinks()`). |
 | `core/effect-nodes.ts` | Sidechain, de-esser, expander, filter, utility and doubler from standard Web Audio nodes, and forms of older effects whose amount can move. |

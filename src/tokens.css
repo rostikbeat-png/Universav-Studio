@@ -40,6 +40,11 @@
   --green: #4cc76c;
   --danger: #f25f5c;
   --warn: #ffbe87;
+  /* level meters, from quiet to loud */
+  --meter-low: #3fae5c;
+  --meter: #6fd98a;
+  --meter-high: #f6d772;
+  --meter-over: #ff7b71;
   /* shape */
   --round: 14px;
   --round-small: 9px;

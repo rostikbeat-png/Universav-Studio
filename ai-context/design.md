@@ -28,6 +28,7 @@ All colours come from `src/tokens.css`. Do not write a new colour in another fil
 - `--track-drums` to `--track-audio` one colour for every kind of track. A row of the timeline gets it as `--c`. `--lane-fill` and `--lane-on` the lanes behind the clips.
 - `--clip` notes and waves, `--clip-body`, `--clip-head` the row with the name, `--clip-line` the edge, `--head` the block with the name of the track. Where one track is shown (its row, the dock, its channel in the mixer, a part that the producer offers) `tokens.css` makes them from `--c`, elsewhere they are blue. A track that does not sound is grey, and so are its clips. The map of a project on the home page and the drawing of the studio on the start page have the same colours.
 - `--lit` only the number of a track that is on.
+- `--meter-low` to `--meter-over` the level meters only. Rules of their movement: `src/core/level-meter.ts`. In the mixer the numbers beside a meter say how many dB below 0 it is.
 - `--green` play and the playhead only, also "done". `--danger` record and delete.
 - `--round` boxes and dialogs, `--round-small` buttons and inputs.
 

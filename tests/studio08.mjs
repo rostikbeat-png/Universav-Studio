@@ -231,7 +231,8 @@ export async function checkOffline(E,send,wait,size) {
     const clock=$('position'), play=$('play');
     transportUI(.5,.25);
     return clock===$('position') && play===$('play') &&
-      parseFloat($('level').style.width)>parseFloat($('levelR').style.width);
+      // The part of each bar that is hidden.
+      ['level','levelR'].map(k=>parseFloat($(k).style.clipPath.split(' ')[1])).every((v,i)=>Math.abs(v-[11.1,22.3][i])<.3);
   })()`),'tempo commits once, key and tempo undo, stereo meters preserve transport nodes');
   assert.ok(await E(`(()=>{
     const actions=studio.actions, original=actions.homeView, host=document.createElement('studio-home');

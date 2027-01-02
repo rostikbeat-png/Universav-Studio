@@ -102,11 +102,15 @@
 .frame .channel .laneMix .laneLock.on { background: var(--navy); border-color: var(--navy-line); color: var(--ac); }
 .frame .channel .laneMix .masterCurve { flex: 1; width: auto; }
 .channel.master { --head: var(--navy); border-color: var(--navy-line); background: #10162a; }
-.fader { flex: 1; display: flex; justify-content: center; gap: 12px; min-height: 60px; height: 0; }
+.fader { flex: 1; align-self: stretch; display: flex; justify-content: center; gap: 12px; min-height: 60px; height: 0; container: fader / size; }
 #app .fader input[type="range"] { writing-mode: vertical-lr; direction: rtl; width: 18px; height: 100%; min-height: 0; }
 #app .fader input[type="range"]::-webkit-slider-runnable-track { width: 4px; height: 100%; }
 #app .fader input[type="range"]::-webkit-slider-thumb { width: 18px; height: 12px; margin: 0 0 0 -7px; border-radius: 4px; background: #dfe5f0; }
-.fader .tinyLevel { width: 6px; }
+.fader .tinyLevel { width: 8px; }
+.meterScale { position: relative; width: 14px; margin-left: -7px; font-size: 11px; line-height: 11px; color: var(--sub); }
+/* Not a transform: with one on every number the page takes a sixth more time to paint while a song plays. */
+.meterScale span { position: absolute; right: 0; margin-top: -5.5px; }
+@container fader (max-height: 100px) { .meterScale span:nth-child(2) { display: none; } }
 .channel output { font: 11px Consolas, monospace; color: var(--sub); }
 /* A low dock: the whole channel stays in sight. */
 #body.mix { container: mixer / size; }
@@ -115,7 +119,7 @@
   .channel { gap: 4px; padding-bottom: 5px; }
   .channel > b { padding-block: 4px 2px; }
   .mixOut::before { inset-block: -4px; }
-  .fader { min-height: 44px; }
+  .fader { min-height: 44px; margin-top: 3px; }
 }
 
 /* Effects: a chain of cards from left to right */
